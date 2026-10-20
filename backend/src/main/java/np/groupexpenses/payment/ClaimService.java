@@ -12,6 +12,8 @@ import np.groupexpenses.file.FileService;
 import np.groupexpenses.file.StoredFile;
 import np.groupexpenses.group.GroupAccess;
 import np.groupexpenses.outing.OutingRepository;
+import np.groupexpenses.personal.PersonalEntities;
+import np.groupexpenses.personal.SourceLinker;
 import np.groupexpenses.payment.PaymentRepos.ClaimEventRepository;
 import np.groupexpenses.payment.PaymentRepos.ClaimRepository;
 import np.groupexpenses.profile.ProfileService;
@@ -45,15 +47,16 @@ public class ClaimService {
     private final ActivityService activity;
     private final UserLookup users;
     private final FileService files;
+    private final SourceLinker myMoney;
 
     public record ReportInput(String clientRequestId, Long amountMinor, String method, String reference, Instant sentAt,
                               Long proofFileId, Long destinationProfileId, boolean usedPreviousDestination,
-                              boolean acknowledgeExcess) {}
+                              boolean acknowledgeExcess, Long moneyAccountId) {}
 
     public record RecordInput(String clientRequestId, Long senderId, Long amountMinor, String method, String reference,
-                              Instant sentAt, String note, boolean acknowledgePending) {}
+                              Instant sentAt, String note, boolean acknowledgePending, Long moneyAccountId) {}
 
-    public record RefundInput(String clientRequestId, Long toUserId, Long amountMinor, String method, String reference) {}
+    public record RefundInput(String clientRequestId, Long toUserId, Long amountMinor, String method, String reference, Long moneyAccountId) {}
 
     // ------------------------------------------------------------------ pay context
 
@@ -164,7 +167,7 @@ public class ClaimService {
                 e.getGroupId(), userId, "CLAIM", c.getId(), true);
         Ledger.Position after = Ledger.position(e, sh, claims.findByExpenseIdOrderByIdAsc(e.getId()), userId);
         if (after.available() == 0) activity.resolveFor(userId, "EXPENSE", e.getId(), "SHARE_DUE");
-        return view(userId, c.getId());
+        return withMyMoney(view(userId, c.getId()), userId, c.getId(), PersonalEntities.ROLE_SENDER_OUTFLOW, in.moneyAccountId());
     }
 
     private void applyDestination(PaymentClaim c, Long recipientId, Long shownProfileId, boolean usedPrevious, String method) {
@@ -240,7 +243,7 @@ public class ClaimService {
                 me + " recorded " + Money.format(amount) + " from you for " + e.getTitle(),
                 "Recorded by " + me + ". If this isn't right, open it and flag an error.", e.getGroupId(), userId, "CLAIM", c.getId(), false);
         afterSettlementChange(e, in.senderId());
-        return view(userId, c.getId());
+        return withMyMoney(view(userId, c.getId()), userId, c.getId(), PersonalEntities.ROLE_RECIPIENT_INFLOW, in.moneyAccountId());
     }
 
     @Transactional
@@ -279,13 +282,19 @@ public class ClaimService {
                 users.get(userId).firstName() + " says they sent back " + Money.format(amount) + " for " + e.getTitle(),
                 "Check your bank or wallet, then confirm you got it.", e.getGroupId(), userId, "CLAIM", c.getId(), true);
         if (amount == due) activity.resolveFor(userId, "EXPENSE", e.getId(), "REFUND_DUE");
-        return view(userId, c.getId());
+        return withMyMoney(view(userId, c.getId()), userId, c.getId(), PersonalEntities.ROLE_SENDER_OUTFLOW, in.moneyAccountId());
     }
 
     // ------------------------------------------------------------------ recipient responses
 
     @Transactional
     public Map<String, Object> confirm(Long userId, Long claimId, Long expectedLockVersion) {
+        return confirm(userId, claimId, expectedLockVersion, null);
+    }
+
+    /** Confirming can also record, in the same transaction, which of your own accounts the money reached. */
+    @Transactional
+    public Map<String, Object> confirm(Long userId, Long claimId, Long expectedLockVersion, Long moneyAccountId) {
         PaymentClaim c = requireClaim(claimId);
         if (!userId.equals(c.getRecipientId())) throw ApiException.forbidden("Only the person who received the money can confirm it.");
         if (c.getStatus() == PaymentClaim.Status.CONFIRMED) {
@@ -316,7 +325,7 @@ public class ClaimService {
         activity.notify(c.getSenderId(), "PAYMENTS", "CLAIM_CONFIRMED",
                 me + " got your " + Money.format(c.getAmountMinor()), tail, e.getGroupId(), userId, "CLAIM", c.getId(), false);
         afterSettlementChange(e, debtor);
-        return view(userId, claimId);
+        return withMyMoney(view(userId, claimId), userId, claimId, PersonalEntities.ROLE_RECIPIENT_INFLOW, moneyAccountId);
     }
 
     @Transactional
@@ -553,6 +562,13 @@ public class ClaimService {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Adds the optional My Money result; the shared action has already succeeded either way. */
+    private Map<String, Object> withMyMoney(Map<String, Object> view, Long userId, Long claimId, String role, Long accountId) {
+        Map<String, Object> r = myMoney.recordFromShared(userId, PersonalEntities.SRC_CLAIM, claimId, role, accountId);
+        if (r != null) view.put("myMoney", r);
+        return view;
+    }
 
     private void afterSettlementChange(Expense e, Long debtorId) {
         List<ExpenseShare> sh = shares.findByExpenseIdOrderByPosition(e.getId());

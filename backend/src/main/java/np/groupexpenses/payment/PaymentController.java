@@ -13,7 +13,7 @@ import java.util.Map;
 public class PaymentController {
     private final ClaimService service;
 
-    public record Note(String note, Long lockVersion) {}
+    public record Note(String note, Long lockVersion, Long moneyAccountId) {}
     public record Differs(Long actualAmountMinor, String note, Long lockVersion) {}
 
     @GetMapping("/expenses/{id}/pay-context")
@@ -45,7 +45,7 @@ public class PaymentController {
 
     @PostMapping("/claims/{id}/confirm")
     public Map<String, Object> confirm(@Auth Long userId, @PathVariable Long id, @RequestBody(required = false) Note n) {
-        return service.confirm(userId, id, n == null ? null : n.lockVersion());
+        return service.confirm(userId, id, n == null ? null : n.lockVersion(), n == null ? null : n.moneyAccountId());
     }
 
     @PostMapping("/claims/{id}/not-received")

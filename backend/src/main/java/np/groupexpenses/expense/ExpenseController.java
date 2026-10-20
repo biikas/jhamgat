@@ -17,7 +17,7 @@ public class ExpenseController {
     public record Respond(String response, boolean resolve) {}
     public record AdjResponse(boolean accept, String note) {}
     public record Remind(Long userId) {}
-    public record Approve(Long lockVersion) {}
+    public record Approve(Long lockVersion, Long moneyAccountId) {}
 
     @PostMapping("/expenses")
     public Map<String, Object> create(@Auth Long userId, @RequestBody ExpenseService.ExpenseInput in) { return service.create(userId, in); }
@@ -33,8 +33,10 @@ public class ExpenseController {
 
     @PostMapping("/expenses/{id}/approve")
     public Map<String, Object> approve(@Auth Long userId, @PathVariable Long id, @RequestBody(required = false) Approve a) {
-        service.approveAsPayer(userId, id, a == null ? null : a.lockVersion());
-        return service.view(userId, id);
+        Map<String, Object> myMoney = service.approveAsPayer(userId, id, a == null ? null : a.lockVersion(), a == null ? null : a.moneyAccountId());
+        Map<String, Object> v = service.view(userId, id);
+        if (myMoney != null) v.put("myMoney", myMoney);
+        return v;
     }
 
     @PostMapping("/expenses/{id}/decline")

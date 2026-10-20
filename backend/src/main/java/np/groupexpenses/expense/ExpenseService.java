@@ -14,6 +14,8 @@ import np.groupexpenses.group.GroupAccess;
 import np.groupexpenses.outing.Outing;
 import np.groupexpenses.outing.OutingRepository;
 import np.groupexpenses.payment.Ledger;
+import np.groupexpenses.personal.PersonalEntities;
+import np.groupexpenses.personal.SourceLinker;
 import np.groupexpenses.payment.PaymentClaim;
 import np.groupexpenses.payment.PaymentRepos.ClaimRepository;
 import np.groupexpenses.payment.PaymentRepos.ReminderRepository;
@@ -51,13 +53,14 @@ public class ExpenseService {
     private final ChatService chat;
     private final UserLookup users;
     private final FileService files;
+    private final SourceLinker myMoney;
 
     public record ShareInput(Long userId, Long amountMinor) {}
 
     public record ExpenseInput(String clientRequestId, Long groupId, Long outingId, String title, String category,
                                String merchant, String note, LocalDate expenseDate, Long totalMinor, Long payerId,
                                String splitMode, List<ShareInput> shares, Long receiptFileId, boolean confirmDuplicate,
-                               String reason) {}
+                               String reason, Long moneyAccountId) {}
 
     public record AdjustmentInput(Long totalMinor, String splitMode, List<ShareInput> shares, String reason, Long questionId) {}
 
@@ -113,8 +116,10 @@ public class ExpenseService {
         saveShares(e.getId(), computed);
         revision(e, "CREATED", null, userId);
 
+        Map<String, Object> myMoneyResult = null;
         if (e.getStatus() == Expense.Status.POSTED) {
             onPosted(e, userId);
+            myMoneyResult = myMoney.recordFromShared(userId, PersonalEntities.SRC_EXPENSE, e.getId(), PersonalEntities.ROLE_PAYER_FUNDING, in.moneyAccountId());
         } else {
             User author = users.get(userId);
             activity.notify(payerId, "EXPENSES", "PAYER_APPROVAL",
@@ -122,14 +127,22 @@ public class ExpenseService {
                     "Nobody needs to pay anything until you accept. Check the amount and split.",
                     e.getGroupId(), userId, "EXPENSE", e.getId(), true);
         }
-        return Map.of("expenseId", e.getId(), "replayed", false, "status", e.getStatus());
+        Map<String, Object> out = new LinkedHashMap<>(Map.of("expenseId", e.getId(), "replayed", false, "status", e.getStatus()));
+        if (myMoneyResult != null) out.put("myMoney", myMoneyResult);
+        return out;
     }
 
     @Transactional
     public void approveAsPayer(Long userId, Long expenseId, Long expectedLockVersion) {
+        approveAsPayer(userId, expenseId, expectedLockVersion, null);
+    }
+
+    /** Accepting as payer can also record which of your own accounts paid the bill (My Money). */
+    @Transactional
+    public Map<String, Object> approveAsPayer(Long userId, Long expenseId, Long expectedLockVersion, Long moneyAccountId) {
         Expense e = expenses.lockById(expenseId).orElseThrow(() -> ApiException.notFound("Expense"));
         if (!userId.equals(e.getPayerId())) throw ApiException.forbidden("Only the named payer can accept this bill.");
-        if (e.getStatus() == Expense.Status.POSTED) return; // repeated tap
+        if (e.getStatus() == Expense.Status.POSTED) return null; // repeated tap
         if (e.getStatus() != Expense.Status.AWAITING_PAYER_APPROVAL) throw ApiException.conflict("STATE", "This bill is no longer awaiting your approval.");
         // The payer accepts exactly the version they were shown, never a later edit.
         if (expectedLockVersion == null || expectedLockVersion != e.getLockVersion()) {
@@ -142,6 +155,7 @@ public class ExpenseService {
         activity.notify(e.getAuthorId(), "EXPENSES", "PAYER_APPROVED", users.get(userId).firstName() + " accepted " + e.getTitle(),
                 "The bill is now posted.", e.getGroupId(), userId, "EXPENSE", e.getId(), false);
         onPosted(e, userId);
+        return myMoney.recordFromShared(userId, PersonalEntities.SRC_EXPENSE, e.getId(), PersonalEntities.ROLE_PAYER_FUNDING, moneyAccountId);
     }
 
     @Transactional

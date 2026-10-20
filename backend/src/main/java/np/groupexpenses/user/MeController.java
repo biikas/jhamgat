@@ -36,12 +36,14 @@ public class MeController {
     private final np.groupexpenses.payment.PaymentRepos.ClaimRepository claims;
     private final FileService files;
     private final np.groupexpenses.push.PushTokenRepository pushTokens;
+    private final np.groupexpenses.personal.OverviewService myMoney;
 
     public MeController(UserRepository users, OtpService otp, AuthSessionRepository sessions, MembershipRepository memberships,
                         ReceivingProfileRepository profiles, @Lazy MoneyService money, GroupAccess access,
                         @Lazy np.groupexpenses.payment.PaymentRepos.ClaimRepository claims, FileService files,
-                        np.groupexpenses.push.PushTokenRepository pushTokens) {
+                        np.groupexpenses.push.PushTokenRepository pushTokens, @Lazy np.groupexpenses.personal.OverviewService myMoney) {
         this.pushTokens = pushTokens;
+        this.myMoney = myMoney;
         this.claims = claims;
         this.files = files;
         this.users = users;
@@ -151,7 +153,7 @@ public class MeController {
         Map<String, Object> m = new LinkedHashMap<>(totals);
         m.put("groupsOwnedWithOthers", ownedWithOthers);
         m.put("removed", List.of("Your name and phone number", "Your payment details (QR and account IDs)", "Your sign-in on every device",
-                "Your notification settings"));
+                "Your notification settings", "Everything in My Money: accounts, records, loans and balance checks"));
         m.put("retained", List.of("Bills and repayments you were part of stay in your friends' records, shown as \"Deleted user\"",
                 "Messages you sent stay as \"Deleted user\" so conversations still make sense",
                 "Backups that still include your details are deleted within 14 days"));
@@ -201,6 +203,7 @@ public class MeController {
         u.setDeletedAt(Instant.now());
         users.save(u);
         pushTokens.deleteByUserId(userId); // no more notifications to any of their phones
+        myMoney.wipe(userId); // private accounts, entries, loans and checks are personal data with no shared purpose
         return Map.of("deleted", true);
     }
 
@@ -216,6 +219,7 @@ public class MeController {
         m.put("receivingProfiles", profiles.findByUserIdAndRetiredAtIsNullOrderByIdAsc(userId).stream().map(ReceivingProfile::snapshot).toList());
         m.put("sessions", sessions.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId).stream()
                 .map(s -> Map.of("device", s.getDeviceName(), "lastSeen", s.getLastSeenAt())).toList());
+        m.put("myMoney", myMoney.export(userId));
         return m;
     }
 }
