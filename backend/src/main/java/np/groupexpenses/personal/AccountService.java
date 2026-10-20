@@ -28,6 +28,7 @@ public class AccountService {
     private final EntryRepository entries;
     private final ReconciliationRepository reconciliations;
     private final TransactionViews views;
+    private final TaskRepository tasks;
 
     public record EnableInput(LocalDate reportingStartDate, String timezone) {}
 
@@ -49,7 +50,23 @@ public class AccountService {
         Optional<Profile> p = access.profile(owner);
         m.put("enabled", p.isPresent());
         m.put("writesEnabled", access.writesEnabled());
-        p.ifPresent(x -> m.put("profile", profileView(x)));
+        p.ifPresent(prof -> {
+            m.put("profile", profileView(prof));
+            // Cheap summary for the Dashboard card and account pickers (no task re-derivation here).
+            Map<Long, Long> balances = journal.balances(owner);
+            List<Account> all = accounts.findByOwnerIdOrderByIdAsc(owner);
+            m.put("total", all.isEmpty() ? null : all.stream().mapToLong(a -> balances.getOrDefault(a.getId(), 0L)).sum());
+            m.put("accounts", all.stream().filter(a -> a.getArchivedAt() == null).map(a -> {
+                Map<String, Object> x = new LinkedHashMap<>();
+                x.put("id", a.getId());
+                x.put("name", a.getName());
+                x.put("type", a.getType());
+                x.put("institution", a.getInstitution());
+                x.put("balance", balances.getOrDefault(a.getId(), 0L));
+                return x;
+            }).toList());
+            m.put("openTasks", tasks.findByOwnerIdAndStatusOrderByIdAsc(owner, Task.OPEN).size());
+        });
         return m;
     }
 

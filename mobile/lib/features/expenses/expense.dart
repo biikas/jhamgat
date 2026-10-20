@@ -7,6 +7,7 @@ import '../../core/money.dart';
 import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../money/money_common.dart';
 
 /// E07 · Bill detail for every role, with E09 version history and the payment timeline.
 /// People only see actions they can actually take.
@@ -28,9 +29,9 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
   Future<void> _call(Future Function() f, {String? done}) async {
     setState(() => busy = true);
     try {
-      await f();
+      final r = await f();
       await _reload();
-      if (done != null && mounted) toast(context, done);
+      if (mounted) showMoneyResult(context, r, fallback: done);
     } catch (e) {
       if (mounted) showErr(context, e);
     } finally {
@@ -483,7 +484,18 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     final claims = (e['claims'] as List);
     final buttons = <Widget>[];
     if (actions.contains('APPROVE_AS_PAYER')) {
-      buttons.add(Btn('Accept: I paid ${npr(e['total'])}', busy: busy, onPressed: () => _call(() => api.post('/api/expenses/${widget.expenseId}/approve', {'lockVersion': e['lockVersion']}), done: 'Accepted. Everyone on the bill is notified.')));
+      buttons.add(Btn('Accept: I paid ${npr(e['total'])}', busy: busy, onPressed: () async {
+        // With My Money on, accepting can also record which of your accounts paid (optional).
+        final (ok, account) = await askMoneyAccount(context,
+            title: 'You paid ${npr(e['total'])}?',
+            body: 'Once you accept, everyone on the bill sees what they owe you.',
+            action: 'Accept the bill',
+            direction: 'OUT');
+        if (ok) {
+          _call(() => api.post('/api/expenses/${widget.expenseId}/approve', {'lockVersion': e['lockVersion'], 'moneyAccountId': ?account}),
+              done: 'Accepted. Everyone on the bill is notified.');
+        }
+      }));
       buttons.add(Btn('This isn\'t right', kind: BtnKind.text, onPressed: () async {
         final r = await askText(context, title: 'Decline this bill?', hint: 'I didn\'t pay for this', action: 'Decline');
         if (r != null) _call(() => api.post('/api/expenses/${widget.expenseId}/decline', {'reason': r}), done: 'Declined');

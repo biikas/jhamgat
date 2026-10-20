@@ -66,6 +66,7 @@ class ProfileScreen extends StatelessWidget {
           const Gap(20),
           const SectionLabel('Money', color: C.owed),
           AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
+            row(Icons.account_balance_wallet_rounded, const Color(0xFF3B5BDB), 'My Money', '/money', sub: 'Your own accounts, privately'),
             row(Icons.qr_code_2_rounded, C.owed, 'How friends pay you', '/profile/receiving', sub: me['hasReceivingProfile'] == true ? 'Payment QR and account details' : 'Not set up · optional'),
           ]),
           const Gap(16),

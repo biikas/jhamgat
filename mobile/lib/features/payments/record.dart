@@ -6,6 +6,7 @@ import '../../core/api.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../money/money_common.dart';
 
 /// Recipient records money they received that wasn't reported (cash, an unreported transfer),
 /// labelled "Recorded by you". Or the bill payer records a refund of an overpayment.
@@ -28,6 +29,7 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
   bool busy = false;
   String? error;
   bool ackPending = false;
+  int? moneyAccount; // My Money (optional, private)
 
   @override
   void initState() {
@@ -44,7 +46,8 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
     try {
       final r = widget.refund
           ? await api.post('/api/expenses/${widget.expenseId}/refunds',
-              {'clientRequestId': requestId, 'toUserId': person, 'amountMinor': parsePaisa(amount.text), 'method': method, 'reference': note.text})
+              {'clientRequestId': requestId, 'toUserId': person, 'amountMinor': parsePaisa(amount.text), 'method': method, 'reference': note.text,
+                'moneyAccountId': moneyAccount})
           : await api.post('/api/expenses/${widget.expenseId}/recorded-payments', {
               'clientRequestId': requestId,
               'senderId': person,
@@ -52,9 +55,11 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
               'method': method,
               'note': note.text,
               'acknowledgePending': ackPending,
+              'moneyAccountId': moneyAccount,
             });
       if (!mounted) return;
-      toast(context, widget.refund ? 'Saved. They\'ll confirm when it arrives.' : 'Saved. They\'ve been told and can say if it\'s wrong.');
+      showMoneyResult(context, r,
+          fallback: widget.refund ? 'Saved. They\'ll confirm when it arrives.' : 'Saved. They\'ve been told and can say if it\'s wrong.');
       context.pushReplacement('/claims/${r['id']}');
     } on ApiError catch (err) {
       if (err.code == 'PENDING_EXISTS' && mounted) {
@@ -112,6 +117,8 @@ class _RecordPaymentScreenState extends State<RecordPaymentScreen> {
             ]),
             const Gap(14),
             TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)', hintText: 'Paid in cash at Thamel')),
+            const Gap(14),
+            MoneyAccountField(direction: widget.refund ? 'OUT' : 'IN', onChanged: (v) => moneyAccount = v),
             if (error != null) ...[const Gap(12), Note(tone: Tone.err, text: error)],
             const Gap(16),
             Btn(widget.refund ? 'Report refund sent' : 'Record payment', busy: busy, onPressed: person != null && (parsePaisa(amount.text) ?? 0) > 0 ? () => submit(e) : null),

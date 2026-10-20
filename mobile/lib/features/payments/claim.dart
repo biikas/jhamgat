@@ -7,6 +7,7 @@ import '../../core/money.dart';
 import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../money/money_common.dart';
 
 /// One payment record, private to sender and recipient.
 /// Sender: P06 awaiting · P09 review a discrepancy · P10 confirmed.
@@ -37,10 +38,11 @@ class _ClaimScreenState extends State<ClaimScreen> {
       } else {
         await key.currentState?.reload(silent: true);
       }
+      if (!mounted) return;
       if (r is Map && r['alreadyConfirmed'] == true) {
         toast(context, 'Already confirmed earlier. Nothing changed.');
-      } else if (done != null) {
-        toast(context, done);
+      } else {
+        showMoneyResult(context, r, fallback: done);
       }
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -342,9 +344,13 @@ class _ClaimScreenState extends State<ClaimScreen> {
     final buttons = <Widget>[];
     if (a.contains('CONFIRM')) {
       buttons.add(Btn('Yes, I got it', busy: busy, onPressed: () async {
-        final ok = await confirmDialog(context,
-            title: 'Did ${npr(c['amount'])} arrive?', body: 'Confirm only if you can see it in your own account. This marks it as received for $s.', confirm: 'Yes, it arrived', cancel: 'Not yet');
-        if (ok) _act('confirm', {'lockVersion': c['lockVersion']}, 'Confirmed. ${npr(c['amount'])} received');
+        // With My Money on, the same step can record which of your accounts it reached (optional).
+        final (ok, account) = await askMoneyAccount(context,
+            title: 'Did ${npr(c['amount'])} arrive?',
+            body: 'Confirm only if you can see it in your own account. This marks it as received for $s.',
+            action: 'Yes, it arrived',
+            direction: 'IN');
+        if (ok) _act('confirm', {'lockVersion': c['lockVersion'], 'moneyAccountId': ?account}, 'Confirmed. ${npr(c['amount'])} received.');
       }));
     }
     if (a.contains('NOT_RECEIVED') || a.contains('AMOUNT_DIFFERS')) {

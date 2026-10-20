@@ -10,6 +10,7 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../expenses/receipt.dart';
+import '../money/money_common.dart';
 
 /// "I've paid": one screen telling the person who was paid to check their account. Only the amount is
 /// required; how and when are optional. It never counts as paid until the recipient confirms.
@@ -42,6 +43,7 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
   Map? destination;
   bool usedPrevious = false;
   bool ackExcess = false;
+  int? moneyAccount; // My Money (optional, private): which of your accounts it left
 
   Api get api => apiOf(context);
 
@@ -109,8 +111,10 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
         'destinationProfileId': method != 'CASH' && destination != null ? destination!['id'] : null,
         'usedPreviousDestination': usedPrevious,
         'acknowledgeExcess': ackExcess,
+        'moneyAccountId': moneyAccount,
       });
       if (!mounted) return;
+      showMoneyResult(context, r);
       context.pushReplacement('/claims/${r['id']}?reported=1');
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -190,6 +194,8 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
           decoration: InputDecoration(labelText: 'How much did you pay?', prefixText: 'NPR ', helperText: 'You had ${npr(c['position']['available'])} left to pay'),
           onChanged: (_) => setState(() {}),
         ),
+        const Gap(12),
+        MoneyAccountField(direction: 'OUT', amount: paisa, onChanged: (v) => moneyAccount = v),
         const Gap(16),
         Text('HOW DID YOU PAY? (OPTIONAL)', style: T.lab),
         const Gap(8),

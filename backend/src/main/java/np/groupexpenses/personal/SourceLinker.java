@@ -146,15 +146,23 @@ public class SourceLinker {
                 m.put("status", "ALREADY_RECORDED");
                 return m;
             }
-            SourceLink l = links.findById(doLink(owner, s, RECORDED_NEW, accountId, null, null, null, null)).orElseThrow();
-            Account a = accounts.findById(l.getAccountId()).orElseThrow();
+            Account a = access.account(owner, accountId);
+            if (!s.occurredAt().isAfter(a.getOpeningAt())) {
+                // The person chose this account, and by their own opening balance ("everything up to this time
+                // is included") this money is already in it. Recording it again would count it twice.
+                doLink(owner, s, INCLUDED_IN_OPENING, a.getId(), null, null, null, null);
+                m.put("status", "INCLUDED_IN_OPENING");
+                m.put("message", "My Money: this was before you started tracking " + a.getName() + ", so it's already in its opening balance.");
+                return m;
+            }
+            SourceLink l = links.findById(doLink(owner, s, RECORDED_NEW, a.getId(), null, null, null, null)).orElseThrow();
             m.put("status", "RECORDED");
             m.put("transactionId", l.getTransactionId());
-            m.put("message", Money.format(s.amount()) + (s.sign() < 0 ? " left " : " reached ") + a.getName() + " in My Money.");
+            m.put("message", "My Money: " + Money.format(s.amount()) + (s.sign() < 0 ? " left " : " reached ") + a.getName() + ".");
         } catch (ApiException e) {
             m.put("status", "NOT_RECORDED");
             m.put("code", e.getCode());
-            m.put("message", e.getMessage() + " It's waiting for you in My Money.");
+            m.put("message", "My Money: not recorded. " + e.getMessage());
         }
         return m;
     }
@@ -189,7 +197,8 @@ public class SourceLinker {
                 t.setAmountMinor(s.amount());
                 t.setAccountId(a.getId());
                 t.setOccurredAt(MoneyAccess.when(occurredAt == null ? s.occurredAt() : occurredAt));
-                t.setPayeeLabel(MoneyAccess.text(s.counterpart(), 120));
+                // A bill you paid reads as the bill; a payment reads as the person.
+                t.setPayeeLabel(MoneyAccess.text(ROLE_PAYER_FUNDING.equals(s.role()) ? s.title() : s.counterpart(), 120));
                 t.setNote(MoneyAccess.text(s.detail(), 500));
                 t = journal.post(t, List.of(new Journal.Leg(a.getId(), s.sign() * s.amount())));
                 journal.audit(owner, t.getId(), "CREATED", "Recorded from a group record: " + s.detail());

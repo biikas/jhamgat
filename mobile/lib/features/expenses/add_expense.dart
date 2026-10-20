@@ -9,6 +9,7 @@ import '../../core/drafts.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../money/money_common.dart';
 import 'receipt.dart';
 
 const categories = [('FOOD', 'Food & drink'), ('TICKETS', 'Tickets'), ('TRANSPORT', 'Transport'), ('STAY', 'Stay'), ('SHOPPING', 'Shopping'), ('OTHER', 'Other')];
@@ -26,6 +27,7 @@ class AddExpenseScreen extends StatefulWidget {
 }
 
 class _AddExpenseScreenState extends State<AddExpenseScreen> {
+  int? moneyAccount; // My Money: which of the payer's own accounts paid (optional)
   ExpenseDraft? d;
   int step = 0;
   List members = [];
@@ -242,15 +244,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       'shares': [for (final p in orderedParticipants) {'userId': p, 'amountMinor': s[p]}],
       'receiptFileId': draft.receiptFileId,
       'confirmDuplicate': draft.confirmDuplicate,
+      // My Money (optional, private): the payer's own account that paid the whole bill.
+      if (draft.payerId == me) 'moneyAccountId': moneyAccount,
     };
     try {
       final r = await api.post('/api/expenses', body);
       await DraftStore.remove(draft.id);
       if (!mounted) return;
       final others = orderedParticipants.where((p) => p != draft.payerId).map((p) => firstName(memberById(p))).toList();
-      toast(
-          context,
-          r['status'] == 'AWAITING_PAYER_APPROVAL'
+      showMoneyResult(context, r,
+          fallback: r['status'] == 'AWAITING_PAYER_APPROVAL'
               ? 'Sent to ${firstName(memberById(draft.payerId!))} to approve. Nobody needs to pay until they accept.'
               : 'Bill added.${others.isEmpty ? '' : ' ${joinNames(others)} ${others.length == 1 ? 'was' : 'were'} notified.'}');
       context.pushReplacement('/expenses/${r['expenseId']}');
@@ -628,6 +631,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         ),
       if (equal && ps.isNotEmpty && t % ps.length != 0)
         Padding(padding: const EdgeInsets.only(top: 8), child: Text('It doesn\'t divide exactly, so a few people pay 1 paisa more.', style: T.cap)),
+      if (payerIsMe) ...[
+        const Gap(14),
+        MoneyAccountField(direction: 'OUT', amount: t, ownShare: s[me], onChanged: (v) => moneyAccount = v),
+      ],
     ]);
   }
 }

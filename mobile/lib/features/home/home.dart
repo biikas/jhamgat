@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../router.dart';
+import '../money/my_money.dart';
 import '../outings/outing.dart';
 
 /// Dashboard: balances, what needs you, drafts and plans. (Was Home; Home is now the community feed.)
@@ -19,10 +20,12 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final key = GlobalKey<LoaderState<(Map<String, dynamic>, List<ExpenseDraft>)>>();
+  final moneyKey = GlobalKey<MyMoneyCardState>();
 
   Future<void> _open(String path) async {
     await context.push(path);
     key.currentState?.reload(silent: true);
+    moneyKey.currentState?.reload();
   }
 
   bool showWaiting = false;
@@ -59,6 +62,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onRefresh: reload,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: staggered([
               _balances(h),
+              const Gap(12),
+              MyMoneyCard(key: moneyKey),
               if (drafts.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),

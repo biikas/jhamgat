@@ -23,6 +23,11 @@ import 'features/groups/restricted.dart';
 import 'features/groups/settings.dart';
 import 'features/home/home.dart';
 import 'features/home/search.dart';
+import 'features/money/accounts.dart';
+import 'features/money/more.dart';
+import 'features/money/my_money.dart';
+import 'features/money/place.dart';
+import 'features/money/transactions.dart';
 import 'features/outings/discussion.dart';
 import 'features/outings/outing.dart';
 import 'features/outings/outing_form.dart';
@@ -145,6 +150,26 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/export', builder: (c, s) => const ExportScreen()),
       GoRoute(path: '/profile/delete', builder: (c, s) => const DeleteAccountScreen()),
       GoRoute(path: '/profile/later', builder: (c, s) => const LaterFeaturesScreen()),
+      // My Money: private to the signed-in person.
+      GoRoute(path: '/money', builder: (c, s) => MyMoneyScreen(initialTab: _q(s, 'tab') ?? 0)),
+      GoRoute(path: '/money/accounts/new', builder: (c, s) => AccountFormScreen(first: s.uri.queryParameters['first'] == '1')),
+      GoRoute(path: '/money/accounts/:id', builder: (c, s) => AccountDetailScreen(accountId: _id(s))),
+      GoRoute(path: '/money/check/:id', builder: (c, s) => ReconcileScreen(accountId: _id(s))),
+      GoRoute(
+          path: '/money/add',
+          builder: (c, s) => AddMoneyScreen(
+              accountId: _q(s, 'account'), refundOf: _q(s, 'refundOf'), correctId: _q(s, 'correct'), kind: s.uri.queryParameters['kind'])),
+      GoRoute(path: '/money/tx/:id', builder: (c, s) => MoneyTxScreen(id: _id(s))),
+      GoRoute(
+          path: '/money/place',
+          builder: (c, s) => PlaceMoneyScreen(
+              type: s.uri.queryParameters['type'] ?? '', id: _q(s, 'id') ?? 0, role: s.uri.queryParameters['role'] ?? '', taskId: _q(s, 'task'))),
+      GoRoute(path: '/money/loans', builder: (c, s) => const LoansScreen()),
+      GoRoute(path: '/money/loans/new', builder: (c, s) => const LoanFormScreen()),
+      GoRoute(path: '/money/loans/:id', builder: (c, s) => LoanScreen(id: _id(s))),
+      GoRoute(path: '/money/owe', builder: (c, s) => ObligationsScreen(owe: s.uri.queryParameters['side'] != 'back')),
+      GoRoute(path: '/money/report', builder: (c, s) => const SpendingReportScreen()),
+      GoRoute(path: '/money/settings', builder: (c, s) => const MoneySettingsScreen()),
     ],
     errorBuilder: (c, s) => Scaffold(appBar: AppBar(), body: const Center(child: Text('This page isn\'t available.'))),
   );

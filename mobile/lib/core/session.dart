@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'money_vault.dart';
 
 /// Signed-in state. The token is kept in Android Keystore-backed secure storage.
 class Session extends ChangeNotifier {
@@ -108,6 +109,7 @@ class Session extends ChangeNotifier {
     _latestAt = '';
     incoming.value = null;
     await _storage.delete(key: 'token');
+    await MoneyVault.clear(); // private balances and drafts never outlive the session
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('lastLocation');
     notifyListeners();

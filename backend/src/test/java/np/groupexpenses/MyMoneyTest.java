@@ -337,11 +337,20 @@ class MyMoneyTest {
                 + claim.get("id").asLong() + ",\"role\":\"SENDER_OUTFLOW\",\"resolution\":\"INCLUDED_IN_OPENING\",\"accountId\":" + wallet + "}", 200);
         assertEquals(450000, balance(friend, wallet), "zero new cash movement");
         assertEquals(50000, overview(friend).get("youOwe").get("shared").asLong(), "the due stays visible");
-        // The shared hook never fails the shared action: a too-early payment is reported but not recorded.
+        // Chosen in the shared flow for a payment from before the opening: already in the balance, never added twice.
         long bill2 = equalBill(payer, g, "Chiya", 200, null, "Om Payer", "Pooja Friend");
         JsonNode early = report(friend, bill2, 100, wallet, Instant.now().minus(3, ChronoUnit.HOURS));
-        assertEquals("NOT_RECORDED", early.get("myMoney").get("status").asText());
+        assertEquals("INCLUDED_IN_OPENING", early.get("myMoney").get("status").asText());
         assertEquals("AWAITING_CONFIRMATION", early.get("status").asText());
+        assertEquals(450000, balance(friend, wallet));
+        // The shared action still succeeds when the chosen account can't be used.
+        String other = person("Qasim Other");
+        call(other, "POST", "/api/me/money/enable", "{}", 200);
+        long notMine = account(other, "Not hers", "CASH", 10, HOUR_AGO);
+        long bill3 = equalBill(payer, g, "Juice", 300, null, "Om Payer", "Pooja Friend");
+        JsonNode refused = report(friend, bill3, 150, notMine, null);
+        assertEquals("NOT_RECORDED", refused.get("myMoney").get("status").asText());
+        assertEquals("AWAITING_CONFIRMATION", refused.get("status").asText());
     }
 
     @Test @Order(6)
