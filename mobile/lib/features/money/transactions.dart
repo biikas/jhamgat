@@ -47,6 +47,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   bool hide = false;
   bool ready = false;
   List<Map> recent = []; // recent payees, one tap to reuse
+  bool showNote = false;
 
   /// LOCAL_DRAFT, SENDING, UNCERTAIN, FAILED
   String sync = 'LOCAL_DRAFT';
@@ -268,22 +269,9 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
             ? 'Record a refund'
             : widget.copyId != null
                 ? 'Add again'
-                : 'Add money record';
+                : 'Add money';
     if (!ready) {
       return Scaffold(appBar: AppBar(title: Text(title)), body: Center(child: error != null ? Padding(padding: const EdgeInsets.all(16), child: Text(error!)) : const CircularProgressIndicator()));
-    }
-    if (accounts.isEmpty && !opening) {
-      return Scaffold(
-        appBar: AppBar(title: Text(title)),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          EmptyState(icon: Icons.account_balance_rounded, color: MC.brand, title: 'Add an account first', body: 'Records go into one of your accounts.',
-              actionLabel: 'Add account', onAction: () async {
-            await context.push('/money/accounts/new');
-            setState(() => ready = false);
-            _init();
-          }),
-        ]),
-      );
     }
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -348,22 +336,33 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           ),
         ],
         if (!opening) ...[
-          const Gap(16),
-          Text(inflow ? 'INTO' : 'FROM', style: T.lab),
-          const Gap(8),
-          _accountChips(account, (v) {
-            account = v;
-            if (toAccount == v) toAccount = null;
-            _changed();
-          }),
-          if (kind == 'TRANSFER') ...[
-            const Gap(14),
-            Text('TO', style: T.lab),
-            const Gap(8),
-            _accountChips(toAccount, (v) {
-              toAccount = v;
+          const Gap(14),
+          AccountPickerField(
+            label: kind == 'TRANSFER' ? 'From' : inflow ? 'Into' : 'Paid from',
+            accounts: accounts,
+            selected: account,
+            hide: hide,
+            onPicked: (v) {
+              account = v;
+              if (toAccount == v) toAccount = null;
               _changed();
-            }, exclude: account),
+            },
+            onCreated: (a) => _created(a, (id) => account = id),
+          ),
+          if (kind == 'TRANSFER') ...[
+            const Gap(10),
+            AccountPickerField(
+              label: 'To',
+              accounts: accounts,
+              selected: toAccount,
+              exclude: account,
+              hide: hide,
+              onPicked: (v) {
+                toAccount = v;
+                _changed();
+              },
+              onCreated: (a) => _created(a, (id) => toAccount = id),
+            ),
             const Gap(6),
             Text('A transfer moves money between your own accounts: not spending, not income. Add any fee as a separate expense.', style: T.cap),
           ],
@@ -424,7 +423,13 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           ),
         ],
         if (!opening) ...[
-          TextField(controller: note, maxLength: 300, decoration: const InputDecoration(labelText: 'Note (optional)'), onChanged: (_) => _changed()),
+          if (showNote || note.text.isNotEmpty)
+            TextField(controller: note, maxLength: 300, decoration: const InputDecoration(labelText: 'Note (optional)'), onChanged: (_) => _changed())
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(onPressed: () => setState(() => showNote = true), icon: const Icon(Icons.notes_rounded, size: 18), label: const Text('Add a note')),
+            ),
           Text('WHEN', style: T.lab),
           const Gap(6),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -465,6 +470,11 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           const Gap(8),
           TextField(controller: reason, maxLength: 200, decoration: const InputDecoration(labelText: 'What was wrong? (required)', hintText: 'e.g. Wrong amount'), onChanged: (_) => setState(() {})),
         ],
+        if (!opening && accounts.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Note(icon: Icons.info_outline, text: 'Tap "Choose an account" to add your cash in hand or a bank account; it takes a few seconds.'),
+          ),
         if (valid) ...[const Gap(12), _preview()],
       ]),
       bottomNavigationBar: Footer(children: [
@@ -481,15 +491,17 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
     );
   }
 
-  Widget _accountChips(int? selected, ValueChanged<int> onPick, {int? exclude}) => Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final a in accounts.where((a) => (a['id'] as num).toInt() != exclude))
-          ChoiceChip(
-            avatar: AccountIcon(a, size: 22),
-            label: Text(a['name']),
-            selected: selected == (a['id'] as num).toInt(),
-            onSelected: (_) => onPick((a['id'] as num).toInt()),
-          ),
-      ]);
+  /// A just-created account joins the list and is selected.
+  Future<void> _created(Map a, void Function(int id) select) async {
+    try {
+      final s = await MoneyStatus.load(apiOf(context), force: true);
+      accounts = ((s['accounts'] as List?) ?? []).cast<Map>();
+    } catch (_) {
+      accounts = [...accounts, a];
+    }
+    select((a['id'] as num).toInt());
+    _changed();
+  }
 
   /// What will happen, before saving: the account balance after, and how it counts.
   Widget _preview() {

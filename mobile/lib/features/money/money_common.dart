@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:math' as math;
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/api.dart';
+import '../../core/bs.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -78,12 +80,19 @@ const incomeCategories = ['SALARY', 'BUSINESS', 'ALLOWANCE', 'BONUS', 'OTHER_INC
 
 (String, IconData, Color) categoryOf(String? id) => categories[id] ?? categories['OTHER']!;
 
-/// Wallet and bank names offered when adding an account (logos for the wallets people use in Nepal).
-const institutionSuggestions = {
-  'WALLET': ['eSewa', 'Khalti', 'IME Pay'],
-  'BANK': ['Nabil Bank', 'NIC Asia', 'Global IME', 'NMB Bank', 'Himalayan Bank', 'Everest Bank'],
-  'CASH': <String>[],
-};
+/// Banks and wallets in Nepal, offered in the account-name dropdown. Anything else can be typed in.
+const nepalBanks = [
+  'Nabil Bank', 'NIC Asia Bank', 'Global IME Bank', 'Nepal Investment Mega Bank', 'NMB Bank', 'Himalayan Bank', 'Everest Bank',
+  'Standard Chartered Bank Nepal', 'Nepal SBI Bank', 'Machhapuchchhre Bank', 'Kumari Bank', 'Laxmi Sunrise Bank', 'Siddhartha Bank',
+  'Citizens Bank International', 'Prime Commercial Bank', 'Prabhu Bank', 'Sanima Bank', 'Agricultural Development Bank',
+  'Rastriya Banijya Bank', 'Nepal Bank', 'Garima Bikas Bank', 'Muktinath Bikas Bank', 'Jyoti Bikas Bank', 'Shangrila Development Bank',
+  'Lumbini Bikas Bank', 'Kamana Sewa Bikas Bank', 'Mahalaxmi Bikas Bank', 'Shine Resunga Development Bank', 'Excel Development Bank',
+  'Green Development Bank', 'Corporate Development Bank', 'Saptakoshi Development Bank', 'Sindhu Bikas Bank',
+  'Cooperative (Sahakari)', 'Microfinance',
+];
+const nepalWallets = ['eSewa', 'Khalti', 'IME Pay', 'ConnectIPS', 'Fonepay', 'Namaste Pay', 'MyPay', 'CellPay', 'Prabhu Pay', 'QPay'];
+
+List<String> institutionsFor(String type) => type == 'WALLET' ? nepalWallets : type == 'BANK' ? nepalBanks : const [];
 
 /// Icon and colour for one row of the journal.
 (IconData, Color) kindLook(Map t) {
@@ -104,6 +113,7 @@ const institutionSuggestions = {
   };
 }
 
+/// "Today, 11:34 AM", "Yesterday, 9:02 PM", "4 Kartik, 11:34 AM" (Nepali calendar; year shown when different).
 String whenLabel(dynamic iso) {
   final d = iso is DateTime ? iso : DateTime.tryParse(iso?.toString() ?? '');
   if (d == null) return '';
@@ -114,7 +124,8 @@ String whenLabel(dynamic iso) {
   final time = DateFormat('h:mm a').format(l);
   if (day == today) return 'Today, $time';
   if (day == today.subtract(const Duration(days: 1))) return 'Yesterday, $time';
-  return DateFormat(l.year == now.year ? 'd MMM, h:mm a' : 'd MMM y').format(l);
+  final sameYear = bsOf(l).year == bsOf(now).year;
+  return sameYear ? '${bsDate(l)}, $time' : bsDate(l, withYear: true);
 }
 
 /// "today", "3 days ago": how fresh a balance check is.
@@ -127,14 +138,8 @@ String agoLabel(dynamic iso) {
   return '$days days ago';
 }
 
-Future<DateTime?> pickDateTime(BuildContext context, DateTime initial, {DateTime? first}) async {
-  final now = DateTime.now();
-  final d = await showDatePicker(context: context, initialDate: initial, firstDate: first ?? now.subtract(const Duration(days: 366)), lastDate: now);
-  if (d == null || !context.mounted) return null;
-  final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
-  final v = DateTime(d.year, d.month, d.day, t?.hour ?? initial.hour, t?.minute ?? initial.minute);
-  return v.isAfter(now) ? now : v;
-}
+/// Date (Nepali calendar) then time; never in the future.
+Future<DateTime?> pickDateTime(BuildContext context, DateTime initial, {DateTime? first}) => pickBsDateTime(context, initial, first: first);
 
 /// Tells the person what happened in My Money after a shared bill or payment action, if anything.
 void showMoneyResult(BuildContext context, dynamic result, {String? fallback}) {
@@ -311,6 +316,18 @@ class _MoneyAccountFieldState extends State<MoneyAccountField> {
               widget.onChanged(selected);
             },
           ),
+        ActionChip(
+          avatar: const Icon(Icons.add_rounded, size: 18),
+          label: const Text('New account'),
+          onPressed: () async {
+            final a = await showNewAccountSheet(context);
+            if (a == null || !mounted) return;
+            MoneyStatus.invalidate();
+            await _load();
+            setState(() => selected = (a['id'] as num).toInt());
+            widget.onChanged(selected);
+          },
+        ),
         ChoiceChip(
           label: const Text('Don\'t record'),
           selected: selected == null,
@@ -409,25 +426,31 @@ class CalcKeys extends StatelessWidget {
       ]);
 }
 
-/// ‹ October 2026 › with future months disabled.
+/// ‹ Kartik 2083 › (Nepali months; future months disabled). In year mode: ‹ 2083 ›.
 class MonthBar extends StatelessWidget {
   const MonthBar({super.key, required this.month, required this.onChanged, this.yearOnly = false, this.trailing});
-  final DateTime month;
-  final ValueChanged<DateTime> onChanged;
+  final BsMonth month;
+  final ValueChanged<BsMonth> onChanged;
   final bool yearOnly;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final next = yearOnly ? DateTime(month.year + 1) : DateTime(month.year, month.month + 1);
+    final now = BsMonth.current();
+    final next = yearOnly ? BsMonth(month.year + 1, 1) : month.next;
     return Row(children: [
       IconButton(
         tooltip: yearOnly ? 'Previous year' : 'Previous month',
         icon: const Icon(Icons.chevron_left_rounded),
-        onPressed: () => onChanged(yearOnly ? DateTime(month.year - 1) : DateTime(month.year, month.month - 1)),
+        onPressed: () => onChanged(yearOnly ? BsMonth(month.year - 1, 1) : month.prev),
       ),
-      Expanded(child: Text(yearOnly ? '${month.year}' : DateFormat('MMMM y').format(month), textAlign: TextAlign.center, style: T.t2)),
+      Expanded(
+        child: Column(children: [
+          Text(yearOnly ? '${month.year} BS' : month.label, textAlign: TextAlign.center, style: T.t2),
+          Text(yearOnly ? '${BsMonth(month.year, 1).startAd.year}–${BsMonth(month.year, 12).endAd.year}' : month.adSpan,
+              style: T.cap.copyWith(fontSize: 11.5)),
+        ]),
+      ),
       IconButton(
         tooltip: yearOnly ? 'Next year' : 'Next month',
         icon: const Icon(Icons.chevron_right_rounded),
@@ -491,4 +514,240 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DonutPainter old) => old.t != t || old.parts != parts;
+}
+
+
+// ---------------------------------------------------------------- accounts: name dropdown, quick create, picker
+
+/// Bank or wallet name: pick from the list or type your own.
+class InstitutionField extends StatefulWidget {
+  const InstitutionField({super.key, required this.type, required this.controller, this.onChanged, this.label});
+  final String type;
+  final TextEditingController controller;
+  final ValueChanged<String>? onChanged;
+  final String? label;
+
+  @override
+  State<InstitutionField> createState() => _InstitutionFieldState();
+}
+
+class _InstitutionFieldState extends State<InstitutionField> {
+  final focus = FocusNode();
+
+  @override
+  void dispose() {
+    focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = widget.type, onChanged = widget.onChanged, label = widget.label;
+    final options = institutionsFor(type);
+    return RawAutocomplete<String>(
+      textEditingController: widget.controller,
+      focusNode: focus,
+      optionsBuilder: (v) {
+        final q = v.text.trim().toLowerCase();
+        if (options.isEmpty) return const [];
+        return q.isEmpty ? options : options.where((o) => o.toLowerCase().contains(q));
+      },
+      onSelected: (v) => onChanged?.call(v),
+      fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextField(
+        controller: ctrl,
+        focusNode: focus,
+        maxLength: 60,
+        textCapitalization: TextCapitalization.words,
+        decoration: InputDecoration(
+          labelText: label ?? (type == 'WALLET' ? 'Wallet' : type == 'BANK' ? 'Bank' : 'Name'),
+          hintText: type == 'WALLET' ? 'Choose or type, e.g. eSewa' : type == 'BANK' ? 'Choose or type your bank' : 'e.g. Cash in hand',
+          suffixIcon: options.isEmpty ? null : const Icon(Icons.arrow_drop_down_rounded),
+        ),
+        onChanged: onChanged,
+      ),
+      optionsViewBuilder: (context, onSelect, opts) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 6,
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: 260, maxWidth: MediaQuery.of(context).size.width - 32),
+            child: ListView(padding: const EdgeInsets.symmetric(vertical: 6), shrinkWrap: true, children: [
+              for (final o in opts)
+                ListTile(
+                  dense: true,
+                  leading: AccountIcon({'institution': o, 'type': type}, size: 28),
+                  title: Text(o),
+                  onTap: () => onSelect(o),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quick "new account" sheet used wherever an account is chosen. Returns the created account, or null.
+Future<Map?> showNewAccountSheet(BuildContext context, {String type = 'BANK', bool cashFirst = false}) {
+  return showModalBottomSheet<Map>(
+    context: context,
+    isScrollControlled: true,
+    builder: (c) => _NewAccountSheet(type: cashFirst ? 'CASH' : type),
+  );
+}
+
+class _NewAccountSheet extends StatefulWidget {
+  const _NewAccountSheet({required this.type});
+  final String type;
+
+  @override
+  State<_NewAccountSheet> createState() => _NewAccountSheetState();
+}
+
+class _NewAccountSheetState extends State<_NewAccountSheet> {
+  late String type = widget.type;
+  late final name = TextEditingController(text: widget.type == 'CASH' ? 'Cash in hand' : '');
+  final balance = TextEditingController();
+  final requestId = const Uuid().v4();
+  bool busy = false;
+  String? error;
+
+  int? get paisa => balance.text.trim().isEmpty ? 0 : AmountField.parse(balance.text, allowNegative: true);
+
+  Future<void> _save() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final n = name.text.trim();
+      final known = [...nepalBanks, ...nepalWallets].where((x) => x.toLowerCase() == n.toLowerCase()).firstOrNull;
+      final r = await apiOf(context).post('/api/me/money/accounts', {
+        'clientRequestId': requestId,
+        'name': n,
+        'type': type,
+        'institution': known,
+        'openingBalanceMinor': paisa,
+        'spendable': true,
+      });
+      MoneyStatus.invalidate();
+      if (mounted) Navigator.pop(context, r as Map);
+    } on ApiError catch (e) {
+      setState(() => error = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom + 16),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('New account', style: T.t2),
+            const SizedBox(height: 10),
+            Seg<String>(
+              color: MC.brand,
+              options: [for (final (v, l, _) in accountTypes) (v, l == 'Cash' ? 'Cash in hand' : l)],
+              value: type,
+              onChanged: (v) => setState(() {
+                type = v;
+                name.text = v == 'CASH' ? 'Cash in hand' : '';
+              }),
+            ),
+            const SizedBox(height: 12),
+            InstitutionField(key: ValueKey(type), type: type, controller: name, onChanged: (_) => setState(() {})),
+            AmountField(
+              controller: balance,
+              label: type == 'CASH' ? 'Cash you have right now' : 'Balance right now',
+              allowNegative: true,
+              helper: 'Zero is fine. This is your starting point, not income.',
+              onChanged: (_) => setState(() {}),
+            ),
+            if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Note(tone: Tone.err, text: error)),
+            const SizedBox(height: 12),
+            Btn('Add account', color: MC.brand, busy: busy, onPressed: name.text.trim().isNotEmpty && paisa != null ? _save : null),
+          ]),
+        ),
+      );
+}
+
+/// "From: [logo] Nabil Bank · NPR 73,450 ▾": choose one of your accounts, or add one on the spot.
+class AccountPickerField extends StatelessWidget {
+  const AccountPickerField({super.key, required this.label, required this.accounts, required this.selected, required this.onPicked,
+      this.exclude, this.hide = false, required this.onCreated});
+  final String label;
+  final List<Map> accounts;
+  final int? selected;
+  final int? exclude;
+  final bool hide;
+  final ValueChanged<int> onPicked;
+
+  /// Called with a newly created account so the parent can refresh its list.
+  final ValueChanged<Map> onCreated;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = accounts.where((x) => (x['id'] as num).toInt() == selected).firstOrNull;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: () => _open(context),
+      children: [
+        Row(children: [
+          if (a != null) AccountIcon(a, size: 40) else const IconBadge(Icons.account_balance_wallet_outlined, color: MC.brand, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label.toUpperCase(), style: T.lab.copyWith(fontSize: 11)),
+              Text(a == null ? 'Choose an account' : a['name'], style: T.body.copyWith(fontWeight: FontWeight.w800)),
+              if (a != null) Text('Balance ${money(a['balance'], hide: hide)}', style: T.cap.copyWith(fontSize: 12)),
+            ]),
+          ),
+          const Icon(Icons.expand_more_rounded, color: C.text2),
+        ]),
+      ],
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final hasCash = accounts.any((x) => x['type'] == 'CASH');
+    final r = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(label, style: T.t2)),
+          for (final x in accounts.where((x) => (x['id'] as num).toInt() != exclude))
+            ListTile(
+              leading: AccountIcon(x, size: 36),
+              title: Text(x['name'], style: T.body.copyWith(fontWeight: FontWeight.w700)),
+              subtitle: Text(money(x['balance'], hide: hide), style: T.cap),
+              trailing: (x['id'] as num).toInt() == selected ? const Icon(Icons.check_circle_rounded, color: MC.brand) : null,
+              onTap: () => Navigator.pop(c, (x['id'] as num).toInt()),
+            ),
+          if (!hasCash)
+            ListTile(
+              leading: const IconBadge(Icons.payments_rounded, color: Color(0xFF16A34A), size: 36),
+              title: const Text('Add cash in hand'),
+              subtitle: const Text('Track the cash in your wallet or pocket'),
+              onTap: () => Navigator.pop(c, 'CASH'),
+            ),
+          ListTile(
+            leading: const IconBadge(Icons.add_rounded, color: MC.brand, size: 36),
+            title: const Text('Add a bank or wallet account'),
+            onTap: () => Navigator.pop(c, 'NEW'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!context.mounted || r == null) return;
+    if (r is int) {
+      onPicked(r);
+    } else {
+      final created = await showNewAccountSheet(context, type: 'BANK', cashFirst: r == 'CASH');
+      if (created != null) onCreated(created);
+    }
+  }
 }

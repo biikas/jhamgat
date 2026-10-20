@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api.dart';
+import '../../core/bs.dart';
 import '../../core/money_vault.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -80,7 +81,7 @@ class _LoansScreenState extends State<LoansScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(borrowed ? 'You owe ${d['counterpartyLabel']}' : '${d['counterpartyLabel']} owes you', style: T.body.copyWith(fontWeight: FontWeight.w800)),
             Text([
-              if (d['dueDate'] != null) 'Due ${DateFormat('d MMM y').format(DateTime.parse(d['dueDate']))}',
+              if (d['dueDate'] != null) 'Due ${bsDate(DateTime.parse(d['dueDate']), withYear: true)}',
               if (d['settled'] == true) 'Settled',
             ].join(' · '), style: T.cap),
           ]),
@@ -181,12 +182,11 @@ class _LoanFormScreenState extends State<LoanFormScreen> {
         const Gap(12),
         RowTile(
           title: 'Due date (optional)',
-          subtitle: due == null ? 'Not set' : DateFormat('EEE d MMM y').format(due!),
+          subtitle: due == null ? 'Not set' : '${bsDate(due!, withYear: true)} (${DateFormat('d MMM y').format(due!)})',
           chevron: false,
           trailing: TextButton(
             onPressed: () async {
-              final now = DateTime.now();
-              final d = await showDatePicker(context: context, initialDate: due ?? now, firstDate: now.subtract(const Duration(days: 365)), lastDate: now.add(const Duration(days: 3650)));
+              final d = await pickBsDueDate(context, due ?? DateTime.now());
               if (d != null) setState(() => due = d);
             },
             child: Text(due == null ? 'Set' : 'Change'),
@@ -311,7 +311,7 @@ class _LoanScreenState extends State<LoanScreen> {
                 paisa: d['outstanding'],
                 color: borrowed ? C.owe : C.owed,
                 icon: Icons.handshake_rounded,
-                sub: d['settled'] == true ? 'Settled' : d['dueDate'] != null ? 'Due ${DateFormat('d MMM y').format(DateTime.parse(d['dueDate']))}' : 'Private · principal only',
+                sub: d['settled'] == true ? 'Settled' : d['dueDate'] != null ? 'Due ${bsDate(DateTime.parse(d['dueDate']), withYear: true)}' : 'Private · principal only',
               ),
               const Gap(14),
               if (d['settled'] != true)
@@ -400,7 +400,7 @@ class ObligationsScreen extends StatelessWidget {
                 _section(context, 'Private loans', totals['loans'], loans, (d) => RowTile(
                       leading: const IconBadge(Icons.handshake_rounded, color: _loanColor, size: 38),
                       title: d['counterpartyLabel'],
-                      subtitle: d['dueDate'] == null ? 'Only you see this' : 'Due ${DateFormat('d MMM y').format(DateTime.parse(d['dueDate']))}',
+                      subtitle: d['dueDate'] == null ? 'Only you see this' : 'Due ${bsDate(DateTime.parse(d['dueDate']), withYear: true)}',
                       trailing: Text(money(d['outstanding']), style: T.amt.copyWith(fontSize: 15)),
                       onTap: () => context.push('/money/loans/${d['id']}'),
                     )),

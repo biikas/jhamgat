@@ -56,7 +56,9 @@ public class OverviewService {
 
     // ------------------------------------------------------------------ overview
 
-    public Map<String, Object> overview(Long owner) {
+    public Map<String, Object> overview(Long owner) { return overview(owner, null, null); }
+
+    public Map<String, Object> overview(Long owner, java.time.LocalDate from, java.time.LocalDate to) {
         Profile p = access.requireEnabled(owner);
         taskSync.sync(owner);
         Instant asOf = Instant.now();
@@ -94,11 +96,21 @@ public class OverviewService {
         m.put("youGetBack", ob.getBackTotals());
 
         YearMonth month = YearMonth.now(MoneyAccess.safeZone(p.getTimezone()));
-        Map<String, Object> report = spending(owner, month.toString());
-        m.put("month", Map.of("month", month.toString(), "ownSpending", report.get("ownSpending"),
-                "personalSpending", report.get("personalSpending"), "groupShares", report.get("groupShareTotal"), "income", report.get("income")));
+        if (from != null && to != null) {
+            // The app's current Nepali month: same figures, BS boundaries.
+            Map<String, Object> pm = period.month(owner, null, from, to);
+            Map<String, Object> st = period.stats(owner, null, "EXPENSE", from, to, null);
+            long shares = ((List<?>) st.get("categories")).stream().mapToLong(x -> ((Number) ((Map<?, ?>) x).get("groupShare")).longValue()).sum();
+            long own = ((Number) pm.get("expense")).longValue();
+            m.put("month", Map.of("month", from + "/" + to, "ownSpending", own, "personalSpending", own - shares, "groupShares", shares,
+                    "income", pm.get("income")));
+        } else {
+            Map<String, Object> report = spending(owner, month.toString());
+            m.put("month", Map.of("month", month.toString(), "ownSpending", report.get("ownSpending"),
+                    "personalSpending", report.get("personalSpending"), "groupShares", report.get("groupShareTotal"), "income", report.get("income")));
+        }
 
-        Map<String, Object> b = period.budgets(owner, month.toString());
+        Map<String, Object> b = from != null && to != null ? period.budgets(owner, null, from, to) : period.budgets(owner, month.toString());
         m.put("budget", ((Map<?, ?>) b.get("total")).get("budget") == null ? null : Map.of("total", b.get("total"), "monthProgress", b.get("monthProgress")));
 
         List<Txn> recent = txns.page(owner, Instant.parse("9999-12-31T00:00:00Z"), Long.MAX_VALUE, PageRequest.of(0, 5));

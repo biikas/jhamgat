@@ -37,8 +37,9 @@ public class MyMoneyController {
     @PatchMapping("/settings")
     public Map<String, Object> settings(@Auth Long me, @RequestBody AccountService.SettingsInput in) { return accounts.settings(me, in); }
 
+    /** {@code from}/{@code to}: the month shown for "this month" figures (the app sends the current Nepali month). */
     @GetMapping("/overview")
-    public Map<String, Object> overview(@Auth Long me) { return overview.overview(me); }
+    public Map<String, Object> overview(@Auth Long me, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) { return overview.overview(me, from, to); }
 
     @GetMapping("/obligations")
     public Map<String, Object> obligations(@Auth Long me) { return overview.obligationsView(me); }
@@ -61,18 +62,26 @@ public class MyMoneyController {
     // ------------------------------------------------------------------ diary, stats, budgets
 
     @GetMapping("/period")
-    public Map<String, Object> period(@Auth Long me, @RequestParam(required = false) String month) { return period.month(me, month); }
+    public Map<String, Object> period(@Auth Long me, @RequestParam(required = false) String month, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return period.month(me, month, from, to);
+    }
+
+    @GetMapping("/daily-totals")
+    public Map<String, Object> dailyTotals(@Auth Long me, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) { return period.dailyTotals(me, from, to); }
 
     @GetMapping("/year")
     public Map<String, Object> year(@Auth Long me, @RequestParam(required = false) Integer year) { return period.year(me, year); }
 
     @GetMapping("/stats")
-    public Map<String, Object> stats(@Auth Long me, @RequestParam(required = false) String month, @RequestParam(required = false) String type) {
-        return period.stats(me, month, type);
+    public Map<String, Object> stats(@Auth Long me, @RequestParam(required = false) String month, @RequestParam(required = false) String type,
+                                     @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate prevFrom) {
+        return period.stats(me, month, type, from, to, prevFrom);
     }
 
     @GetMapping("/budgets")
-    public Map<String, Object> budgets(@Auth Long me, @RequestParam(required = false) String month) { return period.budgets(me, month); }
+    public Map<String, Object> budgets(@Auth Long me, @RequestParam(required = false) String month, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return period.budgets(me, month, from, to);
+    }
 
     @PutMapping("/budgets")
     public Map<String, Object> setBudget(@Auth Long me, @RequestBody PeriodService.BudgetInput in) { return period.setBudget(me, in); }

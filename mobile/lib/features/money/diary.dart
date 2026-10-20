@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/bs.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -94,7 +95,7 @@ class RecordsView extends StatefulWidget {
 }
 
 class RecordsViewState extends State<RecordsView> {
-  DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
+  BsMonth month = BsMonth.current();
   String mode = 'DAILY';
   Map? data;
   Map? year;
@@ -110,10 +111,24 @@ class RecordsViewState extends State<RecordsView> {
     try {
       final api = apiOf(context);
       if (mode == 'MONTHLY') {
-        final y = await api.get('/api/me/money/year', {'year': month.year}) as Map;
-        if (mounted) setState(() => year = y);
+        // A Nepali year, Baisakh to Chaitra: daily totals bucketed into BS months here.
+        final first = BsMonth(month.year, 1), last = BsMonth(month.year, 12);
+        final t = await api.get('/api/me/money/daily-totals', {'from': ymd(first.startAd), 'to': ymd(last.endAd)}) as Map;
+        final months = <BsMonth, (num, num)>{};
+        for (final d in (t['days'] as List).cast<Map>()) {
+          final m = BsMonth.of(DateTime.parse(d['date']));
+          final (i, e) = months[m] ?? (0, 0);
+          months[m] = (i + (d['income'] as num), e + (d['expense'] as num));
+        }
+        final now = BsMonth.current();
+        final rows = [
+          for (var mo = 12; mo >= 1; mo--)
+            if (!BsMonth(month.year, mo).isAfter(now))
+              {'bs': BsMonth(month.year, mo), 'income': months[BsMonth(month.year, mo)]?.$1 ?? 0, 'expense': months[BsMonth(month.year, mo)]?.$2 ?? 0},
+        ];
+        if (mounted) setState(() => year = {'income': t['income'], 'expense': t['expense'], 'months': rows});
       } else {
-        final d = await api.get('/api/me/money/period', {'month': DateFormat('yyyy-MM').format(month)}) as Map;
+        final d = await api.get('/api/me/money/period', month.range) as Map;
         if (mounted) setState(() => data = d);
       }
       if (mounted) setState(() => error = null);
@@ -122,7 +137,7 @@ class RecordsViewState extends State<RecordsView> {
     }
   }
 
-  void _setMonth(DateTime m) {
+  void _setMonth(BsMonth m) {
     setState(() {
       month = m;
       data = null;
@@ -189,16 +204,17 @@ class RecordsViewState extends State<RecordsView> {
 
   Widget _dayHeader(Map d, bool hide) {
     final date = DateTime.parse(d['date']);
+    final bs = bsOf(date);
     return Row(children: [
-      Text('${date.day}', style: T.t1.copyWith(fontSize: 22)),
+      Text('${bs.day}', style: T.t1.copyWith(fontSize: 22)),
       const SizedBox(width: 8),
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(color: date.weekday >= 6 ? C.errBg : C.neutralBg, borderRadius: BorderRadius.circular(6)),
-        child: Text(DateFormat('EEE').format(date), style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w800)),
+        decoration: BoxDecoration(color: date.weekday == DateTime.saturday ? C.errBg : C.neutralBg, borderRadius: BorderRadius.circular(6)),
+        child: Text(bsWeekday(date), style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w800)),
       ),
       const SizedBox(width: 6),
-      Text(DateFormat('MMM y').format(date), style: T.cap.copyWith(fontSize: 12)),
+      Flexible(child: Text('${bsMonthNames[bs.month - 1]} · ${DateFormat('d MMM').format(date)}', style: T.cap.copyWith(fontSize: 12), overflow: TextOverflow.ellipsis)),
       const Spacer(),
       if ((d['income'] as num) != 0) Text(money(d['income'], hide: hide), style: T.amt.copyWith(fontSize: 13, color: _inc)),
       const SizedBox(width: 10),
@@ -208,9 +224,8 @@ class RecordsViewState extends State<RecordsView> {
 
   Widget _calendar(bool hide) {
     final byDate = <String, Map>{for (final d in (data!['days'] as List).cast<Map>()) d['date'] as String: d};
-    final first = DateTime(month.year, month.month, 1);
-    final days = DateUtils.getDaysInMonth(month.year, month.month);
-    final lead = first.weekday % 7; // Sunday first, as Nepali calendars do
+    final days = month.days;
+    final lead = month.startAd.weekday % 7; // Sunday first, as Nepali calendars are
     final today = DateUtils.dateOnly(DateTime.now());
     final cells = <Widget>[
       for (final w in const ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
@@ -218,8 +233,8 @@ class RecordsViewState extends State<RecordsView> {
       for (var i = 0; i < lead; i++) const SizedBox.shrink(),
       for (var day = 1; day <= days; day++)
         Builder(builder: (context) {
-          final date = DateTime(month.year, month.month, day);
-          final d = byDate[DateFormat('yyyy-MM-dd').format(date)];
+          final date = month.dayAd(day);
+          final d = byDate[ymd(date)];
           final isToday = date == today;
           return InkWell(
             borderRadius: BorderRadius.circular(10),
@@ -232,7 +247,11 @@ class RecordsViewState extends State<RecordsView> {
                 border: isToday ? Border.all(color: MC.brand, width: 1.4) : null,
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('$day', style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: date.weekday == 6 ? _exp : C.text)),
+                Row(children: [
+                  Text('$day', style: T.cap.copyWith(fontSize: 13, fontWeight: FontWeight.w800, color: date.weekday == 6 ? _exp : C.text)),
+                  const Spacer(),
+                  Text('${date.day}', style: T.cap.copyWith(fontSize: 8.5, color: C.text2)),
+                ]),
                 const Spacer(),
                 if (d != null && (d['income'] as num) != 0)
                   Text(hide ? '••' : _short(d['income']), style: T.amt.copyWith(fontSize: 10, color: _inc), maxLines: 1),
@@ -253,7 +272,7 @@ class RecordsViewState extends State<RecordsView> {
         crossAxisSpacing: 4,
         children: cells,
       ),
-      Text('Blue: income · Red: your spending. Tap a day to see it.', style: T.cap.copyWith(fontSize: 11), textAlign: TextAlign.center),
+      Text('Nepali dates (small: English date). Blue: income · Red: your spending. Tap a day.', style: T.cap.copyWith(fontSize: 11), textAlign: TextAlign.center),
     ]);
   }
 
@@ -287,8 +306,8 @@ class RecordsViewState extends State<RecordsView> {
     final y = year;
     if (y == null) return [const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))];
     // Months before you started (nothing recorded) are left out; the current month always shows.
-    final current = DateFormat('yyyy-MM').format(DateTime.now());
-    final months = (y['months'] as List).cast<Map>().where((m) => m['month'] == current || (m['income'] as num) != 0 || (m['expense'] as num) != 0).toList();
+    final current = BsMonth.current();
+    final months = (y['months'] as List).cast<Map>().where((m) => m['bs'] == current || (m['income'] as num) != 0 || (m['expense'] as num) != 0).toList();
     final maxV = months.fold<num>(1, (a, m) => [a, m['income'] as num, m['expense'] as num].reduce((x, z) => x > z ? x : z));
     return [
       PeriodTotals(income: y['income'], expense: y['expense'], hide: hide),
@@ -298,9 +317,8 @@ class RecordsViewState extends State<RecordsView> {
           if (i > 0) const Hr(),
           InkWell(
             onTap: () {
-              final p = (months[i]['month'] as String).split('-');
               setState(() {
-                month = DateTime(int.parse(p[0]), int.parse(p[1]));
+                month = months[i]['bs'] as BsMonth;
                 mode = 'DAILY';
                 data = null;
               });
@@ -309,7 +327,7 @@ class RecordsViewState extends State<RecordsView> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(children: [
-                SizedBox(width: 44, child: Text(DateFormat('MMM').format(DateTime.parse('${months[i]['month']}-01')), style: T.body.copyWith(fontWeight: FontWeight.w800))),
+                SizedBox(width: 62, child: Text((months[i]['bs'] as BsMonth).name, style: T.body.copyWith(fontWeight: FontWeight.w800))),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     _bar((months[i]['income'] as num) / maxV, _inc),
@@ -351,7 +369,7 @@ class StatsView extends StatefulWidget {
 }
 
 class StatsViewState extends State<StatsView> {
-  DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
+  BsMonth month = BsMonth.current();
   String type = 'EXPENSE';
   Map? stats;
   Map? budget;
@@ -363,16 +381,15 @@ class StatsViewState extends State<StatsView> {
     reload();
   }
 
-  String get _m => DateFormat('yyyy-MM').format(month);
 
   Future<void> reload() async {
     try {
       final api = apiOf(context);
       if (type == 'BUDGET') {
-        final b = await api.get('/api/me/money/budgets', {'month': _m}) as Map;
+        final b = await api.get('/api/me/money/budgets', month.range) as Map;
         if (mounted) setState(() => budget = b);
       } else {
-        final s = await api.get('/api/me/money/stats', {'month': _m, 'type': type}) as Map;
+        final s = await api.get('/api/me/money/stats', {...month.range, 'type': type, 'prevFrom': ymd(month.prev.startAd)}) as Map;
         if (mounted) setState(() => stats = s);
       }
       if (mounted) setState(() => error = null);
@@ -428,7 +445,7 @@ class StatsViewState extends State<StatsView> {
               Text(type == 'INCOME' ? 'Income' : 'Your spending', style: T.cap),
               Text(money(total, hide: hide), style: T.amt.copyWith(fontSize: 19)),
               if (change != null)
-                Text('${change > 0 ? '▲' : '▼'} ${change.abs()}% vs last month',
+                Text('${change > 0 ? '▲' : '▼'} ${change.abs()}% vs ${month.prev.name}',
                     style: T.cap.copyWith(fontSize: 11, color: (change > 0) == (type == 'EXPENSE') ? _exp : C.owedInk)),
             ]),
           ),
@@ -577,9 +594,8 @@ class StatsViewState extends State<StatsView> {
     );
     if (r == null || !mounted) return;
     try {
-      final b = await apiOf(context).put('/api/me/money/budgets', {'categoryId': cat, 'amountMinor': r}) as Map;
+      await apiOf(context).put('/api/me/money/budgets', {'categoryId': cat, 'amountMinor': r});
       MoneyStatus.invalidate();
-      if (mounted) setState(() => budget = b);
       reload();
     } catch (e) {
       if (mounted) showErr(context, e);

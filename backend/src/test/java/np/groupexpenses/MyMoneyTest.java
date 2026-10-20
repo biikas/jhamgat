@@ -502,5 +502,17 @@ class MyMoneyTest {
         MvcResult csv = mvc.perform(get("/api/me/money/export.csv").header("Authorization", "Bearer " + me)).andReturn();
         assertTrue(csv.getResponse().getContentAsString().contains("NEA electricity"));
         assertEquals(12, call(me, "GET", "/api/me/money/year", null, 200).get("months").size() > 0 ? 12 : 0);
+
+        // Nepali months arrive as explicit date ranges: same figures over the range that contains today.
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kathmandu"));
+        String range = "from=" + today.minusDays(10) + "&to=" + today.plusDays(20);
+        assertEquals(90000, call(me, "GET", "/api/me/money/period?" + range, null, 200).get("expense").asLong());
+        assertEquals(90000, call(me, "GET", "/api/me/money/stats?type=EXPENSE&" + range, null, 200).get("total").asLong());
+        JsonNode rb = call(me, "GET", "/api/me/money/budgets?" + range, null, 200);
+        assertEquals(110000, rb.get("total").get("remaining").asLong());
+        assertTrue(rb.get("monthProgress").asDouble() > 0.3 && rb.get("monthProgress").asDouble() < 0.4);
+        assertEquals(90000, call(me, "GET", "/api/me/money/daily-totals?" + range, null, 200).get("expense").asLong());
+        assertEquals(90000, call(me, "GET", "/api/me/money/overview?" + range, null, 200).get("month").get("ownSpending").asLong());
+        call(me, "GET", "/api/me/money/period?from=" + today + "&to=" + today, null, 400);
     }
 }

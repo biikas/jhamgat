@@ -31,11 +31,28 @@ public class PeriodService {
 
     // ------------------------------------------------------------------ month, day by day
 
-    public Map<String, Object> month(Long owner, String monthText) {
+    /**
+     * A period is either an AD month ("2026-10") or an explicit [from, to) date range, which the app uses
+     * for Nepali (Bikram Sambat) months such as Kartik 2083.
+     */
+    public record Range(LocalDate from, LocalDate to, String label) {}
+
+    Range range(String monthText, LocalDate from, LocalDate to, ZoneId zone) {
+        if (from != null && to != null) {
+            if (!to.isAfter(from) || from.plusDays(400).isBefore(to)) throw ApiException.bad("RANGE_INVALID", "Choose a valid period.");
+            return new Range(from, to, from + "/" + to);
+        }
+        YearMonth ym = month(monthText, zone);
+        return new Range(ym.atDay(1), ym.plusMonths(1).atDay(1), ym.toString());
+    }
+
+    public Map<String, Object> month(Long owner, String monthText) { return month(owner, monthText, null, null); }
+
+    public Map<String, Object> month(Long owner, String monthText, LocalDate from, LocalDate to) {
         Profile p = access.requireEnabled(owner);
         ZoneId zone = MoneyAccess.safeZone(p.getTimezone());
-        YearMonth ym = month(monthText, zone);
-        Collected c = collect(owner, p, zone, ym.atDay(1), ym.plusMonths(1).atDay(1), true);
+        Range r = range(monthText, from, to, zone);
+        Collected c = collect(owner, p, zone, r.from(), r.to(), true);
         List<Map<String, Object>> days = new ArrayList<>();
         for (Map.Entry<LocalDate, Day> d : c.days.descendingMap().entrySet()) {
             Map<String, Object> x = new LinkedHashMap<>();
@@ -46,12 +63,25 @@ public class PeriodService {
             days.add(x);
         }
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("month", ym.toString());
+        m.put("month", r.label());
+        m.put("from", r.from());
+        m.put("to", r.to());
         m.put("income", c.income);
         m.put("expense", c.expense);
         m.put("total", c.income - c.expense);
         m.put("days", days);
         return m;
+    }
+
+    /** Income and spending per day over a range (for Nepali-month bars in the yearly view). */
+    public Map<String, Object> dailyTotals(Long owner, LocalDate from, LocalDate to) {
+        Profile p = access.requireEnabled(owner);
+        ZoneId zone = MoneyAccess.safeZone(p.getTimezone());
+        Range r = range(null, from, to, zone);
+        Collected c = collect(owner, p, zone, r.from(), r.to(), false);
+        List<Map<String, Object>> days = new ArrayList<>();
+        c.days.forEach((d, v) -> { if (v.income != 0 || v.expense != 0) days.add(Map.of("date", d, "income", v.income, "expense", v.expense)); });
+        return Map.of("from", r.from(), "to", r.to(), "income", c.income, "expense", c.expense, "days", days);
     }
 
     /** Twelve months (up to now) with income, expense and their difference. */
@@ -80,13 +110,20 @@ public class PeriodService {
     // ------------------------------------------------------------------ stats
 
     /** Spending (or income) by category for a month, with shares and how it compares with last month. */
-    public Map<String, Object> stats(Long owner, String monthText, String type) {
+    public Map<String, Object> stats(Long owner, String monthText, String type) { return stats(owner, monthText, type, null, null, null); }
+
+    /** {@code prevFrom}: start of the previous period to compare with (it ends where this one starts). */
+    public Map<String, Object> stats(Long owner, String monthText, String type, LocalDate from, LocalDate to, LocalDate prevFrom) {
         Profile p = access.requireEnabled(owner);
         ZoneId zone = MoneyAccess.safeZone(p.getTimezone());
-        YearMonth ym = month(monthText, zone);
+        Range r = range(monthText, from, to, zone);
         boolean income = "INCOME".equalsIgnoreCase(type);
-        Collected c = collect(owner, p, zone, ym.atDay(1), ym.plusMonths(1).atDay(1), false);
-        Collected prev = collect(owner, p, zone, ym.minusMonths(1).atDay(1), ym.atDay(1), false);
+        Collected c = collect(owner, p, zone, r.from(), r.to(), false);
+        // Compare with the period just before: the one the app names, else one of the same length.
+        LocalDate pf = prevFrom != null && prevFrom.isBefore(r.from()) ? prevFrom
+                : from != null ? r.from().minusDays(java.time.temporal.ChronoUnit.DAYS.between(r.from(), r.to()))
+                : r.from().minusMonths(1);
+        Collected prev = collect(owner, p, zone, pf, r.from(), false);
         Map<String, long[]> byCat = income ? c.incomeByCat : c.expenseByCat;
         long total = income ? c.income : c.expense;
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -100,9 +137,9 @@ public class PeriodService {
             x.put("percent", total <= 0 ? 0 : Math.round(v[0] * 1000.0 / total) / 10.0);
             rows.add(x);
         });
-        rows.sort(Comparator.comparing((Map<String, Object> r) -> (Long) r.get("amount")).reversed());
+        rows.sort(Comparator.comparing((Map<String, Object> row) -> (Long) row.get("amount")).reversed());
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("month", ym.toString());
+        m.put("month", r.label());
         m.put("type", income ? "INCOME" : "EXPENSE");
         m.put("total", total);
         m.put("previousTotal", income ? prev.income : prev.expense);
@@ -114,11 +151,14 @@ public class PeriodService {
 
     public record BudgetInput(String categoryId, Long amountMinor) {}
 
-    public Map<String, Object> budgets(Long owner, String monthText) {
+    public Map<String, Object> budgets(Long owner, String monthText) { return budgets(owner, monthText, null, null); }
+
+    /** Monthly budgets apply to whichever month is shown: an AD month or a Nepali month range. */
+    public Map<String, Object> budgets(Long owner, String monthText, LocalDate from, LocalDate to) {
         Profile p = access.requireEnabled(owner);
         ZoneId zone = MoneyAccess.safeZone(p.getTimezone());
-        YearMonth ym = month(monthText, zone);
-        Collected c = collect(owner, p, zone, ym.atDay(1), ym.plusMonths(1).atDay(1), false);
+        Range r = range(monthText, from, to, zone);
+        Collected c = collect(owner, p, zone, r.from(), r.to(), false);
         Map<String, Long> set = new LinkedHashMap<>();
         budgets.findByOwnerIdOrderByIdAsc(owner).forEach(b -> set.put(b.getCategoryId(), b.getAmountMinor()));
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -128,19 +168,20 @@ public class PeriodService {
             if (b == null && spent == 0) continue;
             rows.add(budgetRow(cat, b, spent));
         }
-        rows.sort(Comparator.comparing((Map<String, Object> r) -> r.get("budget") == null).thenComparing(r -> -((Number) r.get("spent")).longValue()));
+        rows.sort(Comparator.comparing((Map<String, Object> row) -> row.get("budget") == null).thenComparing(row -> -((Number) row.get("spent")).longValue()));
         long categorySum = set.entrySet().stream().filter(e -> !BUDGET_TOTAL.equals(e.getKey())).mapToLong(Map.Entry::getValue).sum();
         Long total = set.getOrDefault(BUDGET_TOTAL, categorySum == 0 ? null : categorySum);
         LocalDate today = LocalDate.now(zone);
+        long days = java.time.temporal.ChronoUnit.DAYS.between(r.from(), r.to());
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("month", ym.toString());
+        m.put("month", r.label());
         m.put("total", budgetRow(BUDGET_TOTAL, total, c.expense));
         m.put("totalIsSet", set.containsKey(BUDGET_TOTAL));
         m.put("categories", rows);
-        m.put("daysInMonth", ym.lengthOfMonth());
-        // Where "today" sits in the month, to show whether spending is ahead of pace.
-        m.put("monthProgress", YearMonth.from(today).equals(ym) ? Math.round(today.getDayOfMonth() * 1000.0 / ym.lengthOfMonth()) / 1000.0
-                : ym.isBefore(YearMonth.from(today)) ? 1.0 : 0.0);
+        m.put("daysInMonth", days);
+        // Where "today" sits in the period, to show whether spending is ahead of pace.
+        m.put("monthProgress", today.isBefore(r.from()) ? 0.0 : !today.isBefore(r.to()) ? 1.0
+                : Math.round((java.time.temporal.ChronoUnit.DAYS.between(r.from(), today) + 1) * 1000.0 / days) / 1000.0);
         return m;
     }
 

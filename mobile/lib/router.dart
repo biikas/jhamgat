@@ -153,7 +153,7 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/later', builder: (c, s) => const LaterFeaturesScreen()),
       // My Money: private to the signed-in person.
       GoRoute(path: '/money', builder: (c, s) => MyMoneyScreen(initialTab: _q(s, 'tab') ?? 0)),
-      GoRoute(path: '/money/accounts/new', builder: (c, s) => AccountFormScreen(first: s.uri.queryParameters['first'] == '1')),
+      GoRoute(path: '/money/accounts/new', builder: (c, s) => AccountFormScreen(step: int.tryParse(s.uri.queryParameters['first'] ?? '') ?? 0)),
       GoRoute(path: '/money/accounts/:id', builder: (c, s) => AccountDetailScreen(accountId: _id(s))),
       GoRoute(path: '/money/check/:id', builder: (c, s) => ReconcileScreen(accountId: _id(s))),
       GoRoute(

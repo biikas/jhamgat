@@ -5,6 +5,7 @@ import '../../core/api.dart';
 import '../../core/money_vault.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/bs.dart';
 import 'diary.dart';
 import 'money_common.dart';
 
@@ -42,7 +43,8 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
       final s = await MoneyStatus.load(api, force: true);
       Map<String, dynamic>? o;
       if (s['enabled'] == true) {
-        o = Map<String, dynamic>.from(await api.get('/api/me/money/overview') as Map);
+        // "This month" is the current Nepali month.
+        o = Map<String, dynamic>.from(await api.get('/api/me/money/overview', BsMonth.current().range) as Map);
         await MoneyVault.saveOverview(me, o);
       }
       if (!mounted) return;
@@ -94,36 +96,26 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     final enabled = status?['enabled'] == true;
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [
-          Text('My Money', style: T.screen),
-          const SizedBox(width: 10),
-          const Tag('Private to you', icon: Icons.lock_rounded, color: MC.brand),
-        ]),
+        title: Text('My Money', style: T.screen),
         actions: [
           if (enabled && overview != null) ...[
-            IconButton(
-              tooltip: hide ? 'Show amounts' : 'Hide amounts',
-              icon: Icon(hide ? Icons.visibility_rounded : Icons.visibility_off_rounded),
-              onPressed: _toggleHide,
-            ),
+            IconButton(tooltip: 'Search', icon: const Icon(Icons.search_rounded), onPressed: () => _open('/money/search')),
             PopupMenuButton<String>(
               onSelected: (v) => _open(v),
               itemBuilder: (c) => const [
-                PopupMenuItem(value: '/money/search', child: Text('Search records')),
                 PopupMenuItem(value: '/money/loans', child: Text('Loans (borrowed and lent)')),
-                PopupMenuItem(value: '/money/report', child: Text('Spending report')),
                 PopupMenuItem(value: '/money/settings', child: Text('Settings, export and turn off')),
               ],
             ),
           ],
         ],
       ),
-      floatingActionButton: enabled && overview != null && (overview!['funds']['hasAccounts'] == true) && cachedAt == null
+      floatingActionButton: enabled && overview != null && cachedAt == null
           ? FloatingActionButton.extended(
               backgroundColor: MC.brand,
               onPressed: () => _open('/money/add'),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add money record'),
+              label: const Text('Add money'),
             )
           : null,
       body: _body(enabled),
@@ -194,7 +186,7 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
         _point(Icons.groups_rounded, 'Group money stays honest', 'When you pay a whole bill, only your own share counts as your spending. A repayment from a friend isn\'t income.'),
         _point(Icons.delete_outline_rounded, 'Turn it off any time', 'Export or delete everything in My Money without touching your groups.'),
         const Gap(8),
-        Btn('Turn on My Money', icon: Icons.lock_open_rounded, color: MC.brand, onPressed: _enable),
+        Btn('Start with my cash in hand', icon: Icons.payments_rounded, color: MC.brand, onPressed: _enable),
         const Gap(6),
         Text('Optional. Your groups work exactly the same without it.', textAlign: TextAlign.center, style: T.cap),
       ]));
@@ -331,7 +323,7 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     final n = funds['accountCount'] as num;
     final checked = funds['oldestCheckAt'];
     return GestureDetector(
-      onTap: has ? () => setState(() => tab = 3) : () => _open('/money/accounts/new'),
+      onTap: has ? () => setState(() => tab = 3) : () => _open('/money/accounts/new?first=1'),
       child: Container(
         decoration: BoxDecoration(gradient: MC.gradient, borderRadius: BorderRadius.circular(26), boxShadow: S.glow(MC.brand)),
         clipBehavior: Clip.antiAlias,
@@ -341,7 +333,22 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('RECORDED MONEY IN ACCOUNTS', style: T.lab.copyWith(color: Colors.white.withValues(alpha: 0.8))),
+              Row(children: [
+                Expanded(child: Text('MONEY IN YOUR ACCOUNTS', style: T.lab.copyWith(color: Colors.white.withValues(alpha: 0.8)))),
+                if (has)
+                  Semantics(
+                    button: true,
+                    label: hide ? 'Show amounts' : 'Hide amounts',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _toggleHide,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(hide ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20, color: Colors.white.withValues(alpha: 0.9)),
+                      ),
+                    ),
+                  ),
+              ]),
               const Gap(6),
               if (!has) ...[
                 Text('Add an account', style: T.big.copyWith(color: Colors.white)),
@@ -368,7 +375,13 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
                 ],
               ],
               const Gap(8),
-              Text('Based on your records, not a live bank balance.', style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 11.5)),
+              Row(children: [
+                Icon(Icons.lock_outline_rounded, size: 13, color: Colors.white.withValues(alpha: 0.7)),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text('Only you can see this · based on your records', style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.75), fontSize: 11.5)),
+                ),
+              ]),
             ]),
           ),
         ]),

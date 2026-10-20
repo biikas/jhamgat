@@ -10,8 +10,11 @@ import 'money_common.dart';
 /// Add an account: name, type, current balance and the exact time that balance is "as of".
 /// The account and its opening entry are created together.
 class AccountFormScreen extends StatefulWidget {
-  const AccountFormScreen({super.key, this.first = false});
-  final bool first;
+  const AccountFormScreen({super.key, this.step = 0});
+
+  /// 0 = normal; 1 = first-time setup, cash in hand; 2 = first-time setup, optional bank or wallet.
+  final int step;
+  bool get first => step > 0;
 
   @override
   State<AccountFormScreen> createState() => _AccountFormScreenState();
@@ -19,10 +22,9 @@ class AccountFormScreen extends StatefulWidget {
 
 class _AccountFormScreenState extends State<AccountFormScreen> {
   final requestId = const Uuid().v4();
-  final name = TextEditingController();
+  late final name = TextEditingController(text: widget.step == 1 ? 'Cash in hand' : '');
   final balance = TextEditingController();
-  String type = 'BANK';
-  String? institution;
+  late String type = widget.step == 1 ? 'CASH' : 'BANK';
   DateTime asOf = DateTime.now();
   bool asOfNow = true;
   bool spendable = true;
@@ -42,7 +44,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         'clientRequestId': requestId,
         'name': name.text.trim(),
         'type': type,
-        'institution': institution,
+        // A bank or wallet from the list gets its logo; anything typed by hand is kept as the name.
+        'institution': [...nepalBanks, ...nepalWallets].where((x) => x.toLowerCase() == name.text.trim().toLowerCase()).firstOrNull,
         'openingBalanceMinor': paisa,
         // "Now" means the server's clock, so a phone clock that's off can't misplace the starting point.
         'openingAt': asOfNow ? null : asOf.toUtc().toIso8601String(),
@@ -50,6 +53,21 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       });
       MoneyStatus.invalidate();
       if (!mounted) return;
+      if (widget.step == 1) {
+        // Cash first, then offer the bank or wallet (optional).
+        final more = await confirmDialog(context,
+            title: 'Cash in hand added',
+            body: 'Add your bank or wallet too? You can also do it later from Accounts.',
+            confirm: 'Add bank or wallet',
+            cancel: 'Later');
+        if (!mounted) return;
+        if (more) {
+          context.pushReplacement('/money/accounts/new?first=2');
+        } else {
+          context.pop(r['id']);
+        }
+        return;
+      }
       toast(context, '${r['name']} added. Its opening balance isn\'t income.');
       context.pop(r['id']);
     } on ApiError catch (e) {
@@ -61,53 +79,34 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final suggestions = institutionSuggestions[type]!;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.first ? 'Start with one account' : 'Add an account')),
+      appBar: AppBar(title: Text(widget.step == 1 ? 'Start with your cash' : widget.step == 2 ? 'Add a bank or wallet' : 'Add an account')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (widget.first) ...[
-          Note(icon: Icons.lock_rounded, text: 'Only you can see this. Start with the account you use most; you can add the rest later.'),
+        if (widget.step == 1) ...[
+          const Note(icon: Icons.lock_rounded, text: 'Only you can see this. Start with the cash in your wallet or pocket; add your bank or wallet next.'),
           const Gap(16),
         ],
-        Text('TYPE', style: T.lab),
-        const Gap(8),
         Seg<String>(
           color: MC.brand,
-          options: [for (final (v, l, _) in accountTypes) (v, l)],
+          options: [for (final (v, l, _) in accountTypes) (v, l == 'Cash' ? 'Cash in hand' : l)],
           value: type,
           onChanged: (v) => setState(() {
             type = v;
-            institution = null;
-            if (v == 'CASH' && name.text.isEmpty) name.text = 'Cash in hand';
+            name.text = v == 'CASH' ? 'Cash in hand' : '';
           }),
         ),
         const Gap(16),
-        if (suggestions.isNotEmpty) ...[
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final s in suggestions)
-              ChoiceChip(
-                avatar: AccountIcon({'institution': s, 'type': type}, size: 22),
-                label: Text(s),
-                selected: institution == s,
-                onSelected: (on) => setState(() {
-                  institution = on ? s : null;
-                  if (on) name.text = s;
-                }),
-              ),
-          ]),
-          const Gap(12),
-        ],
-        TextField(
+        InstitutionField(
+          key: ValueKey(type),
+          type: type,
           controller: name,
-          maxLength: 60,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Account name', hintText: 'e.g. Nabil salary account'),
+          label: type == 'CASH' ? 'Name' : null,
           onChanged: (_) => setState(() {}),
         ),
         const Gap(8),
         AmountField(
           controller: balance,
-          label: 'Balance right now',
+          label: type == 'CASH' ? 'Cash you have right now' : 'Balance right now',
           allowNegative: true,
           helper: 'What your bank, wallet or pocket shows. Zero is fine; use a minus sign if overdrawn.',
           onChanged: (_) => setState(() {}),
