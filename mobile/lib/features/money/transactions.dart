@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api.dart';
@@ -12,11 +13,17 @@ import 'money_common.dart';
 /// record. Unfinished entries are kept (encrypted) on this phone, and the request id travels with them,
 /// so tapping again after a timeout can never save twice.
 class AddMoneyScreen extends StatefulWidget {
-  const AddMoneyScreen({super.key, this.accountId, this.refundOf, this.correctId, this.kind});
+  const AddMoneyScreen({super.key, this.accountId, this.refundOf, this.correctId, this.kind, this.copyId, this.date});
   final int? accountId;
   final int? refundOf;
   final int? correctId;
   final String? kind;
+
+  /// Start from a copy of this record (same kind, account, category, payee, amount), dated now.
+  final int? copyId;
+
+  /// yyyy-MM-dd chosen in the calendar.
+  final String? date;
 
   @override
   State<AddMoneyScreen> createState() => _AddMoneyScreenState();
@@ -39,6 +46,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
   Map? original; // refund target or record being corrected
   bool hide = false;
   bool ready = false;
+  List<Map> recent = []; // recent payees, one tap to reuse
 
   /// LOCAL_DRAFT, SENDING, UNCERTAIN, FAILED
   String sync = 'LOCAL_DRAFT';
@@ -87,6 +95,9 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           account = (o['accountId'] as num?)?.toInt() ?? account;
           payee.text = o['payee'] ?? '';
         }
+      } else if (widget.copyId != null) {
+        final o = await api.get('/api/me/money/transactions/${widget.copyId}') as Map;
+        _apply(o);
       } else {
         // An unfinished entry from before (same person only) comes back with its request id.
         final d = await MoneyVault.draft(me);
@@ -103,10 +114,42 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           sync = d['sync'] ?? 'LOCAL_DRAFT';
         }
       }
+      if (widget.date != null) {
+        final d = DateTime.tryParse(widget.date!);
+        final now = DateTime.now();
+        if (d != null && DateUtils.dateOnly(d) != DateUtils.dateOnly(now)) when = DateTime(d.year, d.month, d.day, 12);
+      }
       if (mounted) setState(() => ready = true);
+      if (!correcting && !refund) _loadRecent(api);
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     }
+  }
+
+  /// Fills the form from an earlier record (amount, account, category, payee), keeping "now" as the time.
+  void _apply(Map o) {
+    if (o['kind'] == 'EXPENSE' || o['kind'] == 'INCOME' || o['kind'] == 'TRANSFER') kind = o['kind'];
+    final a = (o['accountId'] as num?)?.toInt();
+    if (accounts.any((x) => (x['id'] as num).toInt() == a)) account = a;
+    toAccount = (o['toAccountId'] as num?)?.toInt();
+    category = o['reportingClass'] == 'CASH_ONLY' ? null : o['categoryId'];
+    payee.text = o['payee'] ?? '';
+    amount.text = _rupees((o['amount'] as num).toInt());
+  }
+
+  Future<void> _loadRecent(Api api) async {
+    try {
+      final r = await api.get('/api/me/money/search') as Map;
+      final seen = <String>{};
+      final out = <Map>[];
+      for (final t in (r['transactions'] as List).cast<Map>()) {
+        final p = (t['payee'] as String?)?.trim() ?? '';
+        if (p.isEmpty || t['reversed'] == true || (t['kind'] != 'EXPENSE' && t['kind'] != 'INCOME') || t['reportingClass'] == 'CASH_ONLY') continue;
+        if (seen.add('${t['kind']}|${p.toLowerCase()}')) out.add(t);
+        if (out.length >= 8) break;
+      }
+      if (mounted) setState(() => recent = out);
+    } catch (_) {}
   }
 
   static String _rupees(int paisa) {
@@ -146,7 +189,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
 
   Map? _acc(int? id) => accounts.where((a) => (a['id'] as num).toInt() == id).firstOrNull;
 
-  Future<void> _save() async {
+  Future<void> _save({bool another = false}) async {
     setState(() {
       sync = 'SENDING';
       error = null;
@@ -171,6 +214,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         }) as Map;
       } else {
         r = await api.post('/api/me/money/transactions', {
+          // "Now" is left to the server's clock, so a phone with a wrong clock never shifts the record.
           'clientRequestId': requestId,
           'kind': kind,
           'accountId': account,
@@ -188,7 +232,20 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       await MoneyVault.clearDraft();
       MoneyStatus.invalidate();
       if (!mounted) return;
-      toast(context, r['replayed'] == true ? 'Already saved earlier. Nothing was added twice.' : correcting ? 'Corrected. The old record is kept in history.' : 'Saved.');
+      toast(context, r['replayed'] == true ? 'Already saved earlier. Nothing was added twice.' : correcting ? 'Corrected. The old record is kept in history.' : another ? 'Saved. Add the next one.' : 'Saved.');
+      if (another) {
+        // Same kind, account and day; fresh amount and a new request id for the next record.
+        setState(() {
+          requestId = const Uuid().v4();
+          amount.clear();
+          payee.clear();
+          note.clear();
+          category = null;
+          sync = 'LOCAL_DRAFT';
+        });
+        _loadRecent(api);
+        return;
+      }
       context.pop(r['id']);
     } on ApiError catch (e) {
       setState(() {
@@ -209,7 +266,9 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         ? 'Correct record'
         : refund
             ? 'Record a refund'
-            : 'Add money record';
+            : widget.copyId != null
+                ? 'Add again'
+                : 'Add money record';
     if (!ready) {
       return Scaffold(appBar: AppBar(title: Text(title)), body: Center(child: error != null ? Padding(padding: const EdgeInsets.all(16), child: Text(error!)) : const CircularProgressIndicator()));
     }
@@ -263,6 +322,32 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           onChanged: (_) => _changed(),
         ),
         if (!opening) ...[
+          const Gap(8),
+          CalcKeys(controller: amount, onChanged: _changed),
+        ],
+        if (recent.isNotEmpty && kind != 'TRANSFER') ...[
+          const Gap(12),
+          Text('RECENT', style: T.lab),
+          const Gap(6),
+          SizedBox(
+            height: 40,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (final t in recent.where((t) => t['kind'] == kind))
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ActionChip(
+                    avatar: Icon(categoryOf(t['categoryId']).$2, size: 16, color: categoryOf(t['categoryId']).$3),
+                    label: Text('${t['payee']} · ${money(t['amount'])}'),
+                    onPressed: () {
+                      _apply(t);
+                      _changed();
+                    },
+                  ),
+                ),
+            ]),
+          ),
+        ],
+        if (!opening) ...[
           const Gap(16),
           Text(inflow ? 'INTO' : 'FROM', style: T.lab),
           const Gap(8),
@@ -287,18 +372,46 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           const Gap(16),
           Text('CATEGORY', style: T.lab),
           const Gap(8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in kind == 'EXPENSE' ? spendingCategories : incomeCategories)
-              ChoiceChip(
-                avatar: Icon(categoryOf(c).$2, size: 18, color: categoryOf(c).$3),
-                label: Text(categoryOf(c).$1),
-                selected: (category ?? (kind == 'EXPENSE' ? 'OTHER' : 'OTHER_INCOME')) == c,
-                onSelected: (_) {
-                  category = c;
-                  _changed();
-                },
-              ),
-          ]),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 0.95,
+            children: [
+              for (final c in kind == 'EXPENSE' ? spendingCategories : incomeCategories)
+                Builder(builder: (context) {
+                  final on = (category ?? (kind == 'EXPENSE' ? 'OTHER' : 'OTHER_INCOME')) == c;
+                  final (label, icon, color) = categoryOf(c);
+                  return Semantics(
+                    selected: on,
+                    button: true,
+                    label: label,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        category = c;
+                        _changed();
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        decoration: BoxDecoration(
+                          color: on ? C.tint(color, 0.18) : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: on ? color : C.border, width: on ? 2 : 1),
+                        ),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(icon, color: color, size: 24),
+                          const SizedBox(height: 4),
+                          Text(label, textAlign: TextAlign.center, maxLines: 2, style: T.cap.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700, color: C.text3, height: 1.1)),
+                        ]),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          ),
         ],
         if (kind != 'TRANSFER' && !opening) ...[
           const Gap(16),
@@ -312,12 +425,31 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
         ],
         if (!opening) ...[
           TextField(controller: note, maxLength: 300, decoration: const InputDecoration(labelText: 'Note (optional)'), onChanged: (_) => _changed()),
-          RowTile(
-            leading: const IconBadge(Icons.schedule_rounded, color: MC.brand, size: 36),
-            title: 'When',
-            subtitle: when == null ? 'Now' : whenLabel(when),
-            chevron: false,
-            trailing: TextButton(
+          Text('WHEN', style: T.lab),
+          const Gap(6),
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            ChoiceChip(
+              label: Text('Now · ${DateFormat('h:mm a').format(DateTime.now())}'),
+              selected: when == null,
+              onSelected: (_) {
+                when = null;
+                _changed();
+              },
+            ),
+            ChoiceChip(
+              label: const Text('Yesterday'),
+              selected: when != null && DateUtils.dateOnly(when!) == DateUtils.dateOnly(DateTime.now().subtract(const Duration(days: 1))),
+              onSelected: (_) {
+                final y = DateTime.now().subtract(const Duration(days: 1));
+                when = DateTime(y.year, y.month, y.day, DateTime.now().hour, DateTime.now().minute);
+                _changed();
+              },
+            ),
+            ActionChip(
+              avatar: const Icon(Icons.event_rounded, size: 18),
+              label: Text(when == null || DateUtils.dateOnly(when!) == DateUtils.dateOnly(DateTime.now().subtract(const Duration(days: 1)))
+                  ? 'Pick date & time'
+                  : whenLabel(when)),
               onPressed: () async {
                 final d = await pickDateTime(context, when ?? DateTime.now());
                 if (d != null) {
@@ -325,9 +457,9 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                   _changed();
                 }
               },
-              child: const Text('Change'),
             ),
-          ),
+          ]),
+          const Gap(12),
         ],
         if (correcting) ...[
           const Gap(8),
@@ -337,7 +469,14 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       ]),
       bottomNavigationBar: Footer(children: [
         if (error != null) Note(tone: sync == 'UNCERTAIN' ? Tone.wait : Tone.err, text: error),
-        Btn(sync == 'UNCERTAIN' ? 'Check and save' : correcting ? 'Save correction' : 'Save', color: MC.brand, busy: sync == 'SENDING', onPressed: valid ? _save : null),
+        if (correcting || refund || sync == 'UNCERTAIN')
+          Btn(sync == 'UNCERTAIN' ? 'Check and save' : correcting ? 'Save correction' : 'Save', color: MC.brand, busy: sync == 'SENDING', onPressed: valid ? _save : null)
+        else
+          Row(children: [
+            Expanded(child: Btn('Save & add another', kind: BtnKind.secondary, onPressed: valid && sync != 'SENDING' ? () => _save(another: true) : null)),
+            const SizedBox(width: 10),
+            Expanded(child: Btn('Save', color: MC.brand, busy: sync == 'SENDING', onPressed: valid ? _save : null)),
+          ]),
       ]),
     );
   }
@@ -526,6 +665,8 @@ class _MoneyTxScreenState extends State<MoneyTxScreen> {
               ]),
               if (actions.isNotEmpty) ...[
                 const Gap(16),
+                if (t['kind'] == 'EXPENSE' || t['kind'] == 'INCOME' || t['kind'] == 'TRANSFER')
+                  Padding(padding: const EdgeInsets.only(bottom: 8), child: Btn('Add again', icon: Icons.copy_rounded, kind: BtnKind.secondary, onPressed: () => _go('/money/add?copy=${t['id']}'))),
                 if (actions.contains('REFUND')) Btn('Record a refund', icon: Icons.undo_rounded, kind: BtnKind.secondary, onPressed: () => _go('/money/add?refundOf=${t['id']}')),
                 if (actions.contains('CORRECT')) ...[const Gap(8), Btn('Correct', icon: Icons.edit_rounded, kind: BtnKind.secondary, onPressed: () => _go('/money/add?correct=${t['id']}'))],
                 if (actions.contains('REVERSE')) ...[const Gap(8), Btn('Remove (reverse)', icon: Icons.delete_outline_rounded, kind: BtnKind.danger, onPressed: () => _reverse(t))],

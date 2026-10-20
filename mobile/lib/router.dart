@@ -24,6 +24,7 @@ import 'features/groups/settings.dart';
 import 'features/home/home.dart';
 import 'features/home/search.dart';
 import 'features/money/accounts.dart';
+import 'features/money/diary.dart';
 import 'features/money/more.dart';
 import 'features/money/my_money.dart';
 import 'features/money/place.dart';
@@ -158,7 +159,13 @@ GoRouter buildRouter(Session session) {
       GoRoute(
           path: '/money/add',
           builder: (c, s) => AddMoneyScreen(
-              accountId: _q(s, 'account'), refundOf: _q(s, 'refundOf'), correctId: _q(s, 'correct'), kind: s.uri.queryParameters['kind'])),
+              accountId: _q(s, 'account'),
+              refundOf: _q(s, 'refundOf'),
+              correctId: _q(s, 'correct'),
+              kind: s.uri.queryParameters['kind'],
+              copyId: _q(s, 'copy'),
+              date: s.uri.queryParameters['date'])),
+      GoRoute(path: '/money/search', builder: (c, s) => MoneySearchScreen(category: s.uri.queryParameters['category'])),
       GoRoute(path: '/money/tx/:id', builder: (c, s) => MoneyTxScreen(id: _id(s))),
       GoRoute(
           path: '/money/place',

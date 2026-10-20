@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
@@ -575,6 +577,22 @@ class MoneySettingsScreen extends StatelessWidget {
                 subtitle: Text('For using the app around others. Your data is private either way.', style: T.cap),
               ),
               const Gap(8),
+              RowTile(
+                leading: const IconBadge(Icons.table_view_rounded, color: Color(0xFF16A34A)),
+                title: 'Export to Excel (CSV)',
+                subtitle: 'Every record with date, category, account and amount',
+                onTap: () async {
+                  try {
+                    final csv = await apiOf(context).getText('/api/me/money/export.csv');
+                    final dir = await getTemporaryDirectory();
+                    final f = File('${dir.path}/my-money-${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv');
+                    await f.writeAsString(csv);
+                    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: 'My Money export'));
+                  } catch (e) {
+                    if (context.mounted) showErr(context, e);
+                  }
+                },
+              ),
               RowTile(
                 leading: const IconBadge(Icons.download_rounded, color: MC.brand),
                 title: 'Export My Money',

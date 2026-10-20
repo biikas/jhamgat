@@ -1,7 +1,7 @@
 name: group_expenses
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.1.9+11
+version: 0.1.10+12
 
 environment:
   sdk: ^3.13.5

@@ -39,9 +39,25 @@ public final class PersonalEntities {
     public static final String SPENDING = "SPENDING", INCOME_CLASS = "INCOME", SPENDING_REFUND = "SPENDING_REFUND",
             CASH_ONLY = "CASH_ONLY";
 
-    public static final List<String> SPENDING_CATEGORIES =
-            List.of("FOOD", "TRANSPORT", "HOME", "SHOPPING", "HEALTH", "EDUCATION", "ENTERTAINMENT", "OTHER");
-    public static final List<String> INCOME_CATEGORIES = List.of("SALARY", "OTHER_INCOME");
+    /** Stable ids; labels live in the app. New ids are only ever appended. */
+    public static final List<String> SPENDING_CATEGORIES = List.of("FOOD", "TRANSPORT", "HOME", "SHOPPING", "HEALTH", "EDUCATION",
+            "ENTERTAINMENT", "OTHER", "BILLS", "TRAVEL", "GIFT", "PERSONAL");
+    public static final List<String> INCOME_CATEGORIES = List.of("SALARY", "OTHER_INCOME", "BUSINESS", "ALLOWANCE", "BONUS");
+
+    /** Where a group bill's own category lands in personal reports and budgets. */
+    public static String fromBillCategory(String c) {
+        return switch (c == null ? "" : c) {
+            case "FOOD" -> "FOOD";
+            case "TRANSPORT" -> "TRANSPORT";
+            case "TICKETS" -> "ENTERTAINMENT";
+            case "STAY" -> "TRAVEL";
+            case "SHOPPING" -> "SHOPPING";
+            default -> "OTHER";
+        };
+    }
+
+    /** A budget row for the whole month rather than one category. */
+    public static final String BUDGET_TOTAL = "TOTAL";
 
     /** Shared records a person can connect to their own cash. */
     public static final String SRC_EXPENSE = "EXPENSE", SRC_CLAIM = "PAYMENT_CLAIM";
@@ -340,7 +356,30 @@ public final class PersonalEntities {
         }
     }
 
+    /** Monthly spending budget, per category or TOTAL. A plan only: it never moves or reserves money. */
+    @Entity(name = "PersonalBudget")
+    @Table(name = "personal_budget", uniqueConstraints = @UniqueConstraint(name = "uk_personal_budget", columnNames = {"ownerId", "categoryId"}))
+    @Getter @Setter @NoArgsConstructor
+    public static class Budget {
+        @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Long id;
+        private Long ownerId;
+        @Column(length = 24, nullable = false)
+        private String categoryId;
+        private long amountMinor;
+        private Instant updatedAt = Instant.now();
+    }
+
     // ------------------------------------------------------------------ repositories
+
+    public interface BudgetRepository extends JpaRepository<Budget, Long> {
+        List<Budget> findByOwnerIdOrderByIdAsc(Long ownerId);
+        Optional<Budget> findByOwnerIdAndCategoryId(Long ownerId, String categoryId);
+
+        @Modifying
+        @Query("delete from PersonalBudget b where b.ownerId = :owner")
+        void deleteOwned(@Param("owner") Long owner);
+    }
 
     public interface ProfileRepository extends JpaRepository<Profile, Long> {}
 
@@ -387,6 +426,14 @@ public final class PersonalEntities {
                 + "and t.amountMinor = :amount and t.id not in (select l.transactionId from PersonalSourceLink l where l.ownerId = :owner and l.transactionId is not null) "
                 + "order by t.occurredAt desc")
         List<Txn> matchCandidates(@Param("owner") Long owner, @Param("kinds") Collection<String> kinds, @Param("amount") long amount);
+
+        /** Search by words in payee or note, optionally one category and/or one account ('' / 0 = any). */
+        @Query("select t from PersonalTransaction t where t.ownerId = :owner and t.kind <> 'REVERSAL' "
+                + "and (:q = '' or lower(t.payeeLabel) like :q or lower(t.note) like :q) "
+                + "and (:cat = '' or t.categoryId = :cat) "
+                + "and (:acc = 0 or t.accountId = :acc or t.toAccountId = :acc) order by t.occurredAt desc, t.id desc")
+        List<Txn> search(@Param("owner") Long owner, @Param("q") String q, @Param("cat") String cat, @Param("acc") Long acc,
+                         org.springframework.data.domain.Pageable page);
 
         @Modifying
         @Query("delete from PersonalTransaction t where t.ownerId = :owner")

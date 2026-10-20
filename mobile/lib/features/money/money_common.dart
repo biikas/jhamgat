@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'dart:math' as math;
 import 'package:intl/intl.dart';
 
 import '../../core/api.dart';
@@ -54,18 +56,25 @@ const accountTypes = [('CASH', 'Cash', Icons.payments_rounded), ('BANK', 'Bank',
 const categories = <String, (String, IconData, Color)>{
   'FOOD': ('Food', Icons.restaurant_rounded, Color(0xFFFF6B3D)),
   'TRANSPORT': ('Transport', Icons.directions_bus_rounded, Color(0xFF0BA5EC)),
-  'HOME': ('Home', Icons.home_rounded, Color(0xFF7A5AF8)),
   'SHOPPING': ('Shopping', Icons.shopping_bag_rounded, Color(0xFFE6399B)),
+  'BILLS': ('Bills', Icons.receipt_rounded, Color(0xFF2F6BFF)),
+  'HOME': ('Rent & home', Icons.home_rounded, Color(0xFF7A5AF8)),
   'HEALTH': ('Health', Icons.favorite_rounded, Color(0xFFE5174B)),
-  'EDUCATION': ('Education', Icons.school_rounded, Color(0xFF2F6BFF)),
-  'ENTERTAINMENT': ('Fun', Icons.celebration_rounded, Color(0xFFF5A300)),
+  'EDUCATION': ('Education', Icons.school_rounded, Color(0xFF0A8F78)),
+  'ENTERTAINMENT': ('Fun & outings', Icons.celebration_rounded, Color(0xFFF5A300)),
+  'TRAVEL': ('Travel', Icons.flight_takeoff_rounded, Color(0xFF16A34A)),
+  'GIFT': ('Gifts', Icons.card_giftcard_rounded, Color(0xFFD946EF)),
+  'PERSONAL': ('Personal care', Icons.spa_rounded, Color(0xFF14B8A6)),
   'OTHER': ('Other', Icons.more_horiz_rounded, Color(0xFF5B6475)),
   'SALARY': ('Salary', Icons.work_rounded, Color(0xFF12B76A)),
+  'BUSINESS': ('Business', Icons.storefront_rounded, Color(0xFF0BA5EC)),
+  'ALLOWANCE': ('Allowance', Icons.volunteer_activism_rounded, Color(0xFF7A5AF8)),
+  'BONUS': ('Bonus', Icons.emoji_events_rounded, Color(0xFFF5A300)),
   'OTHER_INCOME': ('Other income', Icons.savings_rounded, Color(0xFF0A8F78)),
 };
 
-const spendingCategories = ['FOOD', 'TRANSPORT', 'HOME', 'SHOPPING', 'HEALTH', 'EDUCATION', 'ENTERTAINMENT', 'OTHER'];
-const incomeCategories = ['SALARY', 'OTHER_INCOME'];
+const spendingCategories = ['FOOD', 'TRANSPORT', 'SHOPPING', 'BILLS', 'HOME', 'HEALTH', 'EDUCATION', 'ENTERTAINMENT', 'TRAVEL', 'GIFT', 'PERSONAL', 'OTHER'];
+const incomeCategories = ['SALARY', 'BUSINESS', 'ALLOWANCE', 'BONUS', 'OTHER_INCOME'];
 
 (String, IconData, Color) categoryOf(String? id) => categories[id] ?? categories['OTHER']!;
 
@@ -169,8 +178,10 @@ class AmountField extends StatelessWidget {
   final bool allowNegative;
   final bool autofocus;
 
+  /// Plain amounts ("1,250.50") or simple sums like "120+80×2" (a built-in calculator).
   static int? parse(String text, {bool allowNegative = false}) {
     final t = text.trim();
+    if (RegExp(r'[0-9.,][+\-×÷*/xX]').hasMatch(t)) return calc(t);
     if (allowNegative && (t.startsWith('-') || t.startsWith('−'))) {
       final v = parsePaisa(t.substring(1));
       return v == null ? null : -v;
@@ -178,19 +189,48 @@ class AmountField extends StatelessWidget {
     return parsePaisa(t);
   }
 
+  /// Evaluates + − × ÷ with normal precedence; numbers are rupees, the result is paisa. Null if malformed.
+  static int? calc(String text) {
+    final src = text.replaceAll(',', '').replaceAll(' ', '').replaceAll('x', '×').replaceAll('X', '×').replaceAll('*', '×').replaceAll('/', '÷').replaceAll('−', '-');
+    final m = RegExp(r'^(\d+(?:\.\d+)?)((?:[+\-×÷]\d+(?:\.\d+)?)*)$').firstMatch(src);
+    if (m == null) return null;
+    final tokens = RegExp(r'([+\-×÷])(\d+(?:\.\d+)?)').allMatches(m.group(2)!).map((x) => (x.group(1)!, double.parse(x.group(2)!))).toList();
+    double total = 0, term = double.parse(m.group(1)!);
+    for (final (op, v) in tokens) {
+      switch (op) {
+        case '×':
+          term *= v;
+        case '÷':
+          if (v == 0) return null;
+          term /= v;
+        default:
+          total += term;
+          term = op == '-' ? -v : v;
+      }
+    }
+    total += term;
+    if (total.isNaN || total.isInfinite || total <= 0 || total > 99999999999) return null;
+    return (total * 100).round();
+  }
+
+  static bool isExpression(String t) => RegExp(r'[0-9.,][+\-×÷*/xX]').hasMatch(t.trim());
+
   @override
   Widget build(BuildContext context) {
     final v = parse(controller.text, allowNegative: allowNegative);
     final invalid = controller.text.trim().isNotEmpty && v == null;
+    final expr = isExpression(controller.text) && v != null;
     return TextField(
       controller: controller,
       autofocus: autofocus,
       keyboardType: TextInputType.numberWithOptions(decimal: true, signed: allowNegative),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,+\-×÷*/xX −]'))],
       style: T.amt.copyWith(fontSize: 24),
       decoration: InputDecoration(
         labelText: label,
         prefixText: 'NPR ',
-        helperText: helper,
+        helperText: expr ? '= ${npr(v)}' : helper,
+        helperStyle: expr ? T.amt.copyWith(fontSize: 14, color: MC.brandDeep) : null,
         helperMaxLines: 3,
         errorText: invalid ? 'Use numbers like 1,250 or 1250.50' : null,
       ),
@@ -324,4 +364,131 @@ Future<(bool, int?)> askMoneyAccount(BuildContext context, {required String titl
     }),
   );
   return (r == true, chosen);
+}
+
+
+/// Calculator keys under an amount field: + − × ÷ and clear.
+class CalcKeys extends StatelessWidget {
+  const CalcKeys({super.key, required this.controller, required this.onChanged});
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+
+  void _put(String k) {
+    if (k == 'C') {
+      controller.clear();
+    } else if (k == '=') {
+      final v = AmountField.parse(controller.text);
+      if (v != null) controller.text = rupeesInput(v);
+    } else {
+      controller.text = controller.text.trim() + k;
+    }
+    controller.selection = TextSelection.collapsed(offset: controller.text.length);
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        for (final k in const ['+', '−', '×', '÷', '=', 'C'])
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Material(
+                color: k == '=' ? MC.brand : const Color(0xFFEFF2FF),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _put(k),
+                  child: SizedBox(
+                    height: 40,
+                    child: Center(child: Text(k, style: T.t2.copyWith(color: k == '=' ? Colors.white : MC.brandDeep))),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]);
+}
+
+/// ‹ October 2026 › with future months disabled.
+class MonthBar extends StatelessWidget {
+  const MonthBar({super.key, required this.month, required this.onChanged, this.yearOnly = false, this.trailing});
+  final DateTime month;
+  final ValueChanged<DateTime> onChanged;
+  final bool yearOnly;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final next = yearOnly ? DateTime(month.year + 1) : DateTime(month.year, month.month + 1);
+    return Row(children: [
+      IconButton(
+        tooltip: yearOnly ? 'Previous year' : 'Previous month',
+        icon: const Icon(Icons.chevron_left_rounded),
+        onPressed: () => onChanged(yearOnly ? DateTime(month.year - 1) : DateTime(month.year, month.month - 1)),
+      ),
+      Expanded(child: Text(yearOnly ? '${month.year}' : DateFormat('MMMM y').format(month), textAlign: TextAlign.center, style: T.t2)),
+      IconButton(
+        tooltip: yearOnly ? 'Next year' : 'Next month',
+        icon: const Icon(Icons.chevron_right_rounded),
+        onPressed: next.isAfter(now) ? null : () => onChanged(next),
+      ),
+      ?trailing,
+    ]);
+  }
+}
+
+/// Donut of (value, colour) parts with a label in the middle.
+class Donut extends StatelessWidget {
+  const Donut({super.key, required this.parts, required this.center, this.size = 190});
+  final List<(double, Color)> parts;
+  final Widget center;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: Stack(alignment: Alignment.center, children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.easeOutCubic,
+            builder: (context, t, _) => CustomPaint(size: Size.square(size), painter: _DonutPainter(parts, t)),
+          ),
+          center,
+        ]),
+      );
+}
+
+class _DonutPainter extends CustomPainter {
+  _DonutPainter(this.parts, this.t);
+  final List<(double, Color)> parts;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = parts.fold<double>(0, (a, p) => a + p.$1);
+    final stroke = size.width * 0.16;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
+    final bg = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = const Color(0xFFEEF0F6);
+    canvas.drawArc(rect, 0, math.pi * 2, false, bg);
+    if (total <= 0) return;
+    var start = -math.pi / 2;
+    for (final (v, c) in parts) {
+      final sweep = (v / total) * math.pi * 2 * t;
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..color = c;
+      canvas.drawArc(rect, start, math.max(0, sweep - 0.02), false, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DonutPainter old) => old.t != t || old.parts != parts;
 }

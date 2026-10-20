@@ -50,6 +50,9 @@ public class OverviewService {
     private final AuditRepository audits;
     private final RequestRepository requests;
     private final ProfileRepository profiles;
+    private final BudgetRepository budgetRepo;
+    @org.springframework.context.annotation.Lazy @org.springframework.beans.factory.annotation.Autowired
+    private PeriodService period;
 
     // ------------------------------------------------------------------ overview
 
@@ -94,6 +97,9 @@ public class OverviewService {
         Map<String, Object> report = spending(owner, month.toString());
         m.put("month", Map.of("month", month.toString(), "ownSpending", report.get("ownSpending"),
                 "personalSpending", report.get("personalSpending"), "groupShares", report.get("groupShareTotal"), "income", report.get("income")));
+
+        Map<String, Object> b = period.budgets(owner, month.toString());
+        m.put("budget", ((Map<?, ?>) b.get("total")).get("budget") == null ? null : Map.of("total", b.get("total"), "monthProgress", b.get("monthProgress")));
 
         List<Txn> recent = txns.page(owner, Instant.parse("9999-12-31T00:00:00Z"), Long.MAX_VALUE, PageRequest.of(0, 5));
         Map<Long, Account> byId = accountService.byId(owner);
@@ -327,6 +333,7 @@ public class OverviewService {
         m.put("groupLinks", links.findByOwnerId(owner).stream().map(l -> Map.of("sourceType", l.getSourceType(), "sourceId", l.getSourceId(),
                 "role", l.getRole(), "resolution", l.getResolution(), "transactionId", String.valueOf(l.getTransactionId()))).toList());
         m.put("balanceChecks", reconciliations.findByOwnerIdOrderByIdAsc(owner).stream().map(accountService::checkView).toList());
+        m.put("budgets", budgetRepo.findByOwnerIdOrderByIdAsc(owner).stream().map(x -> Map.of("categoryId", x.getCategoryId(), "amount", x.getAmountMinor())).toList());
         m.put("loans", debts.findByOwnerIdOrderByIdDesc(owner).stream().map(d -> debtService.detail(owner, d.getId())).toList());
         return m;
     }
@@ -342,6 +349,7 @@ public class OverviewService {
             debtEvents.deleteOwned(owner);
             debts.deleteOwned(owner);
             audits.deleteOwned(owner);
+            budgetRepo.deleteOwned(owner);
             requests.deleteOwned(owner);
             accounts.deleteOwned(owner);
             profiles.findById(owner).ifPresent(profiles::delete);

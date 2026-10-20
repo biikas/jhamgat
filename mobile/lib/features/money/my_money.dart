@@ -5,6 +5,7 @@ import '../../core/api.dart';
 import '../../core/money_vault.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'diary.dart';
 import 'money_common.dart';
 
 /// My Money: a private view of your own accounts next to your group dues. Overview, Accounts and
@@ -24,12 +25,6 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
   DateTime? cachedAt; // set when showing the saved copy because the network failed
   Object? error;
   bool loading = true;
-
-  // Transactions tab paging.
-  final txRows = <Map>[];
-  Map? txCursor;
-  bool txLoading = false;
-  bool txLoaded = false;
 
   @override
   void initState() {
@@ -58,7 +53,6 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
         error = null;
         loading = false;
       });
-      if (tab == 2) _loadTx(reset: true);
     } catch (e) {
       final cached = await MoneyVault.cachedOverview(me);
       if (!mounted) return;
@@ -74,34 +68,15 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     }
   }
 
-  Future<void> _loadTx({bool reset = false}) async {
-    if (txLoading) return;
-    setState(() => txLoading = true);
-    try {
-      final q = <String, dynamic>{};
-      if (!reset && txCursor != null) {
-        q['before'] = txCursor!['before'];
-        q['beforeId'] = txCursor!['beforeId'];
-      }
-      final r = await apiOf(context).get('/api/me/money/transactions', q) as Map;
-      if (!mounted) return;
-      setState(() {
-        if (reset) txRows.clear();
-        txRows.addAll((r['transactions'] as List).cast<Map>());
-        txCursor = r['nextCursor'] as Map?;
-        txLoaded = true;
-      });
-    } catch (e) {
-      if (mounted) showErr(context, e);
-    } finally {
-      if (mounted) setState(() => txLoading = false);
-    }
-  }
+  final recordsKey = GlobalKey<RecordsViewState>();
+  final statsKey = GlobalKey<StatsViewState>();
 
   Future<void> _open(String path) async {
     await context.push(path);
     MoneyStatus.invalidate();
     _load(silent: true);
+    recordsKey.currentState?.reload();
+    statsKey.currentState?.reload();
   }
 
   Future<void> _toggleHide() async {
@@ -134,8 +109,9 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
             PopupMenuButton<String>(
               onSelected: (v) => _open(v),
               itemBuilder: (c) => const [
+                PopupMenuItem(value: '/money/search', child: Text('Search records')),
                 PopupMenuItem(value: '/money/loans', child: Text('Loans (borrowed and lent)')),
-                PopupMenuItem(value: '/money/report', child: Text('Monthly spending')),
+                PopupMenuItem(value: '/money/report', child: Text('Spending report')),
                 PopupMenuItem(value: '/money/settings', child: Text('Settings, export and turn off')),
               ],
             ),
@@ -180,22 +156,18 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
         child: Seg<int>(
           color: MC.brand,
-          options: const [(0, 'Overview'), (1, 'Accounts'), (2, 'Transactions')],
+          options: const [(0, 'Overview'), (1, 'Records'), (2, 'Stats'), (3, 'Accounts')],
           value: tab,
-          onChanged: (v) {
-            setState(() => tab = v);
-            if (v == 2 && !txLoaded) _loadTx(reset: true);
-          },
+          onChanged: (v) => setState(() => tab = v),
         ),
       ),
       Expanded(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            await _load(silent: true);
-            if (tab == 2) await _loadTx(reset: true);
-          },
-          child: switch (tab) { 1 => _accounts(o), 2 => _transactions(), _ => _overview(o) },
-        ),
+        child: switch (tab) {
+          1 => RecordsView(key: recordsKey, hide: hide, open: _open),
+          2 => StatsView(key: statsKey, hide: hide, open: _open),
+          3 => RefreshIndicator(onRefresh: () => _load(silent: true), child: _accounts(o)),
+          _ => RefreshIndicator(onRefresh: () => _load(silent: true), child: _overview(o)),
+        },
       ),
     ]);
   }
@@ -285,7 +257,8 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
       const Gap(18),
       const SectionLabel('This month', color: MC.brand),
       const Gap(6),
-      AppCard(onTap: () => _open('/money/report'), children: [
+      if (o['budget'] != null) ...[_budgetCard(o['budget'] as Map), const Gap(10)],
+      AppCard(onTap: () => setState(() => tab = 2), children: [
         Row(children: [
           const IconBadge(Icons.pie_chart_rounded, color: MC.brand),
           const SizedBox(width: 12),
@@ -302,10 +275,7 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
         if ((month['income'] as num) > 0) AmountRow('Income recorded', month['income'], muted: true, trailingText: hide ? 'NPR ••••' : null),
       ]),
       const Gap(18),
-      SectionLabel('Recent', color: MC.brand, trailing: recent.isEmpty ? null : TextButton(onPressed: () {
-        setState(() => tab = 2);
-        if (!txLoaded) _loadTx(reset: true);
-      }, child: const Text('See all'))),
+      SectionLabel('Recent', color: MC.brand, trailing: recent.isEmpty ? null : TextButton(onPressed: () => setState(() => tab = 1), child: const Text('See all'))),
       const Gap(6),
       if (recent.isEmpty)
         AppCard(children: [Text('Nothing recorded yet. Add an expense, income or a transfer between your accounts.', style: T.cap)])
@@ -325,6 +295,29 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     ]));
   }
 
+  Widget _budgetCard(Map b) {
+    final t = b['total'] as Map;
+    final f = ((t['spent'] as num) / (t['budget'] as num)).clamp(0.0, 1.0).toDouble();
+    final today = (b['monthProgress'] as num).toDouble();
+    final over = t['over'] == true;
+    return AppCard(onTap: () => setState(() => tab = 2), children: [
+      Row(children: [
+        const IconBadge(Icons.savings_rounded, color: MC.brand, size: 36),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(over ? '${money(-(t['remaining'] as num), hide: hide)} over this month\'s budget' : '${money(t['remaining'], hide: hide)} left in this month\'s budget',
+              style: T.body.copyWith(fontWeight: FontWeight.w800, color: over ? C.errInk : C.text)),
+        ),
+      ]),
+      LayoutBuilder(builder: (context, box) => Stack(children: [
+            Container(height: 10, decoration: BoxDecoration(color: C.neutralBg, borderRadius: BorderRadius.circular(10))),
+            Container(height: 10, width: box.maxWidth * f, decoration: BoxDecoration(color: over ? C.err : f > today + 0.1 ? C.wait : C.owed, borderRadius: BorderRadius.circular(10))),
+            if (today > 0 && today < 1) Positioned(left: box.maxWidth * today, child: Container(width: 2, height: 10, color: C.text3)),
+          ])),
+      Text('Spent ${money(t['spent'], hide: hide)} of ${money(t['budget'], hide: hide)} · the line marks today', style: T.cap.copyWith(fontSize: 12)),
+    ]);
+  }
+
   Widget _count(int n) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
         decoration: BoxDecoration(color: C.activity, borderRadius: BorderRadius.circular(20)),
@@ -338,7 +331,7 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     final n = funds['accountCount'] as num;
     final checked = funds['oldestCheckAt'];
     return GestureDetector(
-      onTap: has ? () => setState(() => tab = 1) : () => _open('/money/accounts/new'),
+      onTap: has ? () => setState(() => tab = 3) : () => _open('/money/accounts/new'),
       child: Container(
         decoration: BoxDecoration(gradient: MC.gradient, borderRadius: BorderRadius.circular(26), boxShadow: S.glow(MC.brand)),
         clipBehavior: Clip.antiAlias,
@@ -465,8 +458,33 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     final accounts = ((o['funds'] as Map)['accounts'] as List).cast<Map>();
     final active = accounts.where((a) => a['archived'] != true).toList();
     final archived = accounts.where((a) => a['archived'] == true).toList();
+    final assets = accounts.fold<num>(0, (s, a) => s + (a['balance'] as num));
+    final owe = (o['youOwe'] as Map)['total'] as num, back = (o['youGetBack'] as Map)['total'] as num;
+    Widget col(String l, num v, Color c, VoidCallback tap) => Expanded(
+          child: InkWell(
+            onTap: tap,
+            child: Column(children: [
+              Text(l, style: T.cap.copyWith(fontSize: 12)),
+              FittedBox(child: Text(money(v, hide: hide), style: T.amt.copyWith(fontSize: 15, color: c))),
+            ]),
+          ),
+        );
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 100), children: [
-      for (final a in active) Padding(padding: const EdgeInsets.only(bottom: 10), child: _accountCard(a)),
+      AppCard(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12), children: [
+        Row(children: [
+          col('Assets', assets, const Color(0xFF2F6BFF), () {}),
+          col('You owe', owe, C.oweInk, () => _open('/money/owe?side=owe')),
+          col('Coming back', back, C.owedInk, () => _open('/money/owe?side=back')),
+        ]),
+      ]),
+      const Gap(12),
+      for (final (type, label, _) in accountTypes)
+        if (active.any((a) => a['type'] == type)) ...[
+          SectionLabel(label == 'Bank' ? 'Bank accounts' : label == 'Wallet' ? 'Wallets' : 'Cash', color: MC.brand,
+              trailing: Text(money(active.where((a) => a['type'] == type).fold<num>(0, (s, a) => s + (a['balance'] as num)), hide: hide), style: T.amt.copyWith(fontSize: 14))),
+          const Gap(6),
+          for (final a in active.where((a) => a['type'] == type)) Padding(padding: const EdgeInsets.only(bottom: 10), child: _accountCard(a)),
+        ],
       Btn('Add an account', icon: Icons.add_rounded, kind: BtnKind.secondary, onPressed: () => _open('/money/accounts/new')),
       if (archived.isNotEmpty) ...[
         const Gap(18),
@@ -501,37 +519,6 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
     ]);
   }
 
-  // ---------------------------------------------------------------- transactions
-
-  Widget _transactions() {
-    if (!txLoaded) return const Skeleton(count: 5);
-    if (txRows.isEmpty) {
-      return ListView(padding: const EdgeInsets.all(16), children: [
-        const EmptyState(icon: Icons.receipt_long_rounded, color: MC.brand, title: 'No records yet', body: 'Your expenses, income and transfers show up here.'),
-      ]);
-    }
-    final groups = <String, List<Map>>{};
-    for (final t in txRows) {
-      final d = DateTime.tryParse(t['occurredAt'].toString())?.toLocal();
-      final key = d == null ? '' : whenLabel(DateTime(d.year, d.month, d.day, 12)).split(',').first;
-      groups.putIfAbsent(key, () => []).add(t);
-    }
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n.metrics.pixels > n.metrics.maxScrollExtent - 300 && txCursor != null && !txLoading) _loadTx();
-        return false;
-      },
-      child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 100), children: [
-        for (final e in groups.entries) ...[
-          Padding(padding: const EdgeInsets.fromLTRB(4, 10, 4, 6), child: Text(e.key, style: T.lab)),
-          AppCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), gap: 0, children: [
-            for (var i = 0; i < e.value.length; i++) ...[if (i > 0) const Hr(), _txRow(e.value[i])],
-          ]),
-        ],
-        if (txLoading) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-      ]),
-    );
-  }
 }
 
 /// Dashboard entry point: recorded funds and anything waiting, or a gentle invitation.

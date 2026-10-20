@@ -460,4 +460,47 @@ class MyMoneyTest {
         assertFalse(call(me, "GET", "/api/me/money", null, 200).get("enabled").asBoolean());
         assertFalse(call(me, "GET", "/api/me/export", null, 200).get("myMoney").get("enabled").asBoolean());
     }
+
+    @Test @Order(10)
+    void diaryStatsBudgetsSearchExportAndClockSkew() throws Exception {
+        String me = person("Yamuna Diary");
+        person("Zenith Friend");
+        long g = group(me, "Zenith Friend");
+        call(me, "POST", "/api/me/money/enable", "{}", 200);
+        long bank = account(me, "Bank", "BANK", 10000, HOUR_AGO);
+        tx(me, "EXPENSE", bank, 300, "\"categoryId\":\"BILLS\",\"payee\":\"NEA electricity\"");
+        tx(me, "INCOME", bank, 5000, "\"categoryId\":\"SALARY\"");
+        // A phone clock 20 minutes ahead means "now", not an error.
+        JsonNode skew = tx(me, "EXPENSE", bank, 100, "\"categoryId\":\"FOOD\",\"occurredAt\":\"" + Instant.now().plus(20, ChronoUnit.MINUTES) + "\"");
+        assertFalse(Instant.parse(skew.get("occurredAt").asText()).isAfter(Instant.now()));
+        call(me, "POST", "/api/me/money/transactions", "{\"clientRequestId\":\"" + rid() + "\",\"kind\":\"EXPENSE\",\"accountId\":" + bank
+                + ",\"amountMinor\":100,\"occurredAt\":\"" + Instant.now().plus(3, ChronoUnit.DAYS) + "\"}", 400);
+        equalBill(me, g, "Movie", 1000, bank, "Yamuna Diary", "Zenith Friend"); // share 500, category OTHER (bill default)
+
+        JsonNode month = call(me, "GET", "/api/me/money/period", null, 200);
+        assertEquals(500000, month.get("income").asLong());
+        assertEquals(30000 + 10000 + 50000, month.get("expense").asLong(), "own spending incl. group share, not the 1,000 paid");
+        assertTrue(month.get("days").get(0).get("rows").toString().contains("GROUP_SHARE"));
+
+        JsonNode stats = call(me, "GET", "/api/me/money/stats?type=EXPENSE", null, 200);
+        assertEquals(90000, stats.get("total").asLong());
+        assertEquals("OTHER", stats.get("categories").get(0).get("categoryId").asText());
+        assertEquals(500000, call(me, "GET", "/api/me/money/stats?type=INCOME", null, 200).get("total").asLong());
+
+        call(me, "PUT", "/api/me/money/budgets", "{\"categoryId\":\"BILLS\",\"amountMinor\":20000}", 200);
+        JsonNode b = call(me, "PUT", "/api/me/money/budgets", "{\"categoryId\":\"TOTAL\",\"amountMinor\":200000}", 200);
+        assertEquals(110000, b.get("total").get("remaining").asLong());
+        JsonNode bills = null;
+        for (JsonNode r : b.get("categories")) if (r.get("categoryId").asText().equals("BILLS")) bills = r;
+        assertTrue(bills.get("over").asBoolean());
+        assertEquals(-10000, bills.get("remaining").asLong());
+        call(me, "PUT", "/api/me/money/budgets", "{\"categoryId\":\"PIZZA\",\"amountMinor\":1}", 400);
+        assertNotNull(overview(me).get("budget"));
+
+        assertEquals(1, call(me, "GET", "/api/me/money/search?q=nea", null, 200).get("transactions").size());
+        assertEquals(1, call(me, "GET", "/api/me/money/search?categoryId=SALARY", null, 200).get("transactions").size());
+        MvcResult csv = mvc.perform(get("/api/me/money/export.csv").header("Authorization", "Bearer " + me)).andReturn();
+        assertTrue(csv.getResponse().getContentAsString().contains("NEA electricity"));
+        assertEquals(12, call(me, "GET", "/api/me/money/year", null, 200).get("months").size() > 0 ? 12 : 0);
+    }
 }

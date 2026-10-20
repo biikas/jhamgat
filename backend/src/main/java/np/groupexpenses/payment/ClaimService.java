@@ -629,8 +629,9 @@ public class ClaimService {
     private static Instant validSentAt(Instant sentAt) {
         Instant now = Instant.now();
         if (sentAt == null) return now;
-        if (sentAt.isAfter(now.plusSeconds(300))) throw ApiException.bad("SENT_AT_FUTURE", "The payment time can't be in the future.");
-        return sentAt;
+        // A phone clock running ahead means "just now"; only a clearly future date is a mistake.
+        if (sentAt.isAfter(now.plus(java.time.Duration.ofDays(1)))) throw ApiException.bad("SENT_AT_FUTURE", "The payment time can't be in the future.");
+        return sentAt.isAfter(now) ? now : sentAt;
     }
 
     private static String blankToNull(String s) {

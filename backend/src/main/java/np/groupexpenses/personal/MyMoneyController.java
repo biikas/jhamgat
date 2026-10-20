@@ -22,6 +22,7 @@ public class MyMoneyController {
     private final OverviewService overview;
     private final TaskSync tasks;
     private final MoneyAccess access;
+    private final PeriodService period;
 
     public record Confirm(String confirm) {}
 
@@ -55,6 +56,39 @@ public class MyMoneyController {
         RecentAuth.require();
         overview.wipe(me);
         return Map.of("deleted", true);
+    }
+
+    // ------------------------------------------------------------------ diary, stats, budgets
+
+    @GetMapping("/period")
+    public Map<String, Object> period(@Auth Long me, @RequestParam(required = false) String month) { return period.month(me, month); }
+
+    @GetMapping("/year")
+    public Map<String, Object> year(@Auth Long me, @RequestParam(required = false) Integer year) { return period.year(me, year); }
+
+    @GetMapping("/stats")
+    public Map<String, Object> stats(@Auth Long me, @RequestParam(required = false) String month, @RequestParam(required = false) String type) {
+        return period.stats(me, month, type);
+    }
+
+    @GetMapping("/budgets")
+    public Map<String, Object> budgets(@Auth Long me, @RequestParam(required = false) String month) { return period.budgets(me, month); }
+
+    @PutMapping("/budgets")
+    public Map<String, Object> setBudget(@Auth Long me, @RequestBody PeriodService.BudgetInput in) { return period.setBudget(me, in); }
+
+    @GetMapping("/search")
+    public Map<String, Object> search(@Auth Long me, @RequestParam(required = false) String q, @RequestParam(required = false) String categoryId,
+                                      @RequestParam(required = false) Long accountId) {
+        return period.search(me, q, categoryId, accountId);
+    }
+
+    @GetMapping(value = "/export.csv", produces = "text/csv")
+    public org.springframework.http.ResponseEntity<String> csv(@Auth Long me) {
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"my-money.csv\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body("\uFEFF" + period.csv(me)); // BOM so Excel reads Nepali names correctly
     }
 
     // ------------------------------------------------------------------ accounts

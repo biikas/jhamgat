@@ -90,11 +90,15 @@ public class MoneyAccess {
         }
     }
 
-    /** Past or now (a few minutes of clock drift allowed); defaults to now. */
+    /**
+     * Past or now; defaults to the server's now. A phone whose clock runs ahead (up to a day) means "now",
+     * so a wrong phone clock never blocks a record; further ahead is a real mistake.
+     */
     public static Instant when(Instant at) {
         Instant now = Instant.now();
         if (at == null) return now;
-        if (at.isAfter(now.plusSeconds(300))) throw ApiException.bad("DATE_IN_FUTURE", "That time is in the future. Record money once it has moved.");
+        if (at.isAfter(now.plus(java.time.Duration.ofDays(1)))) throw ApiException.bad("DATE_IN_FUTURE", "That date is in the future. Record money once it has moved.");
+        if (at.isAfter(now)) return now;
         if (at.isBefore(Instant.parse("2000-01-01T00:00:00Z"))) throw ApiException.bad("DATE_INVALID", "Check the date.");
         return at;
     }

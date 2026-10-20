@@ -44,7 +44,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
         'type': type,
         'institution': institution,
         'openingBalanceMinor': paisa,
-        'openingAt': (asOfNow ? DateTime.now() : asOf).toUtc().toIso8601String(),
+        // "Now" means the server's clock, so a phone clock that's off can't misplace the starting point.
+        'openingAt': asOfNow ? null : asOf.toUtc().toIso8601String(),
         'spendable': spendable,
       });
       MoneyStatus.invalidate();
@@ -116,7 +117,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
           RowTile(
             leading: const IconBadge(Icons.schedule_rounded, color: MC.brand),
             title: 'Balance as of',
-            subtitle: asOfNow ? 'Now' : whenLabel(asOf),
+            subtitle: asOfNow ? 'Now · ${TimeOfDay.now().format(context)}' : whenLabel(asOf),
             chevron: false,
             trailing: TextButton(
               onPressed: () async {
