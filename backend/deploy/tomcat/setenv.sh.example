@@ -1,0 +1,23 @@
+# Tomcat 10.1+ (Java 17+): copy to $CATALINA_BASE/bin/setenv.sh, fill in, then: chmod 750 setenv.sh
+# Spring Boot reads these environment variables when the WAR starts. Single quotes keep characters like # @ $ literal.
+
+export SPRING_PROFILES_ACTIVE='prod'
+
+# MySQL: dedicated schema; Flyway creates and migrates the tables on first start.
+export DB_URL='jdbc:mysql://DB_HOST:3306/group_expenses?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true'
+export DB_USERNAME='CHANGE_ME'
+export DB_PASSWORD='CHANGE_ME'
+export DB_POOL_SIZE='10'
+
+# Persistent, backed-up folder writable by the Tomcat user (receipts, payment proofs, QR images).
+export APP_UPLOAD_DIR='/var/lib/group-expenses/uploads'
+
+# TEMPORARY until an SMS provider is connected: the sign-in code is returned to the app. Anyone who can reach
+# the server can sign in as any number, so keep the server private. Set to 'false' once SMS is wired.
+export APP_OTP_EXPOSE='true'
+
+# Demo data for an EMPTY database plus the localhost-only reset endpoint. Keep 'false' for real users.
+export APP_DEMO_SEED='false'
+
+# JVM: times are handled in UTC; give the app enough heap for image uploads.
+export CATALINA_OPTS="$CATALINA_OPTS -Xms256m -Xmx768m -XX:+UseG1GC -Duser.timezone=UTC -Dfile.encoding=UTF-8"

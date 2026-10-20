@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch screen (Android 7-11): deep teal with the Jhamgat symbol centred (see drawable/launch_background.xml).
+         Removed automatically when Flutter draws its first frame, which shows the same symbol in the same place. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <!-- Window behind the Flutter UI. Teal with the centred symbol (same drawable as the launch screen), so nothing flashes or blinks before the first frame; the app switches it
+         to its light background once the splash has finished (MainActivity "jhamgat/window" channel). -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+    </style>
+</resources>

@@ -1,0 +1,86 @@
+package np.groupexpenses.chat;
+
+import lombok.RequiredArgsConstructor;
+import np.groupexpenses.activity.ActivityItem;
+import np.groupexpenses.activity.ActivityRepository;
+import np.groupexpenses.group.GroupAccess;
+import np.groupexpenses.group.Membership;
+import np.groupexpenses.group.MembershipRepository;
+import np.groupexpenses.push.PushService;
+import np.groupexpenses.user.UserLookup;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+
+@Service
+@RequiredArgsConstructor
+public class ChatService {
+    private final MessageRepository messages;
+    private final MembershipRepository memberships;
+    private final ActivityRepository activity;
+    private final GroupAccess access;
+    private final UserLookup users;
+    private final PushService push;
+
+    public Message postCard(Long groupId, Long outingId, Long senderId, Message.Kind kind, Long refId, String body) {
+        Message m = new Message();
+        m.setGroupId(groupId);
+        m.setOutingId(outingId);
+        m.setSenderId(senderId);
+        m.setKind(kind);
+        m.setRefId(refId);
+        m.setBody(body);
+        return messages.save(m);
+    }
+
+    public Message system(Long groupId, Long outingId, String body) {
+        return postCard(groupId, outingId, null, Message.Kind.SYSTEM, null, body);
+    }
+
+    /**
+     * Collapses chat notifications: one unread item per group per person ("Asha messaged you · Friday Friends"),
+     * with a count of new messages instead of their text. Reading the chat clears it. Muted members get none unless they're @mentioned.
+     */
+    public void notifyMessage(Message m) {
+        var group = access.group(m.getGroupId());
+        String sender = m.getSenderId() == null ? "" : users.get(m.getSenderId()).firstName();
+        // A one-to-one chat has no name of its own: it's titled with the sender, like WhatsApp.
+        String groupName = group.isDirect() && m.getSenderId() != null ? users.get(m.getSenderId()).getName() : group.getName();
+        String text = m.getKind() == Message.Kind.IMAGE ? "📷 Photo" : m.getBody();
+        var mentioned = m.mentions();
+        for (Membership mem : memberships.findByGroupIdAndStatus(m.getGroupId(), Membership.Status.ACTIVE)) {
+            boolean me = mentioned.contains(mem.getUserId());
+            // A mention gets through even when the chat is muted, like WhatsApp.
+            if (mem.getUserId().equals(m.getSenderId()) || mem.isMuted() && !me) continue;
+            push.onChatMessage(mem.getUserId(), m.getGroupId(), groupName, m.getSenderId(), sender, m.getId(), me ? "Mentioned you: " + text : text);
+            ActivityItem existing = activity.findTop200ByUserIdOrderByCreatedAtDesc(mem.getUserId()).stream()
+                    .filter(a -> a.isUnread() && "MESSAGES".equals(a.getCategory()) && m.getGroupId().equals(a.getGroupId()))
+                    .findFirst().orElse(null);
+            String who = sender.isBlank() ? "Someone" : sender;
+            String title = who + (me ? " mentioned you" : " messaged you");
+            if (existing != null) {
+                int n = existing.getEventCount() + 1;
+                existing.setEventCount(n);
+                // Keep "mentioned you" until the chat is read, even if more messages follow.
+                if (me || !existing.getTitle().endsWith("mentioned you")) existing.setTitle(title);
+                existing.setBody(n + " new messages · " + groupName);
+                existing.setActorId(m.getSenderId());
+                existing.setCreatedAt(Instant.now());
+                activity.save(existing);
+            } else {
+                ActivityItem a = new ActivityItem();
+                a.setUserId(mem.getUserId());
+                a.setCategory("MESSAGES");
+                a.setType("MESSAGE");
+                a.setTitle(title);
+                a.setBody(groupName);
+                a.setGroupId(m.getGroupId());
+                a.setActorId(m.getSenderId());
+                a.setRefType("GROUP");
+                a.setRefId(m.getGroupId());
+                activity.save(a);
+            }
+        }
+    }
+
+}

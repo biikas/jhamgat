@@ -1,0 +1,13 @@
+package np.groupexpenses.user;
+
+/** How a person appears to others: name, initials and (optional) profile photo. */
+public record UserSummary(Long id, String name, String initials, Long avatarFileId) {
+    public static UserSummary of(User u) {
+        String n = u.getName();
+        String[] parts = n.trim().split("\\s+");
+        String initials = parts.length >= 2
+                ? ("" + parts[0].charAt(0) + parts[parts.length - 1].charAt(0))
+                : n.substring(0, Math.min(2, n.length()));
+        return new UserSummary(u.getId(), n, initials.toUpperCase(), u.getDeletedAt() == null ? u.getAvatarFileId() : null);
+    }
+}

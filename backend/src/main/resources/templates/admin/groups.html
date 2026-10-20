@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Groups', ~{::main}, 'groups')}">
+<body>
+<main>
+  <div class="head"><div><h1>Groups</h1><p class="muted">Friend groups, with their members and bills.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/groups}">
+    <input type="search" name="q" th:value="${q}" placeholder="Group name or #id" aria-label="Search">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="">All</option>
+      <option value="active" th:selected="${status == 'active'}">Active</option>
+      <option value="archived" th:selected="${status == 'archived'}">Archived</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Group</th><th>Type</th><th>Created by</th><th>Created</th><th class="num">Members</th><th class="num">Bills</th><th class="num">Bill value</th></tr></thead>
+      <tbody>
+      <tr th:each="g : ${page.items}">
+        <td class="muted" th:text="${g.id}">1</td>
+        <td><a th:href="@{/admin/groups/{id}(id=${g.id})}" th:text="${g.name}">Group</a>
+          <span class="badge" th:if="${g.archivedAt != null}">Archived</span></td>
+        <td th:text="${@fmt.label(g.groupType)}">Friends</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${g.createdBy})}">Name</a></td>
+        <td class="nowrap" th:text="${@fmt.date(g.createdAt)}">–</td>
+        <td class="num" th:text="${memberCount[g.id] ?: 0}">0</td>
+        <td class="num" th:text="${billCount[g.id] ?: 0}">0</td>
+        <td class="num" th:text="${@fmt.money(billValue[g.id] ?: 0)}">–</td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No groups match.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

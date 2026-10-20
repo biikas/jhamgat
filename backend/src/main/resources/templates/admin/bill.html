@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${bill.title}, ~{::main}, 'bills')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/bills}">← Bills</a></p>
+      <h1><span th:text="${bill.title}">Bill</span> <span th:replace="~{admin/parts :: badge(${bill.status})}">Posted</span></h1>
+      <p class="muted">Bill #<span th:text="${bill.id}">1</span> · version <span th:text="${bill.versionNo}">1</span>
+        · in <a th:if="${group}" th:href="@{/admin/groups/{id}(id=${group.id})}" th:text="${group.name}">Group</a>
+        <span th:if="${plan}" th:text="'· plan: ' + ${plan.title}"></span></p>
+    </div>
+  </div>
+  <div class="notice wait" th:if="${bill.statusReason}" th:text="'Note on status: ' + ${bill.statusReason}">–</div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Total</div><div class="v" th:text="${@fmt.money(bill.totalMinor)}">–</div>
+      <div class="s" th:text="|${@fmt.label(bill.splitMode)} split · ${shares.size()} people|">–</div></div>
+    <div class="kpi"><div class="l">Payer's own share</div><div class="v" th:text="${@fmt.money(summary.ownCost)}">–</div></div>
+    <div class="kpi"><div class="l">Confirmed paid back</div><div class="v" th:text="${@fmt.money(summary.confirmed)}">–</div>
+      <div class="s" th:text="|of ${@fmt.money(summary.recoverable)}|">–</div></div>
+    <div class="kpi"><div class="l">Still owed</div><div class="v" th:text="${@fmt.money(summary.outstanding)}">–</div>
+      <div class="s" th:text="|${@fmt.money(summary.pending)} awaiting confirmation|">–</div></div>
+    <div class="kpi" th:if="${summary.refundsDue > 0}"><div class="l">Refunds due</div><div class="v" th:text="${@fmt.money(summary.refundsDue)}">–</div></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h2>Details</h2>
+      <dl class="facts">
+        <dt>Paid by</dt><dd><a th:replace="~{admin/parts :: user(${users}, ${bill.payerId})}">Name</a></dd>
+        <dt>Added by</dt><dd><a th:replace="~{admin/parts :: user(${users}, ${bill.authorId})}">Name</a></dd>
+        <dt>Date</dt><dd th:text="${@fmt.date(bill.expenseDate)}">–</dd>
+        <dt>Category</dt><dd th:text="${@fmt.label(bill.category)}">Food</dd>
+        <dt>Merchant</dt><dd th:text="${bill.merchant ?: '–'}">–</dd>
+        <dt>Note</dt><dd class="pre" th:text="${bill.note ?: '–'}">–</dd>
+        <dt>Added</dt><dd th:text="${@fmt.time(bill.createdAt)}">–</dd>
+        <dt>Posted</dt><dd th:text="${@fmt.time(bill.postedAt)}">–</dd>
+        <dt>Receipt</dt><dd>
+          <span th:if="${bill.receiptFileId == null}" class="muted">None</span>
+          <th:block th:if="${bill.receiptFileId != null}">
+            <a th:if="${me.isSuperAdmin() or consent}" th:href="@{/admin/bills/{b}/files/{f}(b=${bill.id},f=${bill.receiptFileId})}" target="_blank" rel="noopener">Open receipt</a>
+            <span th:unless="${me.isSuperAdmin() or consent}" class="muted">Private. Needs the user's consent in a support ticket.</span>
+            <span class="muted small">(opening it is logged)</span>
+          </th:block>
+        </dd>
+      </dl>
+    </div>
+    <div class="card flush">
+      <h2>Who owes what</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Person</th><th class="num">Share</th><th class="num">Paid</th><th class="num">Awaiting</th><th class="num">Owes</th><th>State</th></tr></thead>
+        <tbody>
+        <tr>
+          <td><a th:replace="~{admin/parts :: user(${users}, ${bill.payerId})}">Name</a> <span class="badge teal">Payer</span></td>
+          <td class="num" th:text="${@fmt.money(summary.ownCost)}">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td>
+          <td class="muted small">Own cost</td>
+        </tr>
+        <tr th:each="e : ${positions}">
+          <td><a th:replace="~{admin/parts :: user(${users}, ${e.key})}">Name</a></td>
+          <td class="num" th:text="${@fmt.money(e.value.share)}">–</td>
+          <td class="num" th:text="${@fmt.money(e.value.confirmed)}">–</td>
+          <td class="num" th:text="${@fmt.money(e.value.pending)}">–</td>
+          <td class="num" th:text="${@fmt.money(e.value.outstanding)}">–</td>
+          <td><span th:replace="~{admin/parts :: badge(${e.value.state})}">Unpaid</span></td>
+        </tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <h2>Payments on this bill</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Reported</th><th>From</th><th>To</th><th class="num">Amount</th><th>Method</th><th>How recorded</th><th>Status</th><th>Proof</th></tr></thead>
+      <tbody>
+      <tr th:each="c : ${claims}">
+        <td class="muted" th:text="${c.id}">1</td>
+        <td class="nowrap" th:text="${@fmt.time(c.createdAt)}">–</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.senderId})}">Name</a></td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.recipientId})}">Name</a></td>
+        <td class="num"><span th:text="${@fmt.money(c.amountMinor)}">–</span>
+          <div class="muted small" th:if="${c.proposedAmountMinor != null}" th:text="'they said ' + ${@fmt.money(c.proposedAmountMinor)}">–</div></td>
+        <td th:text="${@fmt.label(c.method)}">QR</td>
+        <td class="small" th:text="${@fmt.label(c.origin)} + (${c.kind.name() == 'REFUND'} ? ' · refund' : '')">Sender reported</td>
+        <td><span th:replace="~{admin/parts :: badge(${c.status})}">Confirmed</span>
+          <div class="muted small" th:if="${c.confirmedAt}" th:text="${@fmt.time(c.confirmedAt)}">–</div>
+          <div class="small" th:if="${c.responseNote}" th:text="'“' + ${c.responseNote} + '”'">–</div>
+          <span class="badge bad" th:if="${c.flaggedAt != null}" th:title="${c.flagNote}">Flagged</span></td>
+        <td><a th:if="${c.proofFileId != null and (me.isSuperAdmin() or consent)}" target="_blank" rel="noopener"
+               th:href="@{/admin/bills/{b}/files/{f}(b=${bill.id},f=${c.proofFileId})}">Open</a>
+          <span th:if="${c.proofFileId != null and !(me.isSuperAdmin() or consent)}" class="muted small">Private</span>
+          <span th:if="${c.proofFileId == null}" class="muted">–</span></td>
+      </tr>
+      <tr th:if="${claims.isEmpty()}"><td colspan="9" class="empty">No payments recorded yet.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Bill history</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>v</th><th>When</th><th>Change</th><th>By</th><th class="num">Total</th></tr></thead>
+        <tbody>
+        <tr th:each="r : ${revisions}">
+          <td th:text="${r.versionNo}">1</td>
+          <td class="nowrap" th:text="${@fmt.time(r.createdAt)}">–</td>
+          <td><span th:text="${@fmt.label(r.kind)}">Created</span><div class="muted small" th:if="${r.reason}" th:text="${r.reason}"></div></td>
+          <td><a th:replace="~{admin/parts :: user(${users}, ${r.actorId})}">Name</a></td>
+          <td class="num" th:text="${@fmt.money(r.totalMinor)}">–</td>
+        </tr>
+        <tr th:if="${revisions.isEmpty()}"><td colspan="5" class="empty">No history.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <h2>Payment events</h2>
+      <div class="table-wrap"><table>
+        <tbody>
+        <tr th:each="ev : ${events}">
+          <td class="nowrap" th:text="${@fmt.time(ev.createdAt)}">–</td>
+          <td>Payment #<span th:text="${ev.claimId}">1</span>: <span th:text="${@fmt.label(ev.type)}">Reported</span>
+            <div class="muted small" th:if="${ev.note}" th:text="${ev.note}"></div></td>
+          <td><a th:replace="~{admin/parts :: user(${users}, ${ev.actorId})}">Name</a></td>
+          <td class="num" th:text="${@fmt.money(ev.amountMinor)}">–</td>
+        </tr>
+        <tr th:if="${events.isEmpty()}"><td class="empty">No events.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="grid g2" th:if="${!questions.isEmpty() or !adjustments.isEmpty()}">
+    <div class="card flush">
+      <h2>Split questions</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr th:each="x : ${questions}">
+          <td><a th:replace="~{admin/parts :: user(${users}, ${x.askerId})}">Name</a>:
+            <span th:text="${x.reason}">reason</span>
+            <div class="muted small" th:if="${x.suggestedAmountMinor}" th:text="'suggests ' + ${@fmt.money(x.suggestedAmountMinor)}"></div>
+            <div class="small" th:if="${x.response}" th:text="'Reply: ' + ${x.response}"></div></td>
+          <td class="right"><span th:replace="~{admin/parts :: badge(${x.status})}">Open</span></td>
+        </tr>
+        <tr th:if="${questions.isEmpty()}"><td class="empty">None.</td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card flush">
+      <h2>Adjustments</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr th:each="a : ${adjustments}">
+          <td><a th:replace="~{admin/parts :: user(${users}, ${a.proposerId})}">Name</a>:
+            <span th:text="|${@fmt.money(a.oldTotalMinor)} → ${@fmt.money(a.newTotalMinor)}|">–</span>
+            <div class="muted small" th:text="${a.reason}"></div></td>
+          <td class="right"><span th:replace="~{admin/parts :: badge(${a.status})}">Pending</span></td>
+        </tr>
+        <tr th:if="${adjustments.isEmpty()}"><td class="empty">None.</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+
+  <div class="card flush" th:if="${!tickets.isEmpty()}">
+    <h2>Support tickets about this bill</h2>
+    <div class="table-wrap"><table><tbody>
+      <tr th:each="t : ${tickets}">
+        <td><a th:href="@{/admin/tickets/{id}(id=${t.id})}" th:text="|${t.reference} · ${t.subject}|">GE</a></td>
+        <td><span class="badge teal" th:if="${t.consentToViewRecords}">Consent to view records</span></td>
+        <td class="right"><span th:replace="~{admin/parts :: badge(${t.status})}">Received</span></td>
+      </tr>
+    </tbody></table></div>
+  </div>
+</main>
+</body>
+</html>

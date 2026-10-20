@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Dashboard', ~{::main}, 'dashboard')}">
+<body>
+<main>
+  <div class="head">
+    <div><h1>Dashboard</h1>
+      <p class="muted">Live figures. Times are Nepal time. Money is only recorded here; it moves in people's own banking apps.</p></div>
+  </div>
+
+  <div class="section-title">Needs attention</div>
+  <div class="kpis">
+    <a class="kpi" th:classappend="${reportsOpen > 0} ? 'alert'" th:href="@{/admin/reports}">
+      <div class="l">Open reports</div><div class="v" th:text="${reportsOpen}">0</div><div class="s">Messages, users, QR codes, bills</div></a>
+    <a class="kpi" th:classappend="${ticketsOpen > 0} ? 'alert'" th:href="@{/admin/tickets}">
+      <div class="l">Open support tickets</div><div class="v" th:text="${ticketsOpen}">0</div>
+      <div class="s" th:text="|${ticketsPayment} about payments · ${ticketsRecovery} account recovery|">–</div></a>
+    <a class="kpi" th:classappend="${paymentsDisputed > 0} ? 'alert'" th:href="@{/admin/payments(status='NOT_RECEIVED')}">
+      <div class="l">Disputed payments</div><div class="v" th:text="${paymentsDisputed}">0</div><div class="s">Not received or amount differs</div></a>
+    <a class="kpi" th:href="@{/admin/payments(status='AWAITING_CONFIRMATION')}">
+      <div class="l">Waiting for confirmation</div><div class="v" th:text="${paymentsAwaiting}">0</div>
+      <div class="s" th:text="${@fmt.money(paymentsAwaitingValue)}">NPR 0</div></a>
+    <a class="kpi" th:href="@{/admin/bills(status='AWAITING_PAYER_APPROVAL')}">
+      <div class="l">Bills waiting for the payer</div><div class="v" th:text="${billsAwaitingPayer}">0</div><div class="s">Not counted until accepted</div></a>
+    <a class="kpi" th:href="@{/admin/bills(status='NEEDS_REVIEW')}">
+      <div class="l">Split questions open</div><div class="v" th:text="${questionsOpen}">0</div>
+      <div class="s" th:text="|${adjustmentsPending} adjustment(s) pending|">–</div></a>
+  </div>
+
+  <div class="section-title">Money recorded</div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>Bills</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Value of all bills</div><div class="v" th:text="${@fmt.money(billsValue)}">NPR 0</div>
+          <div class="s" th:text="|${billsLive} bills · average ${@fmt.money(billsAverage)}|">–</div></div>
+        <div class="kpi"><div class="l">Today</div><div class="v" th:text="${billsToday}">0</div>
+          <div class="s" th:text="${@fmt.money(billsTodayValue)}">NPR 0</div></div>
+        <div class="kpi"><div class="l">Last 7 days</div><div class="v" th:text="${bills7d}">0</div>
+          <div class="s" th:text="${@fmt.money(bills7dValue)}">NPR 0</div></div>
+      </div>
+      <p class="muted small" th:text="|Also: ${billsDeclined} declined by the payer, ${billsVoided} voided. These don't count in the value.|">–</p>
+    </div>
+    <div class="card">
+      <h2>Settlement (money friends owe each other)</h2>
+      <dl class="facts">
+        <dt>To be paid back</dt><dd><b th:text="${@fmt.money(settlement.recoverable)}">–</b>
+          <span class="muted small">bill totals minus the payers' own share</span></dd>
+        <dt>Confirmed paid</dt><dd><b th:text="${@fmt.money(settlement.confirmed)}">–</b>
+          <span class="badge ok" th:text="${@fmt.percent(settlement.confirmed, settlement.recoverable)}">0%</span></dd>
+        <dt>Still owed</dt><dd><b th:text="${@fmt.money(settlement.outstanding)}">–</b>
+          <span class="muted small" th:text="|of which ${@fmt.money(settlement.pending)} reported, awaiting confirmation|">–</span></dd>
+        <dt>Refunds due</dt><dd th:text="${@fmt.money(settlement.refundsDue)}">–</dd>
+        <dt>Confirmed, last 7 days</dt><dd th:text="${@fmt.money(payments7dValue)}">–</dd>
+      </dl>
+      <div class="meter" th:if="${settlement.recoverable > 0}">
+        <svg viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">
+          <rect class="bar" x="0" y="0" height="10" th:attr="width=${settlement.confirmed * 1000 / settlement.recoverable}"/>
+          <rect class="bar pay" y="0" height="10"
+                th:attr="x=${settlement.confirmed * 1000 / settlement.recoverable}, width=${settlement.pending * 1000 / settlement.recoverable}"/>
+        </svg>
+      </div>
+      <p class="muted small" th:if="${settlement.recoverable > 0}">Green: confirmed by the person who was paid. Amber: reported, awaiting their confirmation.</p>
+    </div>
+  </div>
+
+  <div class="section-title">People and activity</div>
+  <div class="kpis">
+    <a class="kpi" th:href="@{/admin/users}"><div class="l">Users</div><div class="v" th:text="${usersTotal}">0</div>
+      <div class="s" th:text="|+${usersToday} today · +${users7d} in 7 days · +${users30d} in 30 days|">–</div></a>
+    <div class="kpi"><div class="l">Active users</div><div class="v" th:text="${active7d}">0</div>
+      <div class="s" th:text="|in the last 7 days · ${activeToday} today|">–</div></div>
+    <a class="kpi" th:href="@{/admin/users(status='incomplete')}"><div class="l">Unfinished sign-ups</div><div class="v" th:text="${usersIncomplete}">0</div>
+      <div class="s">Verified the phone but no name yet</div></a>
+    <a class="kpi" th:href="@{/admin/users(status='suspended')}"><div class="l">Suspended</div><div class="v" th:text="${usersSuspended}">0</div>
+      <div class="s">Can't sign in</div></a>
+    <a class="kpi" th:href="@{/admin/groups}"><div class="l">Groups</div><div class="v" th:text="${groupsTotal}">0</div>
+      <div class="s" th:text="|+${groups7d} in 7 days|">–</div></a>
+    <div class="kpi"><div class="l">Plans</div><div class="v" th:text="${outingsTotal}">0</div>
+      <div class="s" th:text="|${outingsUpcoming} planned or happening|">–</div></div>
+    <a class="kpi" th:href="@{/admin/community}"><div class="l">Community posts, 7 days</div><div class="v" th:text="${posts7d}">0</div>
+      <div class="s" th:text="|${postComments7d} comments|">–</div></a>
+    <div class="kpi"><div class="l">Chat messages, 7 days</div><div class="v" th:text="${messages7d}">0</div><div class="s">Content isn't shown here</div></div>
+    <a class="kpi" th:classappend="${smsFailed > 0} ? 'alert'" th:href="@{/admin/sms}"><div class="l">SMS today</div><div class="v" th:text="${smsToday}">0</div>
+      <div class="s" th:text="|${sms7d} in 7 days · ${smsFailed} failed|">–</div></a>
+  </div>
+
+  <div class="section-title">Last 14 days</div>
+  <div class="grid g3">
+    <div class="card chart"><h2>New users per day</h2>
+      <svg viewBox="0 0 420 150" role="img" aria-label="New users per day">
+        <g th:each="d, it : ${days}">
+          <rect class="bar" width="22" th:attr="x=${it.index * 30 + 4}, y=${125 - d.signups * 110 / maxSignups}, height=${d.signups * 110 / maxSignups}"/>
+          <text class="val" text-anchor="middle" th:if="${d.signups > 0}" th:attr="x=${it.index * 30 + 15}, y=${120 - d.signups * 110 / maxSignups}" th:text="${d.signups}">0</text>
+          <text class="axis" y="142" text-anchor="middle" th:if="${it.index % 2 == 1}" th:attr="x=${it.index * 30 + 15}" th:text="${@fmt.day(d.date)}">1 Oct</text>
+        </g>
+      </svg></div>
+    <div class="card chart"><h2>Bills added per day</h2>
+      <svg viewBox="0 0 420 150" role="img" aria-label="Bills added per day">
+        <g th:each="d, it : ${days}">
+          <rect class="bar alt" width="22" th:attr="x=${it.index * 30 + 4}, y=${125 - d.bills * 110 / maxBills}, height=${d.bills * 110 / maxBills}"/>
+          <text class="val" text-anchor="middle" th:if="${d.bills > 0}" th:attr="x=${it.index * 30 + 15}, y=${120 - d.bills * 110 / maxBills}" th:text="${d.bills}">0</text>
+          <text class="axis" y="142" text-anchor="middle" th:if="${it.index % 2 == 1}" th:attr="x=${it.index * 30 + 15}" th:text="${@fmt.day(d.date)}">1 Oct</text>
+        </g>
+      </svg></div>
+    <div class="card chart"><h2>Payments confirmed per day (NPR)</h2>
+      <svg viewBox="0 0 420 150" role="img" aria-label="Payments confirmed per day">
+        <g th:each="d, it : ${days}">
+          <rect class="bar pay" width="22" th:attr="x=${it.index * 30 + 4}, y=${125 - d.paymentValue * 110 / maxPayments}, height=${d.paymentValue * 110 / maxPayments}"/>
+          <text class="val" text-anchor="middle" th:if="${d.paymentValue > 0}" th:attr="x=${it.index * 30 + 15}, y=${120 - d.paymentValue * 110 / maxPayments}" th:text="${d.paymentValue / 100}">0</text>
+          <text class="axis" y="142" text-anchor="middle" th:if="${it.index % 2 == 1}" th:attr="x=${it.index * 30 + 15}" th:text="${@fmt.day(d.date)}">1 Oct</text>
+        </g>
+      </svg></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Latest bills</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Bill</th><th>Group</th><th>Paid by</th><th class="num">Total</th><th>Status</th></tr></thead>
+        <tbody>
+        <tr th:each="b : ${recentBills}">
+          <td><a th:href="@{/admin/bills/{id}(id=${b.id})}" th:text="${b.title}">Dinner</a>
+            <div class="muted small" th:text="${@fmt.ago(b.createdAt)}">–</div></td>
+          <td><a th:href="@{/admin/groups/{id}(id=${b.groupId})}" th:text="${groups[b.groupId] != null ? groups[b.groupId].name : '#' + b.groupId}">Group</a></td>
+          <td><a th:replace="~{admin/parts :: user(${users}, ${b.payerId})}">Name</a></td>
+          <td class="num" th:text="${@fmt.money(b.totalMinor)}">NPR 0</td>
+          <td><span th:replace="~{admin/parts :: badge(${b.status})}">Posted</span></td>
+        </tr>
+        <tr th:if="${recentBills.isEmpty()}"><td colspan="5" class="empty">No bills yet.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <div class="card flush">
+        <h2>Open support tickets</h2>
+        <div class="table-wrap"><table><tbody>
+          <tr th:each="t : ${openTickets}">
+            <td><a th:href="@{/admin/tickets/{id}(id=${t.id})}" th:text="|${t.reference} · ${t.subject}|">GE-XXXX</a>
+              <div class="muted small" th:text="|${@fmt.label(t.category)} · ${@fmt.ago(t.createdAt)}|">–</div></td>
+            <td class="right"><span th:replace="~{admin/parts :: badge(${t.status})}">Received</span></td>
+          </tr>
+          <tr th:if="${openTickets.isEmpty()}"><td class="empty">Nothing waiting.</td></tr>
+        </tbody></table></div>
+      </div>
+      <div class="card flush">
+        <h2>Open reports</h2>
+        <div class="table-wrap"><table><tbody>
+          <tr th:each="r : ${openReports}">
+            <td><a th:href="@{/admin/reports/{id}(id=${r.id})}" th:text="|${@fmt.label(r.targetType)} · ${r.reason}|">Message</a>
+              <div class="muted small" th:text="${@fmt.ago(r.createdAt)}">–</div></td>
+            <td class="right"><span th:replace="~{admin/parts :: badge(${r.status})}">Open</span></td>
+          </tr>
+          <tr th:if="${openReports.isEmpty()}"><td class="empty">Nothing waiting.</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card flush" th:if="${!categories.isEmpty()}">
+    <h2>Bills by category</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Category</th><th class="num">Bills</th><th class="num">Value</th><th class="num">Share of value</th></tr></thead>
+      <tbody><tr th:each="c : ${categories}">
+        <td><a th:href="@{/admin/bills(category=${c.name})}" th:text="${@fmt.label(c.name)}">Food</a></td>
+        <td class="num" th:text="${c.bills}">0</td>
+        <td class="num" th:text="${@fmt.money(c.value)}">NPR 0</td>
+        <td class="num" th:text="${@fmt.percent(c.value, billsValue)}">0%</td>
+      </tr></tbody>
+    </table></div>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Reports', ~{::main}, 'reports')}">
+<body>
+<main>
+  <div class="head"><div><h1>Reports</h1>
+    <p class="muted">Things people reported in the app. The reported person is never told who reported them.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/reports}">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="open" th:selected="${status == 'open'}">Needs review</option>
+      <option value="all" th:selected="${status == 'all'}">All</option>
+      <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${status == s}">Open</option>
+    </select>
+    <select name="type" data-autosubmit aria-label="Type">
+      <option value="">Anything</option>
+      <option value="MESSAGE" th:selected="${type == 'MESSAGE'}">Messages</option>
+      <option value="USER" th:selected="${type == 'USER'}">Users</option>
+      <option value="QR" th:selected="${type == 'QR'}">Payment QR codes</option>
+      <option value="EXPENSE" th:selected="${type == 'EXPENSE'}">Bills</option>
+      <option value="POST" th:selected="${type == 'POST'}">Community posts</option>
+      <option value="COMMENT" th:selected="${type == 'COMMENT'}">Community comments</option>
+    </select>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Reported</th><th>What</th><th>Reason</th><th>Reported by</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="r : ${page.items}">
+        <td class="muted" th:text="${r.id}">1</td>
+        <td class="nowrap" th:text="${@fmt.time(r.createdAt)}">–</td>
+        <td><a th:href="@{/admin/reports/{id}(id=${r.id})}" th:text="|${@fmt.label(r.targetType)} #${r.targetId}|">Message #1</a></td>
+        <td><b th:text="${r.reason}">Reason</b><div class="muted small" th:if="${r.details}" th:text="${#strings.abbreviate(r.details, 90)}"></div></td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${r.reporterId})}">Name</a></td>
+        <td><span th:replace="~{admin/parts :: badge(${r.status})}">Open</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="6" class="empty">Nothing here.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

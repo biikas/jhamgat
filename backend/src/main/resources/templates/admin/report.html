@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Report #' + ${report.id}, ~{::main}, 'reports')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/reports}">← Reports</a></p>
+      <h1>Report #<span th:text="${report.id}">1</span> <span th:replace="~{admin/parts :: badge(${report.status})}">Open</span></h1>
+      <p class="muted" th:text="|${@fmt.label(report.targetType)} reported ${@fmt.time(report.createdAt)}|">–</p>
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>The report</h2>
+      <dl class="facts">
+        <dt>Reason</dt><dd><b th:text="${report.reason}">Reason</b></dd>
+        <dt>Details</dt><dd class="pre" th:text="${report.details ?: '–'}">–</dd>
+        <dt>Reported by</dt><dd><a th:replace="~{admin/parts :: user(${users}, ${report.reporterId})}">Name</a>
+          <span class="muted small">(never shown to the reported person)</span></dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>What was reported</h2>
+      <th:block th:if="${report.targetType == 'MESSAGE'}">
+        <p th:if="${message == null}" class="muted">The message no longer exists.</p>
+        <th:block th:if="${message != null}">
+          <div class="notice info pre" th:text="${message.body ?: '(image or card, no text)'}">Message</div>
+          <p class="muted small">Sent <span th:text="${@fmt.time(message.createdAt)}">–</span>
+            <span th:if="${message.editedAt != null}">· edited</span>
+            <span class="badge bad" th:if="${message.deletedAt != null}">Removed</span></p>
+          <form method="post" th:action="@{/admin/reports/{id}/remove-message(id=${report.id})}" th:if="${message.deletedAt == null}"
+                data-confirm="Remove this message from the chat for everyone?">
+            <button class="btn danger ghost small" type="submit">Remove message from chat</button>
+          </form>
+        </th:block>
+      </th:block>
+      <th:block th:if="${report.targetType == 'QR'}">
+        <p th:if="${profile == null}" class="muted">The payment details no longer exist.</p>
+        <dl class="facts" th:if="${profile != null}">
+          <dt>Provider</dt><dd th:text="${profile.providerLabel ?: '–'}">–</dd>
+          <dt>Name on QR</dt><dd th:text="${profile.decodedName ?: profile.recipientName ?: '–'}">–</dd>
+          <dt>Name entered</dt><dd th:text="${profile.recipientName ?: '–'}">–</dd>
+          <dt>Account</dt><dd class="mono" th:text="${@fmt.mask(profile.accountIdentifier)}">–</dd>
+          <dt>QR check</dt><dd th:text="${@fmt.label(profile.decodeStatus)}">–</dd>
+          <dt>State</dt><dd th:text="${profile.retiredAt != null ? 'Replaced ' + @fmt.date(profile.retiredAt) : 'In use'}">–</dd>
+        </dl>
+      </th:block>
+      <th:block th:if="${report.targetType == 'EXPENSE'}">
+        <p th:if="${bill == null}" class="muted">The bill no longer exists.</p>
+        <p th:if="${bill != null}"><a th:href="@{/admin/bills/{id}(id=${bill.id})}" th:text="${bill.title}">Bill</a>
+          · <span th:text="${@fmt.money(bill.totalMinor)}">–</span> <span th:replace="~{admin/parts :: badge(${bill.status})}">Posted</span></p>
+      </th:block>
+      <th:block th:if="${report.targetType == 'POST'}">
+        <p th:if="${post == null}" class="muted">The post no longer exists.</p>
+        <th:block th:if="${post != null}">
+          <div class="notice info pre" th:text="${post.body ?: '(photo only)'}">Post</div>
+          <p class="small"><span class="badge" th:text="${post.visibility == 'PUBLIC' ? 'Public' : 'Group only'}">Public</span>
+            <span class="badge bad" th:if="${post.hiddenAt != null}">Hidden</span>
+            <span class="badge" th:if="${post.deletedAt != null}">Deleted by author</span>
+            <a th:href="@{/admin/community/{id}(id=${post.id})}">Open post to moderate →</a></p>
+        </th:block>
+      </th:block>
+      <th:block th:if="${report.targetType == 'COMMENT'}">
+        <p th:if="${postComment == null}" class="muted">The comment no longer exists.</p>
+        <th:block th:if="${postComment != null}">
+          <div class="notice info pre" th:text="${postComment.body}">Comment</div>
+          <p class="small"><span class="badge bad" th:if="${postComment.hiddenAt != null}">Hidden</span>
+            <a th:href="@{/admin/community/{id}(id=${postComment.postId})}">Open the post to moderate →</a></p>
+        </th:block>
+      </th:block>
+      <p th:if="${report.targetType == 'USER'}" class="muted">A user account (below).</p>
+      <hr th:if="${account != null}">
+      <th:block th:if="${account != null}">
+        <h3>Account involved</h3>
+        <p><a th:href="@{/admin/users/{id}(id=${account.id})}" th:text="${account.name}">Name</a>
+          <span class="mono muted" th:text="${account.phone}">+977</span>
+          <span class="badge bad" th:if="${account.suspendedAt != null}">Suspended</span></p>
+        <p class="small" th:classappend="${otherReports > 0} ? '' : 'muted'"
+           th:text="${otherReports > 0} ? |${otherReports} other report(s) involve this account.| : 'No other reports involve this account.'">–</p>
+        <p class="small" th:if="${account.suspendedAt == null}">To suspend, open the account page.</p>
+      </th:block>
+    </div>
+  </div>
+
+  <form class="card" method="post" th:action="@{/admin/reports/{id}(id=${report.id})}">
+    <h2>Decision</h2>
+    <div class="grid g3">
+      <div class="field"><label for="status">Status</label>
+        <select id="status" name="status">
+          <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${report.status == s}">Open</option>
+        </select></div>
+    </div>
+    <label for="note">Note (required to close; staff only)</label>
+    <textarea id="note" name="note" maxlength="1000" th:text="${report.resolutionNote}"></textarea>
+    <p class="muted small" th:if="${report.resolvedAt != null}" th:text="'Closed ' + ${@fmt.time(report.resolvedAt)}">–</p>
+    <button class="btn" type="submit">Save</button>
+  </form>
+
+  <div class="card flush" th:if="${!history.isEmpty()}">
+    <h2>History</h2>
+    <div class="table-wrap"><table><tbody>
+      <tr th:each="a : ${history}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td><td th:text="${a.adminUsername}">admin</td>
+        <td th:text="${@fmt.label(a.action)}">–</td><td class="muted" th:text="${a.detail}">–</td>
+      </tr>
+    </tbody></table></div>
+  </div>
+</main>
+</body>
+</html>

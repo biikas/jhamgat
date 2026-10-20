@@ -1,0 +1,116 @@
+server:
+  port: ${SERVER_PORT:18080}
+  address: 0.0.0.0
+  shutdown: graceful
+  # Trust X-Forwarded-* from the reverse proxy (nginx) so client IPs and https scheme are correct.
+  forward-headers-strategy: native
+spring:
+  # No default profile here: the WAR in Tomcat defaults to "prod" (ServletInitializer), while the
+  # developer launcher (main) defaults to "dev". SPRING_PROFILES_ACTIVE overrides both.
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+app:
+  session:
+    idle-days: 30
+  upload:
+    dir: ${APP_UPLOAD_DIR:./data/uploads}
+    max-bytes: 8388608
+    allowed-types: image/jpeg,image/png,image/webp,application/pdf
+  otp:
+    # Returns the sign-in code in the API response. Only for automated tests; never in deployed builds.
+    expose-in-response: ${APP_OTP_EXPOSE:false}
+    # TEMPORARY until Sparrow SMS is connected: every sign-in code is this value and SMS are only written to
+    # the sms_log table. Set APP_OTP_FIXED_CODE to empty to issue random codes once real SMS delivery works.
+    fixed-code: ${APP_OTP_FIXED_CODE:123456}
+  dev:
+    # Seeds the demo scenario into an EMPTY database on startup and enables the localhost-only reset endpoint.
+    seed: ${APP_DEMO_SEED:false}
+  push:
+    # Firebase service-account key (JSON) for push notifications. Empty = push off; the Activity feed still works.
+    fcm-credentials: ${FCM_CREDENTIALS_FILE:}
+  calls:
+    # Voice calls: phones connect directly when they can, otherwise through the TURN relay (coturn) on our
+    # server. TURN_SECRET must match coturn's static-auth-secret; empty = STUN only (calls fail behind strict NATs).
+    turn-urls: ${TURN_URLS:}
+    turn-secret: ${TURN_SECRET:}
+    stun-urls: ${STUN_URLS:stun:stun.l.google.com:19302}
+  admin:
+    # Admin panel at /admin. Dates and "today" on the dashboard use this time zone.
+    zone: ${APP_ADMIN_ZONE:Asia/Kathmandu}
+    # First start only (no admin accounts yet): this super admin is created. With no password set, a one-time
+    # password is generated and written to the log. It must be changed at first sign-in either way.
+    bootstrap-username: ${APP_ADMIN_USERNAME:admin}
+    bootstrap-password: ${APP_ADMIN_PASSWORD:}
+---
+# Local development: file-based H2, schema kept in sync from entities, demo data, codes shown on screen.
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:h2:file:./data/groupexpenses;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE
+    username: sa
+    password: ""
+  flyway:
+    enabled: false
+app:
+  otp:
+    expose-in-response: true
+  dev:
+    seed: true
+---
+# Deployed environments: MySQL, schema owned by Flyway migrations, Hibernate only validates.
+# Defaults are set here, except DB_PASSWORD, which must come from the environment (setenv.sh in Tomcat); any value can be overridden
+# with the environment variable named in ${...} without rebuilding.
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: "${DB_URL:jdbc:mysql://127.0.0.1:3306/group_expenses?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true}"
+    username: "${DB_USERNAME:group_expenses_app}"
+    password: "${DB_PASSWORD}"  # required: set in /opt/tomcat/bin/setenv.sh on the server (never in the WAR)
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 10000
+      max-lifetime: 1500000
+      # MySQL defaults to REPEATABLE READ, where a transaction keeps the snapshot from its first read even after it
+      # waits on a row lock, so it can't see a payment report another request just committed. The ledger relies on
+      # "lock the bill, then read its claims"; READ COMMITTED makes that read see the latest committed data.
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
+app:
+  upload:
+    # Receipts, payment proofs and QR images. Must be persistent, writable by the Tomcat user, and backed up.
+    dir: ${APP_UPLOAD_DIR:${user.home}/group-expenses/uploads}
+  otp:
+    # The code is no longer returned to the app; it is the fixed code above and recorded in sms_log.
+    expose-in-response: ${APP_OTP_EXPOSE:false}
+  dev:
+    seed: ${APP_DEMO_SEED:false}
+logging:
+  level:
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: warn

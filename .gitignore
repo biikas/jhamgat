@@ -1,0 +1,22 @@
+# Secrets: never commit real environment files
+backend/deploy/group-expenses.env
+*.env
+!*.env.example
+
+# Build output and local data
+backend/target/
+backend/data/
+backend/*.log
+mobile/build/
+mobile/.dart_tool/
+dist/
+backend/deploy/*.credentials.txt
+
+# Large media and local backups (kept on disk, not in git)
+*.tar.gz
+*.mp4
+*.mov
+brand/launch-film/**/raw/
+brand/launch-film/**/clips/
+backend/deploy/server-*.txt
+mobile/android/key.properties

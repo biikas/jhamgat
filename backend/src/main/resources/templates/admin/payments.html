@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Payments', ~{::main}, 'payments')}">
+<body>
+<main>
+  <div class="head"><div><h1>Payments</h1>
+    <p class="muted">Payments people made outside the app and recorded here. A payment only counts once the person paid confirms it.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/payments}">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="">Any status</option>
+      <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${status == s.name()}">Confirmed</option>
+    </select>
+    <select name="kind" data-autosubmit aria-label="Kind">
+      <option value="">Payments and refunds</option>
+      <option value="PAYMENT" th:selected="${kind == 'PAYMENT'}">Payments</option>
+      <option value="REFUND" th:selected="${kind == 'REFUND'}">Refunds</option>
+    </select>
+    <select name="flagged" data-autosubmit aria-label="Flagged">
+      <option value="">Flagged or not</option>
+      <option value="yes" th:selected="${flagged == 'yes'}">Flagged only</option>
+    </select>
+    <input type="hidden" name="userId" th:if="${userId != null}" th:value="${userId}">
+    <button class="btn" type="submit">Filter</button>
+    <a th:if="${userId != null}" th:href="@{/admin/payments}" class="small">Clear user filter</a>
+  </form>
+  <p class="muted small" th:text="|${page.total} payment(s) · ${@fmt.money(filteredValue)}|">–</p>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Reported</th><th>From</th><th>To</th><th>Bill</th><th class="num">Amount</th><th>Method</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="c : ${page.items}">
+        <td class="muted" th:text="${c.id}">1</td>
+        <td class="nowrap" th:text="${@fmt.time(c.createdAt)}">–</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.senderId})}">Name</a></td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.recipientId})}">Name</a></td>
+        <td><a th:href="@{/admin/bills/{id}(id=${c.expenseId})}" th:text="${bills[c.expenseId] != null ? bills[c.expenseId].title : '#' + c.expenseId}">Bill</a></td>
+        <td class="num"><span th:text="${@fmt.money(c.amountMinor)}">–</span>
+          <span class="badge" th:if="${c.kind.name() == 'REFUND'}">Refund</span></td>
+        <td th:text="${@fmt.label(c.method)}">QR</td>
+        <td><span th:replace="~{admin/parts :: badge(${c.status})}">Confirmed</span>
+          <span class="badge bad" th:if="${c.flaggedAt != null}">Flagged</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No payments match.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

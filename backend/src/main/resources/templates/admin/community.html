@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Community', ~{::main}, 'community')}">
+<body>
+<main>
+  <div class="head"><div><h1>Community</h1>
+    <p class="muted">Posts people share: plan ideas, food spots, trips, money tips and questions. Hide anything that breaks the rules.</p></div></div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Posts</div><div class="v" th:text="${stats.posts}">0</div><div class="s" th:text="|+${stats.posts7d} in 7 days|">–</div></div>
+    <div class="kpi"><div class="l">Comments, 7 days</div><div class="v" th:text="${stats.comments7d}">0</div></div>
+    <div class="kpi"><div class="l">Supports, 7 days</div><div class="v" th:text="${stats.supports7d}">0</div></div>
+    <a class="kpi" th:classappend="${stats.reports > 0} ? 'alert'" th:href="@{/admin/reports(type='POST')}"><div class="l">Open reports</div><div class="v" th:text="${stats.reports}">0</div><div class="s">Posts and comments</div></a>
+    <a class="kpi" th:href="@{/admin/community(status='hidden')}"><div class="l">Hidden</div><div class="v" th:text="${stats.hidden}">0</div></a>
+  </div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/community}">
+    <input type="search" name="q" th:value="${q}" placeholder="Text, place or #id" aria-label="Search">
+    <select name="visibility" data-autosubmit aria-label="Visibility">
+      <option value="">Public and group</option>
+      <option value="PUBLIC" th:selected="${visibility == 'PUBLIC'}">Public</option>
+      <option value="GROUP" th:selected="${visibility == 'GROUP'}">Group only</option>
+    </select>
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="visible" th:selected="${status == 'visible'}">Visible</option>
+      <option value="hidden" th:selected="${status == 'hidden'}">Hidden</option>
+      <option value="deleted" th:selected="${status == 'deleted'}">Deleted by author</option>
+      <option value="all" th:selected="${status == 'all'}">All</option>
+    </select>
+    <input type="hidden" name="userId" th:if="${userId != null}" th:value="${userId}">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Posted</th><th>By</th><th>Post</th><th>Who sees it</th><th class="num">Supports</th><th class="num">Comments</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="p : ${page.items}">
+        <td class="muted" th:text="${p.id}">1</td>
+        <td class="nowrap" th:text="${@fmt.ago(p.createdAt)}">–</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${p.authorId})}">Name</a></td>
+        <td><a th:href="@{/admin/community/{id}(id=${p.id})}" th:text="${p.body != null ? #strings.abbreviate(p.body, 90) : '(photo)'}">Post</a>
+          <div class="muted small" th:text="${@fmt.label(p.topic)} + (${p.place} != null ? ' · ' + ${p.place} : '')">Topic</div></td>
+        <td th:text="${p.visibility == 'PUBLIC' ? 'Everyone' : (groups.get(p.groupId) != null ? groups.get(p.groupId).name : 'Group')}">Everyone</td>
+        <td class="num" th:text="${p.supportCount}">0</td>
+        <td class="num" th:text="${p.commentCount}">0</td>
+        <td><span class="badge bad" th:if="${p.hiddenAt != null}">Hidden</span><span class="badge" th:if="${p.deletedAt != null}">Deleted</span>
+          <span class="badge ok" th:if="${p.hiddenAt == null and p.deletedAt == null}">Visible</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No posts.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

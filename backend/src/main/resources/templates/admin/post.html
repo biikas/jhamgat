@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Post #' + ${post.id}, ~{::main}, 'community')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/community}">← Community</a></p>
+      <h1>Post #<span th:text="${post.id}">1</span>
+        <span class="badge bad" th:if="${post.hiddenAt != null}">Hidden</span>
+        <span class="badge" th:if="${post.deletedAt != null}">Deleted by author</span></h1>
+      <p class="muted">By <a th:replace="~{admin/parts :: user(${users}, ${post.authorId})}">Name</a>
+        · <span th:text="${@fmt.time(post.createdAt)}">–</span>
+        · <span th:text="${post.visibility == 'PUBLIC' ? 'Everyone can see it' : 'Only ' + (group != null ? group.name : 'the group') + ' can see it'}">Everyone</span></p>
+    </div>
+  </div>
+  <div class="notice bad" th:if="${post.hiddenAt != null}">Hidden <span th:text="${@fmt.time(post.hiddenAt)}">–</span>: <span th:text="${post.hiddenReason}">reason</span></div>
+  <div class="grid g2">
+    <div class="card">
+      <h2 th:text="${@fmt.label(post.topic)} + (${post.place} != null ? ' · ' + ${post.place} : '')">Topic</h2>
+      <p class="pre" th:text="${post.body ?: '(photo only)'}">Body</p>
+      <img class="post-photo" th:if="${post.imageFileId != null}" th:src="@{/admin/community/{id}/image(id=${post.id})}" alt="Post photo">
+      <p class="muted small" th:text="|${post.supportCount} supports · ${post.commentCount} comments|">–</p>
+    </div>
+    <div class="card">
+      <h2>Moderate</h2>
+      <form method="post" th:action="@{/admin/community/{id}/hide(id=${post.id})}" th:if="${post.hiddenAt == null and post.deletedAt == null}"
+            data-confirm="Hide this post from everyone except its author?">
+        <label for="reason">Reason (kept in the audit log)</label>
+        <textarea id="reason" name="reason" maxlength="500" required></textarea>
+        <p></p>
+        <button class="btn danger" type="submit">Hide post</button>
+      </form>
+      <form method="post" th:action="@{/admin/community/{id}/unhide(id=${post.id})}" th:if="${post.hiddenAt != null}">
+        <button class="btn" type="submit">Make visible again</button>
+      </form>
+      <p class="muted small" th:if="${post.deletedAt != null}">The author deleted this post. Nobody can see it.</p>
+      <th:block th:if="${!reports.isEmpty()}">
+        <h3>Reports</h3>
+        <p th:each="r : ${reports}"><a th:href="@{/admin/reports/{id}(id=${r.id})}" th:text="|${@fmt.label(r.targetType)}: ${r.reason}|">Report</a>
+          <span th:replace="~{admin/parts :: badge(${r.status})}">Open</span></p>
+      </th:block>
+    </div>
+  </div>
+  <div class="card flush">
+    <h2>Comments</h2>
+    <div class="table-wrap"><table><tbody>
+      <tr th:each="c : ${comments}">
+        <td class="nowrap" th:text="${@fmt.time(c.createdAt)}">–</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.authorId})}">Name</a></td>
+        <td class="pre" th:text="${c.body}">Comment</td>
+        <td>
+          <span class="badge" th:if="${c.deletedAt != null}">Deleted</span>
+          <span class="badge bad" th:if="${c.hiddenAt != null}">Hidden</span>
+          <form class="inline" method="post" th:action="@{/admin/community/comments/{cid}/hide(cid=${c.id})}" th:if="${c.deletedAt == null}">
+            <input type="hidden" name="unhide" th:value="${c.hiddenAt != null}">
+            <button class="btn ghost small" th:classappend="${c.hiddenAt == null} ? 'danger'" type="submit" th:text="${c.hiddenAt == null ? 'Hide' : 'Unhide'}">Hide</button>
+          </form>
+        </td>
+      </tr>
+      <tr th:if="${comments.isEmpty()}"><td class="empty">No comments.</td></tr>
+    </tbody></table></div>
+  </div>
+  <div class="card flush" th:if="${!history.isEmpty()}">
+    <h2>History</h2>
+    <div class="table-wrap"><table><tbody>
+      <tr th:each="a : ${history}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td><td th:text="${a.adminUsername}">admin</td>
+        <td th:text="${@fmt.label(a.action)}">–</td><td class="muted" th:text="${a.detail}">–</td>
+      </tr>
+    </tbody></table></div>
+  </div>
+</main>
+</body>
+</html>

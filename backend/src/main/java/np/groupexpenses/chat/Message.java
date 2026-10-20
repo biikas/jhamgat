@@ -1,0 +1,50 @@
+package np.groupexpenses.chat;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
+
+/**
+ * A chat entry. PLAN and EXPENSE messages are cards pointing at the real record; deleting the
+ * message never deletes the outing or expense. Payment proofs are never posted to chat.
+ */
+@Entity
+@Table(indexes = {@Index(columnList = "groupId,id"), @Index(columnList = "outingId,id")})
+@Getter @Setter @NoArgsConstructor
+public class Message {
+    public enum Kind { TEXT, IMAGE, PLAN, EXPENSE, SYSTEM }
+
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private Long groupId;
+    /** Null = general group chat; set = that outing's discussion (also shown in the group chat). */
+    private Long outingId;
+    private Long senderId;
+    @Enumerated(EnumType.STRING)
+    private Kind kind = Kind.TEXT;
+    @Column(length = 4000)
+    private String body;
+    private Long refId;
+    private Long imageFileId;
+    private Long replyToId;
+    private String clientId;
+    /** A Nepali sticker key (the app draws it); body holds a plain-text fallback for older apps. */
+    private String sticker;
+    /** People @mentioned, as comma-separated user ids. */
+    @Column(length = 1000)
+    private String mentionIds;
+    private boolean pinned;
+    private Instant createdAt = Instant.now();
+    private Instant editedAt;
+    private Instant deletedAt;
+
+    public java.util.Set<Long> mentions() {
+        java.util.Set<Long> out = new java.util.LinkedHashSet<>();
+        if (mentionIds == null || mentionIds.isBlank()) return out;
+        for (String x : mentionIds.split(",")) if (!x.isBlank()) out.add(Long.valueOf(x.trim()));
+        return out;
+    }
+}

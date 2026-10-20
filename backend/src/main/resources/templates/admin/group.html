@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${group.name}, ~{::main}, 'groups')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/groups}">← Groups</a></p>
+      <h1 th:text="${group.name}">Group</h1>
+      <p class="muted">
+        <span th:text="${@fmt.label(group.groupType)}">Friends</span> · group #<span th:text="${group.id}">1</span>
+        · created <span th:text="${@fmt.date(group.createdAt)}">–</span> by
+        <a th:replace="~{admin/parts :: user(${users}, ${group.createdBy})}">Name</a>
+        <span class="badge" th:if="${group.archivedAt != null}">Archived</span>
+        <span class="badge teal" th:if="${group.requireApproval}">Join approval on</span>
+      </p>
+      <p class="muted" th:if="${group.description}" th:text="${group.description}">Description</p>
+    </div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Bills</div><div class="v" th:text="${totals.bills}">0</div></div>
+    <div class="kpi"><div class="l">Bill value</div><div class="v" th:text="${@fmt.money(totals.value)}">–</div></div>
+    <div class="kpi"><div class="l">Confirmed payments</div><div class="v" th:text="${@fmt.money(totals.confirmed)}">–</div></div>
+    <div class="kpi"><div class="l">Chat messages</div><div class="v" th:text="${totals.messages}">0</div><div class="s">Content isn't shown here</div></div>
+    <div class="kpi"><div class="l">Active invite links</div><div class="v" th:text="${totals.invites}">0</div></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Members</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
+        <tbody>
+        <tr th:each="m : ${members}">
+          <td><a th:replace="~{admin/parts :: user(${users}, ${m.userId})}">Name</a></td>
+          <td th:text="${@fmt.label(m.role)}">Member</td>
+          <td><span th:replace="~{admin/parts :: badge(${m.status})}">Active</span></td>
+          <td class="nowrap" th:text="${@fmt.date(m.joinedAt)}">–</td>
+        </tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <h2>Plans</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Plan</th><th>When</th><th>Status</th></tr></thead>
+        <tbody>
+        <tr th:each="o : ${plans}">
+          <td><b th:text="${o.title}">Plan</b>
+            <div class="muted small">by <span th:text="${users[o.organiserId] != null ? users[o.organiserId].name : '–'}">Name</span>
+              <span th:if="${o.location}" th:text="'· ' + ${o.location}"></span></div></td>
+          <td class="nowrap" th:text="${@fmt.time(o.startAt)}">–</td>
+          <td><span th:replace="~{admin/parts :: badge(${o.status})}">Planned</span></td>
+        </tr>
+        <tr th:if="${plans.isEmpty()}"><td colspan="3" class="empty">No plans.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <h2>Bills <a class="small" th:href="@{/admin/bills(groupId=${group.id})}">filter in Bills →</a></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Bill</th><th>Plan</th><th>Paid by</th><th class="num">Total</th><th>Split</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="b : ${bills}">
+        <td class="nowrap" th:text="${@fmt.date(b.expenseDate)}">–</td>
+        <td><a th:href="@{/admin/bills/{id}(id=${b.id})}" th:text="${b.title}">Bill</a></td>
+        <td class="muted" th:text="${b.outingId != null ? planNames[b.outingId] : 'General'}">General</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${b.payerId})}">Name</a></td>
+        <td class="num" th:text="${@fmt.money(b.totalMinor)}">–</td>
+        <td th:text="${@fmt.label(b.splitMode)}">Equal</td>
+        <td><span th:replace="~{admin/parts :: badge(${b.status})}">Posted</span></td>
+      </tr>
+      <tr th:if="${bills.isEmpty()}"><td colspan="7" class="empty">No bills.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+c1 raw/15318696.mp4 1.0 0.50 land
+c2 raw/36032345.mp4 4.0 0.50 vert
+c3 raw/37069651.mp4 1.0 0.50 vert
+c4 raw/uhd_7927063.mp4 1.2 0.50 land
+c5 raw/uhd_3252649.mp4 2.0 0.40 land
+c6 raw/19351685.mp4 3.0 0.50 land
+c7 raw/4625286.mp4 4.0 0.50 land

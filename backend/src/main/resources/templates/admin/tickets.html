@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Support tickets', ~{::main}, 'tickets')}">
+<body>
+<main>
+  <div class="head"><div><h1>Support tickets</h1>
+    <p class="muted">Help requests from the app and account-recovery requests. Your reply is shown to the user in the app.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/tickets}">
+    <input type="search" name="q" th:value="${q}" placeholder="Reference, text or phone" aria-label="Search">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="open" th:selected="${status == 'open'}">Open</option>
+      <option value="all" th:selected="${status == 'all'}">All</option>
+      <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${status == s}">Received</option>
+    </select>
+    <select name="category" data-autosubmit aria-label="Category">
+      <option value="">Any topic</option>
+      <option th:each="c : ${categories}" th:value="${c}" th:text="${@fmt.label(c)}" th:selected="${category == c}">Payment</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>Reference</th><th>Received</th><th>Topic</th><th>From</th><th>Message</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="t : ${page.items}">
+        <td class="nowrap"><a th:href="@{/admin/tickets/{id}(id=${t.id})}" th:text="${t.reference}">GE-</a></td>
+        <td class="nowrap" th:text="${@fmt.ago(t.createdAt)}">–</td>
+        <td th:text="${@fmt.label(t.category)}">Payment</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${t.userId})}">Name</a>
+          <span th:if="${t.userId == null}" class="mono" th:text="${t.contactPhone}">+977</span></td>
+        <td th:text="${#strings.abbreviate(t.body, 100)}">Body</td>
+        <td><span th:replace="~{admin/parts :: badge(${t.status})}">Received</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="6" class="empty">Nothing here.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

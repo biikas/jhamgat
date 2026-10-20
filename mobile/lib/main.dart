@@ -1,0 +1,165 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:app_links/app_links.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import 'core/calls.dart';
+import 'core/push.dart';
+import 'core/session.dart';
+import 'core/theme.dart';
+import 'router.dart';
+import 'splash.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(Brand.splashSystemUi);
+  // Decode the splash symbol while the native splash is still showing, so Flutter's first frame already has it.
+  final symbol = await Brand.loadSymbol();
+  FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessage);
+  final session = Session();
+  final push = Push(session);
+  unawaited(push.init()); // phone notifications; quietly off without Firebase config
+  runApp(MultiProvider(
+    providers: [ChangeNotifierProvider.value(value: session), Provider.value(value: push)],
+    child: GroupExpensesApp(session: session, push: push, splashSymbol: symbol),
+  ));
+}
+
+class GroupExpensesApp extends StatefulWidget {
+  const GroupExpensesApp({super.key, required this.session, required this.push, required this.splashSymbol});
+  final Session session;
+  final Push push;
+  final ui.Image splashSymbol;
+
+  @override
+  State<GroupExpensesApp> createState() => _GroupExpensesAppState();
+}
+
+class _GroupExpensesAppState extends State<GroupExpensesApp> {
+  late final router = buildRouter(widget.session);
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<Uri>? _links;
+  bool _ready = false;
+  bool _splashGone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Initialise (restore session) behind the splash; the app appears as soon as this finishes.
+    widget.session.load().whenComplete(() {
+      if (mounted) setState(() => _ready = true);
+    });
+    // Invite links: groupexpenses://join/FRI-4829 or https://groupexpenses.app/join/FRI-4829
+    _links = AppLinks().uriLinkStream.listen((uri) {
+      // ignore: avoid_print
+      if (kDebugMode) print('[link] $uri');
+      final segs = uri.pathSegments.isNotEmpty ? uri.pathSegments : [uri.host];
+      final i = segs.indexOf('join');
+      final code = i >= 0 && i + 1 < segs.length ? segs[i + 1] : (uri.host == 'join' && segs.isNotEmpty ? segs.last : null);
+      if (code != null && code.isNotEmpty) router.go('/join/$code');
+    });
+    widget.session.incoming.addListener(_showIncoming);
+    widget.session.ringingCall.addListener(_showRinging);
+  }
+
+  /// A call is ringing for me and its screen isn't showing yet (the push may not have come): ring and show it.
+  void _showRinging() {
+    final c = widget.session.ringingCall.value;
+    final id = (c?['callId'] as num?)?.toInt();
+    if (c == null || id == null || id == _shownCall) return;
+    final current = CallSession.current;
+    if (current != null && current.phase != CallPhase.ended) return;
+    _shownCall = id;
+    CallRinger.ring(Map<String, dynamic>.from(c), silent: true);
+    router.push('/call?id=$id');
+  }
+
+  int? _shownCall;
+
+  /// Something new arrived while the app is open: a short banner with a shortcut to it.
+  void _showIncoming() {
+    final a = widget.session.incoming.value;
+    final m = _messenger.currentState;
+    if (a == null || m == null) return;
+    // With push on, the phone notification (with sound) already announces it; no second banner.
+    if (widget.push.registered) return;
+    final path = switch (a['refType']) {
+      'EXPENSE' => '/expenses/${a['refId']}',
+      'CLAIM' => '/claims/${a['refId']}',
+      'OUTING' => '/outings/${a['refId']}',
+      'GROUP' => '/groups/${a['refId'] ?? a['groupId']}',
+      'PROFILE' => '/profile/receiving',
+      'POST' => '/posts/${a['refId']}',
+      _ => null,
+    };
+    m.hideCurrentSnackBar();
+    m.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 6),
+      persist: false, // with an action Flutter would otherwise keep it until dismissed
+      content: Row(children: [
+        Icon(a['actionRequired'] == true ? Icons.notifications_active_outlined : Icons.notifications_none, color: Colors.white),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(a['title'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            if (a['body'] != null) Text(a['body'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+          ]),
+        ),
+      ]),
+      action: path == null
+          ? null
+          : SnackBarAction(
+              label: 'View',
+              onPressed: () {
+                widget.session.api.post('/api/activity/${a['id']}/read').then((_) => widget.session.refreshBadges()).catchError((_) {});
+                router.push(path);
+              },
+            ),
+    ));
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    widget.session.incoming.removeListener(_showIncoming);
+    widget.session.ringingCall.removeListener(_showRinging);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Stack(children: [
+        // The app (and its existing navigation) starts once initialisation is done.
+        if (_ready)
+          MaterialApp.router(
+            title: 'Jhamgat',
+            debugShowCheckedModeBanner: false,
+            scaffoldMessengerKey: _messenger,
+            theme: buildTheme(),
+            routerConfig: router,
+          ),
+        if (!_splashGone)
+          SplashOverlay(
+            symbol: widget.splashSymbol,
+            ready: _ready,
+            onFinished: () {
+              setState(() => _splashGone = true);
+              Brand.enterApp();
+              // A notification tapped while the app was closed opens its screen now that navigation is ready.
+              widget.push.attach((path) {
+                if (widget.session.signedIn) router.push(path);
+              });
+            },
+          ),
+      ]),
+    );
+  }
+}

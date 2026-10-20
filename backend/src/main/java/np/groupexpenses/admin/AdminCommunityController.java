@@ -1,0 +1,134 @@
+package np.groupexpenses.admin;
+
+import lombok.RequiredArgsConstructor;
+import np.groupexpenses.admin.AdminRepos.AdminAuditRepository;
+import np.groupexpenses.community.CommunityEntities.*;
+import np.groupexpenses.file.FileService;
+import np.groupexpenses.file.StoredFile;
+import np.groupexpenses.group.Group;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.time.Instant;
+import java.util.*;
+
+/** Community moderation: see posts and comments, hide what breaks the rules (the author still sees it, marked hidden). */
+@Controller
+@RequestMapping("/admin/community")
+@RequiredArgsConstructor
+public class AdminCommunityController {
+    private final AdminQueries q;
+    private final AdminLookups lookups;
+    private final PostRepository posts;
+    private final PostCommentRepository comments;
+    private final AdminAuditService audit;
+    private final AdminAuditRepository auditLog;
+    private final FileService files;
+
+    @GetMapping
+    public String list(@RequestParam(required = false) String q, @RequestParam(required = false) String visibility,
+                       @RequestParam(required = false, defaultValue = "visible") String status, @RequestParam(required = false) Long userId,
+                       @RequestParam(defaultValue = "0") int page, Model model) {
+        AdminQueries.Filter f = new AdminQueries.Filter();
+        Long id = AdminQueries.asLong(q);
+        if (id != null) f.and("p.id = :id", "id", id);
+        else f.and("(lower(p.body) like :q or lower(p.place) like :q)", "q", AdminQueries.like(q));
+        f.and("p.visibility = :v", "v", visibility);
+        f.and("p.authorId = :u", "u", userId);
+        switch (status) {
+            case "hidden" -> f.and("p.hiddenAt is not null and p.deletedAt is null");
+            case "deleted" -> f.and("p.deletedAt is not null");
+            case "all" -> { }
+            default -> f.and("p.hiddenAt is null and p.deletedAt is null");
+        }
+        Paged<Post> p = this.q.page(Post.class, "p", "from Post p" + f.where(), "p.id desc", f.params(), page);
+        model.addAttribute("page", p);
+        model.addAttribute("users", lookups.users(AdminLookups.ids(p.items(), Post::getAuthorId)));
+        model.addAttribute("groups", lookups.groups(AdminLookups.ids(p.items(), Post::getGroupId)));
+        model.addAttribute("q", q);
+        model.addAttribute("visibility", visibility);
+        model.addAttribute("status", status);
+        model.addAttribute("userId", userId);
+        Instant d7 = Instant.now().minus(java.time.Duration.ofDays(7));
+        model.addAttribute("stats", Map.of(
+                "posts", this.q.count("select count(p) from Post p where p.deletedAt is null"),
+                "posts7d", this.q.count("select count(p) from Post p where p.createdAt >= :t", Map.of("t", d7)),
+                "comments7d", this.q.count("select count(c) from PostComment c where c.createdAt >= :t", Map.of("t", d7)),
+                "supports7d", this.q.count("select count(s) from PostSupport s where s.createdAt >= :t", Map.of("t", d7)),
+                "hidden", this.q.count("select count(p) from Post p where p.hiddenAt is not null and p.deletedAt is null"),
+                "reports", this.q.count("select count(r) from ContentReport r where r.targetType in ('POST','COMMENT') and r.status in :s",
+                        Map.of("s", AdminReportsController.OPEN))));
+        return "admin/community";
+    }
+
+    @GetMapping("/{id}")
+    public String detail(@PathVariable Long id, Model model) {
+        Post p = posts.findById(id).orElseThrow(() -> new AdminNotFound("Post #" + id));
+        List<PostComment> cs = q.list("select c from PostComment c where c.postId = :p order by c.id", PostComment.class, Map.of("p", id));
+        Set<Long> userIds = new HashSet<>(AdminLookups.ids(cs, PostComment::getAuthorId));
+        userIds.add(p.getAuthorId());
+        model.addAttribute("post", p);
+        model.addAttribute("comments", cs);
+        model.addAttribute("group", q.find(Group.class, p.getGroupId()));
+        model.addAttribute("users", lookups.users(userIds));
+        model.addAttribute("reports", q.list("select r from ContentReport r where (r.targetType = 'POST' and r.targetId = :p) "
+                + "or (r.targetType = 'COMMENT' and r.targetId in (select c.id from PostComment c where c.postId = :p)) order by r.id desc",
+                np.groupexpenses.support.SupportEntities.ContentReport.class, Map.of("p", id)));
+        model.addAttribute("history", auditLog.findTop20ByTargetTypeAndTargetIdOrderByIdDesc("POST", id));
+        return "admin/post";
+    }
+
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> image(@PathVariable Long id) {
+        Post p = posts.findById(id).orElseThrow(() -> new AdminNotFound("Post #" + id));
+        if (p.getImageFileId() == null) throw new AdminNotFound("Photo");
+        StoredFile f = files.get(p.getImageFileId());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType())).cacheControl(CacheControl.noStore()).body(files.read(f));
+    }
+
+    @PostMapping("/{id}/hide")
+    @Transactional
+    public String hide(@PathVariable Long id, @RequestParam String reason, RedirectAttributes flash) {
+        Post p = posts.findById(id).orElseThrow(() -> new AdminNotFound("Post #" + id));
+        if (reason == null || reason.isBlank()) {
+            flash.addFlashAttribute("error", "Write why you're hiding it. The reason is kept in the audit log.");
+            return "redirect:/admin/community/" + id;
+        }
+        p.setHiddenAt(Instant.now());
+        p.setHiddenReason(reason.trim());
+        posts.save(p);
+        audit.log("POST_HIDDEN", "POST", id, reason.trim());
+        flash.addFlashAttribute("ok", "Post hidden. Only its author can still see it, marked as hidden.");
+        return "redirect:/admin/community/" + id;
+    }
+
+    @PostMapping("/{id}/unhide")
+    @Transactional
+    public String unhide(@PathVariable Long id, RedirectAttributes flash) {
+        Post p = posts.findById(id).orElseThrow(() -> new AdminNotFound("Post #" + id));
+        p.setHiddenAt(null);
+        p.setHiddenReason(null);
+        posts.save(p);
+        audit.log("POST_UNHIDDEN", "POST", id, null);
+        flash.addFlashAttribute("ok", "Post visible again.");
+        return "redirect:/admin/community/" + id;
+    }
+
+    @PostMapping("/comments/{cid}/hide")
+    @Transactional
+    public String hideComment(@PathVariable Long cid, @RequestParam(defaultValue = "false") boolean unhide, RedirectAttributes flash) {
+        PostComment c = comments.findById(cid).orElseThrow(() -> new AdminNotFound("Comment #" + cid));
+        c.setHiddenAt(unhide ? null : Instant.now());
+        comments.save(c);
+        posts.recountComments(c.getPostId());
+        audit.log(unhide ? "COMMENT_UNHIDDEN" : "COMMENT_HIDDEN", "POST", c.getPostId(), "Comment #" + cid);
+        flash.addFlashAttribute("ok", unhide ? "Comment visible again." : "Comment hidden.");
+        return "redirect:/admin/community/" + c.getPostId();
+    }
+}

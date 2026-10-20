@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('System', ~{::main}, 'system')}">
+<body>
+<main>
+  <div class="head"><div><h1>System</h1><p class="muted">Server and database status.</p></div></div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>Server</h2>
+      <dl class="facts">
+        <th:block th:each="e : ${system}"><dt th:text="${e.key}">Key</dt><dd th:text="${e.value}">Value</dd></th:block>
+      </dl>
+    </div>
+    <div class="card flush">
+      <h2>Records</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr th:each="e : ${tables}"><td th:text="${e.key}">Users</td><td class="num" th:text="${e.value}">0</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

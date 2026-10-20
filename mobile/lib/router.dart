@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/session.dart';
+import 'features/activity/activity.dart';
+import 'features/auth/join.dart';
+import 'features/auth/login.dart';
+import 'features/auth/recovery.dart';
+import 'features/auth/setup.dart';
+import 'features/auth/welcome.dart';
+import 'features/calls/call_screen.dart';
+import 'features/chats/contacts.dart';
+import 'features/expenses/add_expense.dart';
+import 'features/expenses/adjust.dart';
+import 'features/expenses/expense.dart';
+import 'features/expenses/question.dart';
+import 'features/groups/group.dart';
+import 'features/groups/group_form.dart';
+import 'features/groups/groups_list.dart';
+import 'features/groups/invite.dart';
+import 'features/groups/members.dart';
+import 'features/groups/restricted.dart';
+import 'features/groups/settings.dart';
+import 'features/home/home.dart';
+import 'features/home/search.dart';
+import 'features/outings/discussion.dart';
+import 'features/outings/outing.dart';
+import 'features/outings/outing_form.dart';
+import 'features/outings/summary.dart';
+import 'features/payments/claim.dart';
+import 'features/payments/pay.dart';
+import 'features/payments/record.dart';
+import 'features/payments/report.dart';
+import 'features/community/feed.dart';
+import 'features/community/new_post.dart';
+import 'features/community/post_detail.dart';
+import 'features/profile/profile.dart';
+import 'features/profile/receiving.dart';
+import 'features/profile/settings.dart';
+import 'shell.dart';
+
+const _public = ['/welcome', '/login', '/join', '/recovery'];
+
+int _id(GoRouterState s, [String name = 'id']) => int.parse(s.pathParameters[name]!);
+int? _q(GoRouterState s, String name) => int.tryParse(s.uri.queryParameters[name] ?? '');
+
+GoRouter buildRouter(Session session) {
+  return GoRouter(
+    initialLocation: '/home',
+    refreshListenable: session,
+    redirect: (context, state) {
+      final loc = state.uri.toString();
+      final isPublic = _public.any((p) => state.matchedLocation.startsWith(p));
+      if (!session.signedIn) {
+        if (isPublic) return null;
+        // Preserve where the person was going (deep link, or the screen open when the session expired).
+        if (loc != '/home') session.pendingDestination = loc;
+        return '/welcome';
+      }
+      if (session.needsProfile && !state.matchedLocation.startsWith('/setup')) return '/setup/profile';
+      if (state.matchedLocation.startsWith('/welcome') || state.matchedLocation.startsWith('/login')) {
+        final dest = session.pendingDestination;
+        session.pendingDestination = null;
+        return dest ?? '/home';
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/welcome', builder: (c, s) => const WelcomeScreen()),
+      GoRoute(path: '/login/phone', builder: (c, s) => PhoneScreen(intent: s.uri.queryParameters['intent'])),
+      GoRoute(path: '/login/otp', builder: (c, s) => OtpScreen(phone: s.uri.queryParameters['phone'] ?? '', devCode: s.uri.queryParameters['dev'])),
+      GoRoute(path: '/recovery', builder: (c, s) => const RecoveryScreen()),
+      GoRoute(path: '/setup/profile', builder: (c, s) => const ProfileSetupScreen()),
+      GoRoute(path: '/setup/permissions', builder: (c, s) => const PermissionScreen()),
+      GoRoute(path: '/join', builder: (c, s) => const JoinCodeScreen()),
+      GoRoute(path: '/join/:code', builder: (c, s) => InvitePreviewScreen(code: s.pathParameters['code']!)),
+      StatefulShellRoute.indexedStack(
+        builder: (c, s, shell) => AppShell(shell: shell),
+        branches: [
+          // Home is the community feed; balances, "needs you" and plans live on the Dashboard tab.
+          StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (c, s) => const CommunityScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/groups', builder: (c, s) => const GroupsScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/dashboard', builder: (c, s) => const DashboardScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/activity', builder: (c, s) => const ActivityScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen())]),
+        ],
+      ),
+      GoRoute(path: '/community', redirect: (c, s) => '/home'),
+      GoRoute(path: '/search', builder: (c, s) => const SearchScreen()),
+      GoRoute(path: '/groups-new', builder: (c, s) => const GroupFormScreen()),
+      GoRoute(path: '/chats/new', builder: (c, s) => const NewChatScreen()),
+      GoRoute(path: '/chats/new-group', builder: (c, s) => const NewGroupScreen()),
+      GoRoute(path: '/calls/new', builder: (c, s) => const NewCallScreen()),
+      GoRoute(path: '/groups/:id', builder: (c, s) => GroupScreen(groupId: _id(s), initialTab: s.uri.queryParameters['tab'])),
+      GoRoute(path: '/groups/:id/edit', builder: (c, s) => GroupFormScreen(groupId: _id(s))),
+      GoRoute(path: '/groups/:id/invite', builder: (c, s) => InviteScreen(groupId: _id(s), fromCreate: s.uri.queryParameters['new'] == '1')),
+      GoRoute(path: '/groups/:id/members', builder: (c, s) => MembersScreen(groupId: _id(s))),
+      GoRoute(path: '/groups/:id/add', builder: (c, s) => AddMembersScreen(groupId: _id(s))),
+      GoRoute(
+        path: '/call',
+        builder: (c, s) => CallScreen(
+          groupId: int.tryParse(s.uri.queryParameters['groupId'] ?? ''),
+          callId: int.tryParse(s.uri.queryParameters['id'] ?? ''),
+          answerNow: s.uri.queryParameters['answer'] == '1',
+          peer: s.extra is Map ? s.extra as Map : null,
+        ),
+      ),
+      GoRoute(path: '/groups/:id/settings', builder: (c, s) => GroupSettingsScreen(groupId: _id(s))),
+      GoRoute(path: '/groups/:id/restricted', builder: (c, s) => RestrictedRecordsScreen(groupId: _id(s))),
+      GoRoute(
+          path: '/groups/:id/outings/new',
+          builder: (c, s) => OutingFormScreen(
+                groupId: _id(s),
+                prefillTitle: s.uri.queryParameters['title'],
+                prefillLocation: s.uri.queryParameters['location'],
+                prefillNotes: s.uri.queryParameters['notes'],
+                prefillType: s.uri.queryParameters['type'],
+              )),
+      GoRoute(path: '/posts/new', builder: (c, s) => NewPostScreen(groupId: _q(s, 'groupId'))),
+      GoRoute(path: '/posts/:id', builder: (c, s) => PostScreen(postId: _id(s))),
+      GoRoute(path: '/outings/:id', builder: (c, s) => OutingScreen(outingId: _id(s))),
+      GoRoute(path: '/outings/:id/edit', builder: (c, s) => OutingFormScreen(outingId: _id(s))),
+      GoRoute(path: '/outings/:id/repeat', builder: (c, s) => OutingFormScreen(repeatFromId: _id(s))),
+      GoRoute(path: '/outings/:id/discussion', builder: (c, s) => DiscussionScreen(outingId: _id(s))),
+      GoRoute(path: '/outings/:id/summary', builder: (c, s) => OutingSummaryScreen(outingId: _id(s))),
+      GoRoute(
+          path: '/expenses/new',
+          builder: (c, s) => AddExpenseScreen(groupId: _q(s, 'groupId'), outingId: _q(s, 'outingId'), draftId: s.uri.queryParameters['draft'])),
+      GoRoute(path: '/expenses/:id', builder: (c, s) => ExpenseScreen(expenseId: _id(s))),
+      GoRoute(path: '/expenses/:id/question', builder: (c, s) => QuestionScreen(expenseId: _id(s))),
+      GoRoute(path: '/expenses/:id/edit', builder: (c, s) => AdjustScreen(expenseId: _id(s), adjust: false)),
+      GoRoute(path: '/expenses/:id/adjust', builder: (c, s) => AdjustScreen(expenseId: _id(s), adjust: true, questionId: _q(s, 'question'))),
+      GoRoute(path: '/expenses/:id/pay', builder: (c, s) => PayScreen(expenseId: _id(s))),
+      GoRoute(path: '/expenses/:id/report', builder: (c, s) => ReportPaymentScreen(expenseId: _id(s), amount: _q(s, 'amount'), shownDestination: s.extra as Map?, method: s.uri.queryParameters['method'])),
+      GoRoute(path: '/expenses/:id/record', builder: (c, s) => RecordPaymentScreen(expenseId: _id(s), refund: false, userId: _q(s, 'user'))),
+      GoRoute(path: '/expenses/:id/refund', builder: (c, s) => RecordPaymentScreen(expenseId: _id(s), refund: true, userId: _q(s, 'user'))),
+      GoRoute(path: '/claims/:id', builder: (c, s) => ClaimScreen(claimId: _id(s), justReported: s.uri.queryParameters['reported'] == '1')),
+      GoRoute(path: '/profile/receiving', builder: (c, s) => const ReceivingListScreen()),
+      GoRoute(path: '/profile/receiving/new', builder: (c, s) => const ReceivingFormScreen()),
+      GoRoute(path: '/profile/receiving/:id/edit', builder: (c, s) => ReceivingFormScreen(replaceId: _id(s))),
+      GoRoute(path: '/profile/notifications', builder: (c, s) => const NotificationsScreen()),
+      GoRoute(path: '/profile/privacy', builder: (c, s) => const PrivacyScreen()),
+      GoRoute(path: '/profile/sessions', builder: (c, s) => const SessionsScreen()),
+      GoRoute(path: '/profile/support', builder: (c, s) => SupportScreen(expenseId: _q(s, 'expense'), claimId: _q(s, 'claim'))),
+      GoRoute(path: '/profile/export', builder: (c, s) => const ExportScreen()),
+      GoRoute(path: '/profile/delete', builder: (c, s) => const DeleteAccountScreen()),
+      GoRoute(path: '/profile/later', builder: (c, s) => const LaterFeaturesScreen()),
+    ],
+    errorBuilder: (c, s) => Scaffold(appBar: AppBar(), body: const Center(child: Text('This page isn\'t available.'))),
+  );
+}
+
+/// Opens the screen for an Activity or Home item. Outings open the same overview from
+/// chat, the outings list, notifications and history.
+void openRef(BuildContext context, String? refType, dynamic refId) {
+  final id = refId?.toString();
+  switch (refType) {
+    case 'EXPENSE':
+      context.push('/expenses/$id');
+    case 'CLAIM':
+      context.push('/claims/$id');
+    case 'OUTING':
+      context.push('/outings/$id');
+    case 'GROUP':
+      context.push('/groups/$id');
+    case 'PROFILE':
+      context.push('/profile/receiving');
+    case 'POST':
+      context.push('/posts/$id');
+  }
+}

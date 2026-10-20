@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jhamgat · Delete your account</title>
+<link rel="stylesheet" href="/legal/legal.css">
+</head>
+<body>
+<header class="hero" style="background: linear-gradient(135deg, #B0103A, #E5174B 55%, #FF6B3D);">
+  <div class="wrap">
+    <a class="brand" href="/privacy"><span class="dot"></span>Jhamgat</a>
+    <h1>Delete your account</h1>
+    <p>Sign in with your mobile number to delete your Jhamgat account and its personal data.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <div class="steps"><span id="s1" class="on"></span><span id="s2"></span><span id="s3"></span><span id="s4"></span></div>
+    <div id="msg"></div>
+
+    <!-- 1. Number -->
+    <form id="f-phone">
+      <h2>Your mobile number</h2>
+      <label for="phone">Mobile number</label>
+      <input id="phone" inputmode="numeric" autocomplete="tel" placeholder="98XXXXXXXX" maxlength="14" required>
+      <p class="hint">We'll text you a sign-in code.</p>
+      <button type="submit">Send code</button>
+    </form>
+
+    <!-- 2. Sign-in code -->
+    <form id="f-code" class="hidden">
+      <h2>Enter the code</h2>
+      <label for="code">Code sent to <span id="phone-shown"></span></label>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" required>
+      <button type="submit">Sign in</button>
+      <button type="button" class="ghost" data-restart>Use a different number</button>
+    </form>
+
+    <!-- 3. What happens -->
+    <div id="f-impact" class="hidden">
+      <h2>Before you delete</h2>
+      <div id="balances"></div>
+      <h3>Removed straight away</h3>
+      <ul id="removed"></ul>
+      <h3>Kept for your friends</h3>
+      <ul id="retained"></ul>
+      <p class="hint">Backups are deleted after 14 days. See the <a href="/privacy">privacy policy</a>.</p>
+      <label for="confirm">Type DELETE to confirm</label>
+      <input id="confirm" autocomplete="off" autocapitalize="characters" placeholder="DELETE">
+      <button type="button" id="ask-final" class="danger" disabled>Send a final code</button>
+      <button type="button" class="ghost" data-cancel>Cancel and keep my account</button>
+    </div>
+
+    <!-- 4. Final code -->
+    <form id="f-final" class="hidden">
+      <h2>Confirm with a second code</h2>
+      <label for="code2">We sent another code to your number</label>
+      <input id="code2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" required>
+      <button type="submit" class="danger">Delete my account</button>
+      <button type="button" class="ghost" data-cancel>Cancel and keep my account</button>
+    </form>
+
+    <div id="done" class="hidden">
+      <h2>Your account is deleted</h2>
+      <p>Your name, number, photo and payment details are gone, and you've been signed out everywhere.
+        You can uninstall the app.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="chip c-teal"></span>Other ways</h2>
+    <ul>
+      <li>In the app: <b>Profile → Delete account</b>.</li>
+      <li>Can't sign in any more (lost your number)? On the app's sign-in screen, choose <b>I can't use my old number</b>, or ask a friend to
+        contact us from <b>Profile → Help and support</b>.</li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap foot">Jhamgat · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/delete-account">Delete account</a></footer>
+
+<script>
+(function () {
+  var token = null, phone = '';
+  var $ = function (id) { return document.getElementById(id); };
+  var screens = ['f-phone', 'f-code', 'f-impact', 'f-final', 'done'];
+
+  function show(id, step) {
+    screens.forEach(function (s) { $(s).classList.toggle('hidden', s !== id); });
+    for (var i = 1; i <= 4; i++) $('s' + i).classList.toggle('on', i <= step);
+    note('');
+  }
+  function note(text, kind) {
+    $('msg').innerHTML = '';
+    if (!text) return;
+    var d = document.createElement('div');
+    d.className = 'note ' + (kind || 'err');
+    d.textContent = text;
+    $('msg').appendChild(d);
+  }
+  function api(method, path, body) {
+    var h = { 'Content-Type': 'application/json' };
+    if (token) h.Authorization = 'Bearer ' + token;
+    return fetch(path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = t ? JSON.parse(t) : {};
+        if (!r.ok) throw new Error(j.message || 'Something went wrong. Please try again.');
+        return j;
+      });
+    });
+  }
+  function busy(btn, on) { btn.disabled = on; }
+  function signOut() { if (token) api('POST', '/api/auth/logout').catch(function () {}); token = null; }
+  function li(ul, items) { ul.innerHTML = ''; (items || []).forEach(function (t) { var x = document.createElement('li'); x.textContent = t; ul.appendChild(x); }); }
+  function npr(paisa) { return 'NPR ' + Math.round((paisa || 0) / 100).toLocaleString('en-IN'); }
+
+  $('f-phone').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var b = e.submitter || this.querySelector('button'); busy(b, true);
+    phone = $('phone').value.replace(/\D/g, '');
+    api('POST', '/api/auth/otp/request', { phone: phone }).then(function (r) {
+      $('phone-shown').textContent = r.phone || phone;
+      show('f-code', 2); $('code').focus();
+    }).catch(function (err) { note(err.message); }).finally(function () { busy(b, false); });
+  });
+
+  $('f-code').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var b = this.querySelector('button[type=submit]'); busy(b, true);
+    api('POST', '/api/auth/otp/verify', { phone: phone, code: $('code').value.trim(), deviceName: 'Web: delete account' }).then(function (r) {
+      token = r.token;
+      if (r.isNewUser || r.needsProfile) {
+        signOut();
+        show('f-phone', 1);
+        note('There is no Jhamgat account for this number.', 'wait');
+        return;
+      }
+      return api('GET', '/api/me/deletion-impact').then(function (m) {
+        var bal = [];
+        if (m.owe > 0) bal.push('You still owe ' + npr(m.owe) + '.');
+        if (m.owed > 0) bal.push('Friends still owe you ' + npr(m.owed) + '.');
+        $('balances').innerHTML = '';
+        if (bal.length) {
+          var d = document.createElement('div'); d.className = 'note wait';
+          d.textContent = bal.join(' ') + ' ' + (m.note || '');
+          $('balances').appendChild(d);
+        }
+        li($('removed'), m.removed); li($('retained'), m.retained);
+        show('f-impact', 3);
+      });
+    }).catch(function (err) { note(err.message); }).finally(function () { busy(b, false); });
+  });
+
+  $('confirm').addEventListener('input', function () { $('ask-final').disabled = this.value.trim() !== 'DELETE'; });
+
+  $('ask-final').addEventListener('click', function () {
+    var b = this; busy(b, true);
+    api('POST', '/api/auth/reauth/request').then(function () { show('f-final', 4); $('code2').focus(); })
+      .catch(function (err) { note(err.message); }).finally(function () { busy(b, $('confirm').value.trim() !== 'DELETE'); });
+  });
+
+  $('f-final').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var b = this.querySelector('button[type=submit]'); busy(b, true);
+    api('POST', '/api/auth/reauth/verify', { code: $('code2').value.trim() })
+      .then(function () { return api('DELETE', '/api/me', { confirm: 'DELETE' }); })
+      .then(function () { token = null; show('done', 4); })
+      .catch(function (err) { note(err.message); }).finally(function () { busy(b, false); });
+  });
+
+  document.querySelectorAll('[data-cancel]').forEach(function (b) {
+    b.addEventListener('click', function () { signOut(); show('f-phone', 1); note('Nothing was deleted. You\'ve been signed out of this page.', 'ok'); });
+  });
+  document.querySelectorAll('[data-restart]').forEach(function (b) { b.addEventListener('click', function () { show('f-phone', 1); }); });
+})();
+</script>
+</body>
+</html>

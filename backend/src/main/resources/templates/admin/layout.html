@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="page(title, content, active)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title th:text="${title} + ' · Jhamgat Admin'">Jhamgat Admin</title>
+  <link rel="icon" type="image/svg+xml" th:href="@{/admin/assets/icon.svg}">
+  <link rel="stylesheet" th:href="@{/admin/assets/admin.css}">
+  <script th:src="@{/admin/assets/admin.js}" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <img th:src="@{/admin/assets/icon.svg}" alt="">
+      <div><b>Jhamgat</b><span>Admin</span></div>
+    </div>
+    <nav>
+      <a th:href="@{/admin}" th:classappend="${active == 'dashboard'} ? 'on'">Dashboard</a>
+      <div class="sep">Records</div>
+      <a th:href="@{/admin/users}" th:classappend="${active == 'users'} ? 'on'">Users</a>
+      <a th:href="@{/admin/groups}" th:classappend="${active == 'groups'} ? 'on'">Groups</a>
+      <a th:href="@{/admin/bills}" th:classappend="${active == 'bills'} ? 'on'">Bills</a>
+      <a th:href="@{/admin/payments}" th:classappend="${active == 'payments'} ? 'on'">Payments</a>
+      <a th:href="@{/admin/community}" th:classappend="${active == 'community'} ? 'on'">Community</a>
+      <a th:href="@{/admin/notifications}" th:classappend="${active == 'notifications'} ? 'on'">Notifications</a>
+      <div class="sep">Problems</div>
+      <a th:href="@{/admin/reports}" th:classappend="${active == 'reports'} ? 'on'">Reports
+        <span class="count" th:if="${badgeReports != null and badgeReports > 0}" th:text="${badgeReports}">0</span></a>
+      <a th:href="@{/admin/tickets}" th:classappend="${active == 'tickets'} ? 'on'">Support tickets
+        <span class="count" th:if="${badgeTickets != null and badgeTickets > 0}" th:text="${badgeTickets}">0</span></a>
+      <div class="sep">System</div>
+      <a th:href="@{/admin/sms}" th:classappend="${active == 'sms'} ? 'on'">SMS log</a>
+      <a th:href="@{/admin/audit}" th:classappend="${active == 'audit'} ? 'on'">Audit log</a>
+      <a th:href="@{/admin/system}" th:classappend="${active == 'system'} ? 'on'">System</a>
+      <a sec:authorize="hasRole('SUPER_ADMIN')" th:href="@{/admin/admins}" th:classappend="${active == 'admins'} ? 'on'">Admin users</a>
+    </nav>
+  </aside>
+  <div class="main">
+    <div class="top">
+      <span th:if="${me != null}"><b th:text="${me.displayName}">Name</b>
+        <span class="badge teal" th:text="${@fmt.label(me.role)}">Role</span></span>
+      <a th:href="@{/admin/account/password}">Change password</a>
+      <form th:action="@{/admin/logout}" method="post"><button class="link-btn" type="submit">Sign out</button></form>
+    </div>
+    <div class="content">
+      <div class="notice ok" th:if="${ok}" th:text="${ok}">Saved.</div>
+      <div class="notice bad" th:if="${error}" th:text="${error}">Problem.</div>
+      <th:block th:replace="${content}"/>
+    </div>
+  </div>
+</div>
+</body>
+</html>

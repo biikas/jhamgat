@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sign in · Jhamgat Admin</title>
+  <link rel="icon" type="image/svg+xml" th:href="@{/admin/assets/icon.svg}">
+  <link rel="stylesheet" th:href="@{/admin/assets/admin.css}">
+</head>
+<body>
+<div class="login">
+  <form class="card" method="post" th:action="@{/admin/login}">
+    <div class="brand">
+      <img th:src="@{/admin/assets/icon.svg}" alt="">
+      <div><b>Jhamgat</b><span>Admin panel</span></div>
+    </div>
+    <div class="notice bad" th:if="${param.error != null and param.error[0] == 'bad'}">Wrong username or password.</div>
+    <div class="notice bad" th:if="${param.error != null and param.error[0] == 'locked'}">Too many wrong attempts. This account is locked for 15 minutes.</div>
+    <div class="notice bad" th:if="${param.error != null and param.error[0] == 'disabled'}">This admin account is deactivated.</div>
+    <div class="notice wait" th:if="${param.error != null and param.error[0] == 'changed'}">Your access changed. Sign in again.</div>
+    <div class="notice ok" th:if="${param.signedOut != null}">You're signed out.</div>
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" autocomplete="username" autofocus required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Sign in</button>
+    <p class="muted small">Staff only. Every sign-in and action is recorded.</p>
+  </form>
+</div>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Audit log', ~{::main}, 'audit')}">
+<body>
+<main>
+  <div class="head"><div><h1>Audit log</h1>
+    <p class="muted">Every admin sign-in, change and private-file view. It can't be edited or deleted from the panel.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/audit}">
+    <select name="adminId" data-autosubmit aria-label="Admin">
+      <option value="">All admins</option>
+      <option th:each="a : ${admins}" th:value="${a.id}" th:text="${a.displayName} + ' (' + ${a.username} + ')'" th:selected="${adminId == a.id}">admin</option>
+    </select>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>On</th><th>Detail</th><th>IP</th></tr></thead>
+      <tbody>
+      <tr th:each="a : ${page.items}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td>
+        <td th:text="${a.adminUsername}">admin</td>
+        <td><span class="badge" th:classappend="${a.action.contains('FAILED') or a.action.contains('SUSPENDED') or a.action.contains('REMOVED')} ? 'bad' : (${a.action.contains('VIEWED')} ? 'wait' : '')"
+                  th:text="${@fmt.label(a.action)}">Action</span></td>
+        <td>
+          <a th:if="${a.targetType == 'USER'}" th:href="@{/admin/users/{id}(id=${a.targetId})}" th:text="'User #' + ${a.targetId}">User</a>
+          <a th:if="${a.targetType == 'BILL'}" th:href="@{/admin/bills/{id}(id=${a.targetId})}" th:text="'Bill #' + ${a.targetId}">Bill</a>
+          <a th:if="${a.targetType == 'REPORT'}" th:href="@{/admin/reports/{id}(id=${a.targetId})}" th:text="'Report #' + ${a.targetId}">Report</a>
+          <a th:if="${a.targetType == 'POST'}" th:href="@{/admin/community/{id}(id=${a.targetId})}" th:text="'Post #' + ${a.targetId}">Post</a>
+          <a th:if="${a.targetType == 'TICKET'}" th:href="@{/admin/tickets/{id}(id=${a.targetId})}" th:text="'Ticket #' + ${a.targetId}">Ticket</a>
+          <span th:if="${a.targetType == 'ADMIN' or a.targetType == 'MESSAGE'}" th:text="|${@fmt.label(a.targetType)} #${a.targetId}|">Admin</span>
+        </td>
+        <td class="muted" th:text="${a.detail}">–</td>
+        <td class="mono muted" th:text="${a.ip}">–</td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="6" class="empty">Nothing yet.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

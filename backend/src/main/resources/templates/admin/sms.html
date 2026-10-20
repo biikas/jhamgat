@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('SMS log', ~{::main}, 'sms')}">
+<body>
+<main>
+  <div class="head"><div><h1>SMS log</h1>
+    <p class="muted">Every text message the app sends. Until Sparrow SMS is connected, messages are only logged here (status "Logged").</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/sms}">
+    <input type="search" name="q" th:value="${q}" placeholder="Phone number" aria-label="Phone">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="">Any status</option>
+      <option value="LOGGED" th:selected="${status == 'LOGGED'}">Logged (not sent)</option>
+      <option value="SENT" th:selected="${status == 'SENT'}">Sent</option>
+      <option value="FAILED" th:selected="${status == 'FAILED'}">Failed</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>When</th><th>Phone</th><th>Purpose</th><th>Message</th><th>Provider</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="s : ${page.items}">
+        <td class="nowrap" th:text="${@fmt.time(s.createdAt)}">–</td>
+        <td class="mono" th:text="${s.phone}">+977</td>
+        <td th:text="${@fmt.label(s.purpose)}">Login</td>
+        <td><span th:text="${s.message}">Message</span><div class="small" th:if="${s.error}" th:text="${s.error}"></div></td>
+        <td th:text="${@fmt.label(s.provider)}">Log only</td>
+        <td><span th:replace="~{admin/parts :: badge(${s.status})}">Logged</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="6" class="empty">No messages.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

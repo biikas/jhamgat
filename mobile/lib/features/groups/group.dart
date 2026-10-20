@@ -1,0 +1,503 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/drafts.dart';
+import '../../core/formats.dart';
+import '../../core/money.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../outings/outing.dart';
+import 'appearance.dart';
+import 'chat.dart';
+
+/// Group: Chat (G05) · Outings (G06) · Money (G07). Details, members and settings through the header.
+class GroupScreen extends StatefulWidget {
+  const GroupScreen({super.key, required this.groupId, this.initialTab});
+  final int groupId;
+  final String? initialTab;
+
+  @override
+  State<GroupScreen> createState() => _GroupScreenState();
+}
+
+class _GroupScreenState extends State<GroupScreen> {
+  late String tab = widget.initialTab == 'outings' || widget.initialTab == 'money' ? widget.initialTab! : 'chat';
+  Map<String, dynamic>? group;
+  Object? error;
+  final outingsKey = GlobalKey<LoaderState<List>>();
+  final moneyKey = GlobalKey<LoaderState<(Map, List<ExpenseDraft>)>>();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final g = Map<String, dynamic>.from(await apiOf(context).get('/api/groups/${widget.groupId}'));
+      setState(() {
+        group = g;
+        error = null;
+      });
+      if (g['restricted'] == true && mounted) context.pushReplacement('/groups/${widget.groupId}/restricted');
+    } catch (e) {
+      setState(() => error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = group;
+    if (g == null) {
+      return Scaffold(appBar: AppBar(), body: error != null ? ErrorPanel(error: error!, onRetry: _load) : const Center(child: CircularProgressIndicator()));
+    }
+    final archived = g['archived'] == true;
+    final direct = g['kind'] == 'DIRECT';
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        leading: context.canPop() ? null : IconButton(tooltip: 'Home', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/home')),
+        title: InkWell(
+          onTap: direct ? null : () => context.push('/groups/${widget.groupId}/members').then((_) => _load()),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              direct ? Avatar.of(g['peer'], size: 40) : Avatar(_initials(g['name']), size: 40, label: g['name']),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(g['name'], overflow: TextOverflow.ellipsis, style: T.t2),
+                  Text(direct ? 'Chat, plan and split bills together${g['muted'] == true ? ' · muted' : ''}' : '${g['memberCount']} members${g['muted'] == true ? ' · muted' : ''}',
+                      style: T.cap.copyWith(fontSize: 12), overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+        actions: [
+          if (direct && !archived)
+            IconButton(
+              tooltip: 'Voice call',
+              icon: const Icon(Icons.call_rounded),
+              onPressed: () => context.push('/call?groupId=${widget.groupId}', extra: g['peer']),
+            ),
+          if (!direct && !archived)
+            IconButton(tooltip: 'Add people', icon: const Icon(Icons.person_add_alt_1_rounded), onPressed: () => context.push('/groups/${widget.groupId}/add').then((_) => _load())),
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) => _menu(v, g),
+            itemBuilder: (c) => [
+              _item('theme', Icons.palette_outlined, 'Chat theme'),
+              if (!direct && !archived) _item('rename', Icons.edit_outlined, 'Change group name'),
+              if (direct) _item('mute', g['muted'] == true ? Icons.volume_up_rounded : Icons.volume_off_rounded, g['muted'] == true ? 'Unmute' : 'Mute'),
+              if (!direct) _item('settings', Icons.settings_outlined, 'Group settings'),
+            ],
+          ),
+        ],
+      ),
+      body: Column(children: [
+        if (archived)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Note(
+              icon: Icons.inventory_2_outlined,
+              title: 'Archived.',
+              text: g['isOwner'] == true
+                  ? 'No new plans or bills. Unpaid bills can still be paid.'
+                  : 'No new plans or bills. Unpaid bills can still be paid. Only ${g['owner'] != null ? firstName(g['owner']) : 'the owner'} can reopen it.',
+              child: g['isOwner'] == true
+                  ? Row(children: [
+                      Expanded(child: Text('Archived. No new plans or bills; unpaid bills can still be paid.', style: T.cap.copyWith(color: C.text3))),
+                      TextButton.icon(
+                        icon: const Icon(Icons.unarchive_outlined),
+                        label: const Text('Reopen'),
+                        onPressed: () async {
+                          try {
+                            await apiOf(context).post('/api/groups/${widget.groupId}/archive', {'value': false});
+                            if (context.mounted) sessionOf(context).dataChanged();
+                            if (context.mounted) toast(context, '${g['name']} is open again.');
+                            _load();
+                          } catch (e) {
+                            if (context.mounted) showErr(context, e);
+                          }
+                        },
+                      ),
+                    ])
+                  : null,
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Seg<String>(
+            options: const [('chat', 'Chat'), ('outings', 'Outings'), ('money', 'Money')],
+            value: tab,
+            color: switch (tab) { 'outings' => C.plans, 'money' => C.owed, _ => C.chat },
+            onChanged: (v) => setState(() => tab = v),
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(index: ['chat', 'outings', 'money'].indexOf(tab), children: [
+            _chatTab(g),
+            _outingsTab(g),
+            _moneyTab(g),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  PopupMenuItem<String> _item(String v, IconData icon, String label) =>
+      PopupMenuItem(value: v, child: Row(children: [Icon(icon, size: 20, color: C.text2), const SizedBox(width: 12), Text(label)]));
+
+  Future<void> _menu(String v, Map g) async {
+    switch (v) {
+      case 'theme':
+        if (await showThemePicker(context, widget.groupId, g['theme'])) _load();
+      case 'rename':
+        if (await showRenameSheet(context, widget.groupId, g['name'])) _load();
+      case 'mute':
+        try {
+          await apiOf(context).post('/api/groups/${widget.groupId}/mute', {'value': g['muted'] != true});
+          _load();
+        } catch (e) {
+          if (mounted) showErr(context, e);
+        }
+      case 'settings':
+        context.push('/groups/${widget.groupId}/settings').then((_) => _load());
+    }
+  }
+
+  Widget _chatTab(Map g) => Column(children: [
+        if (GoRouterState.of(context).uri.queryParameters['new'] == '1' && g['kind'] != 'DIRECT')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: AppCard(children: [
+              Text('${g['name']} is ready', style: T.t2),
+              Text('Add friends from your contacts or by mobile number, or plan the first outing and add them later.', style: T.cap),
+              Row(children: [
+                Expanded(child: Btn('Add people', onPressed: () => context.push('/groups/${widget.groupId}/add').then((_) => _load()))),
+                const SizedBox(width: 8),
+                Expanded(child: Btn('Plan outing', kind: BtnKind.secondary, onPressed: () => context.push('/groups/${widget.groupId}/outings/new'))),
+              ]),
+            ]),
+          ),
+        Expanded(child: ChatView(groupId: widget.groupId, groupName: g['name'], readOnly: g['archived'] == true, visible: tab == 'chat', members: g['members'] as List?, theme: g['theme'])),
+      ]);
+
+  Widget _outingsTab(Map g) => Scaffold(
+        floatingActionButton: g['archived'] == true
+            ? null
+            : FloatingActionButton.extended(
+                heroTag: 'outing-fab',
+                backgroundColor: C.plans,
+                foregroundColor: Colors.white,
+                onPressed: () => context.push('/groups/${widget.groupId}/outings/new').then((_) => outingsKey.currentState?.reload(silent: true)),
+                icon: const Icon(Icons.add),
+                label: const Text('Plan an outing'),
+              ),
+        body: Loader<List>(
+          key: outingsKey,
+          load: () async => await apiOf(context).get('/api/groups/${widget.groupId}/outings') as List,
+          builder: (context, list, reload) {
+            if (list.isEmpty) {
+              return ListView(padding: const EdgeInsets.all(16), children: [
+                EmptyState(
+                  icon: Icons.celebration_rounded,
+                  color: C.plans,
+                  title: 'No outings yet',
+                  body: 'An outing is one dinner, movie or trip. Its bills stay together.',
+                  actionLabel: 'Create first outing',
+                  onAction: () => context.push('/groups/${widget.groupId}/outings/new').then((_) => reload()),
+                ),
+              ]);
+            }
+            final current = list.where((o) => o['status'] != 'ARCHIVED' && o['status'] != 'CANCELLED').toList();
+            final past = list.where((o) => o['status'] == 'ARCHIVED' || o['status'] == 'CANCELLED').toList();
+            return RefreshIndicator(
+              onRefresh: reload,
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 96), children: [
+                for (var i = 0; i < current.length; i++)
+                  Appear(
+                    index: i,
+                    child: Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: PlanCard(plan: current[i], onTap: () => context.push('/outings/${current[i]['id']}').then((_) => reload()))),
+                  ),
+                if (past.isNotEmpty) ...[
+                  const SectionLabel('Archived and cancelled', color: Color(0xFF98A2B3)),
+                  const Gap(6),
+                  for (final o in past)
+                    Padding(padding: const EdgeInsets.only(bottom: 8), child: PlanCard(plan: o, onTap: () => context.push('/outings/${o['id']}').then((_) => reload()))),
+                ],
+              ]),
+            );
+          },
+        ),
+      );
+
+  // Money tab ------------------------------------------------------------
+
+  int? fOuting; // -1 = general expenses
+  int? fPerson;
+  String fStatus = 'ANY';
+
+  Widget _moneyTab(Map g) {
+    final members = (g['members'] as List);
+    return Loader<(Map, List<ExpenseDraft>)>(
+      key: moneyKey,
+      load: () async {
+        final m = Map<String, dynamic>.from(await apiOf(context).get('/api/groups/${widget.groupId}/money'));
+        final outs = await apiOf(context).get('/api/groups/${widget.groupId}/outings') as List;
+        m['outings'] = outs;
+        return (m, await DraftStore.forGroup(widget.groupId));
+      },
+      builder: (context, data, reload) {
+        final (m, drafts) = data;
+        final outings = {for (final o in (m['outings'] as List)) o['id']: o};
+        var rows = (m['expenses'] as List).where((e) {
+          if (fOuting != null && (fOuting == -1 ? e['outingId'] != null : e['outingId'] != fOuting)) return false;
+          if (fPerson != null && e['payer']['id'] != fPerson && !(e['participantIds'] as List).contains(fPerson)) return false;
+          if (fStatus == 'OPEN' && (e['state'] == 'SETTLED' || e['state'] == 'NOT_INCLUDED' || e['status'] == 'VOIDED')) return false;
+          if (fStatus == 'SETTLED' && e['state'] != 'SETTLED') return false;
+          return true;
+        }).toList();
+        final byOuting = <dynamic, List>{};
+        for (final e in rows) {
+          byOuting.putIfAbsent(e['outingId'], () => []).add(e);
+        }
+        return RefreshIndicator(
+          onRefresh: reload,
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
+            IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: _stat('You\'ll get back', m['owed'], C.owed, Icons.south_west_rounded,
+                  (m['owedPending'] as num) > 0 ? '${npr(m['owedPending'])} to confirm' : null)),
+              const SizedBox(width: 10),
+              Expanded(child: _stat('You need to pay', m['owe'], C.owe, Icons.north_east_rounded,
+                  (m['owePending'] as num) > 0 ? '${npr(m['owePending'])} sent' : null)),
+            ])),
+            const Gap(8),
+            AppCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2), gap: 0, children: [
+              InkWell(
+                onTap: () => setState(() => showStats = !showStats),
+                child: SizedBox(
+                  height: 46,
+                  child: Row(children: [
+                    const Icon(Icons.insights_rounded, size: 19, color: C.groups),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('Group spending', style: T.body.copyWith(fontWeight: FontWeight.w700))),
+                    Text(npr(m['groupSpending']), style: T.amt.copyWith(fontSize: 15)),
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: showStats ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 250),
+                      child: const Icon(Icons.expand_more_rounded, color: C.text2),
+                    ),
+                  ]),
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: showStats
+                    ? Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(children: [
+                          const Hr(),
+                          const SizedBox(height: 4),
+                          AmountRow('Your personal cost', m['personalCost'], muted: true, minHeight: 30),
+                          AmountRow('Paid back to you so far', m['repaymentsConfirmedToMe'], muted: true, minHeight: 30, color: C.owedInk),
+                          AmountRow('You paid back so far', m['repaymentsConfirmedByMe'], muted: true, minHeight: 30, color: C.oweInk),
+                        ]),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+            ]),
+            const Gap(12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                _filter(
+                  fOuting == null ? 'All outings' : fOuting == -1 ? 'General expenses' : outings[fOuting]?['title'] ?? 'Outing',
+                  () => _pick<int?>('Outing', [(null, 'All outings'), (-1, 'General expenses'), for (final o in outings.values) (o['id'] as int, o['title'] as String)], (v) => setState(() => fOuting = v)),
+                  Icons.celebration_rounded,
+                  C.plans,
+                  fOuting != null,
+                ),
+                _filter(
+                  fPerson == null ? 'Anyone' : firstName(members.firstWhere((x) => x['user']['id'] == fPerson, orElse: () => {'user': {'name': 'Person'}})['user']),
+                  () => _pick<int?>('Person', [(null, 'Anyone'), for (final x in members) (x['user']['id'] as int, x['user']['name'] as String)], (v) => setState(() => fPerson = v)),
+                  Icons.person_rounded,
+                  C.community,
+                  fPerson != null,
+                ),
+                _filter(
+                  {'ANY': 'Any status', 'OPEN': 'Not paid', 'SETTLED': 'Paid'}[fStatus]!,
+                  () => _pick<String>('Status', const [('ANY', 'Any status'), ('OPEN', 'Not paid'), ('SETTLED', 'Paid')], (v) => setState(() => fStatus = v)),
+                  Icons.check_circle_rounded,
+                  C.owed,
+                  fStatus != 'ANY',
+                ),
+              ]),
+            ),
+            const Gap(8),
+            for (final d in drafts)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: AppCard(accent: C.wait, onTap: () => context.push('/expenses/new?draft=${d.id}').then((_) => reload()), children: [
+                  Row(children: [
+                    Expanded(child: Text(d.title.isEmpty ? 'Untitled bill' : d.title, style: T.t2)),
+                    Tag(d.sync == 'UNCERTAIN' ? 'Check status' : 'Draft · not published', tone: Tone.wait),
+                  ]),
+                  Text('Only on this phone. Nobody needs to pay for it yet.', style: T.cap),
+                ]),
+              ),
+            if (rows.isEmpty)
+              EmptyState(
+                icon: Icons.receipt_long_rounded,
+                color: C.owe,
+                title: (m['expenses'] as List).isEmpty ? 'No bills yet' : 'No bills match these filters',
+                body: (m['expenses'] as List).isEmpty ? 'Add a bill you paid and everyone sees their share.' : null,
+                actionLabel: (m['expenses'] as List).isEmpty ? 'Add a bill' : 'Clear filters',
+                onAction: (m['expenses'] as List).isEmpty
+                    ? () => context.push('/expenses/new?groupId=${widget.groupId}').then((_) => reload())
+                    : () => setState(() {
+                          fOuting = null;
+                          fPerson = null;
+                          fStatus = 'ANY';
+                        }),
+              ),
+            for (final entry in byOuting.entries) ...[
+              SectionLabel(entry.key == null ? 'General expenses' : '${outings[entry.key]?['title'] ?? 'Outing'} · ${fmtDate(outings[entry.key]?['startAt'])}',
+                  color: entry.key == null ? C.groups : C.plans),
+              const Gap(6),
+              for (final e in entry.value)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _expenseCard(e, reload),
+                ),
+              if (entry.key != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: C.plans),
+                    icon: const Icon(Icons.summarize_outlined, size: 18),
+                    onPressed: () => context.push('/outings/${entry.key}/summary'),
+                    label: const Text('Outing summary'),
+                  ),
+                ),
+            ],
+            const Gap(8),
+            if (g['archived'] != true) Btn('Add a bill', icon: Icons.add_rounded, onPressed: () => context.push('/expenses/new?groupId=${widget.groupId}').then((_) => reload())),
+          ]),
+        );
+      },
+    );
+  }
+
+  bool showStats = false;
+
+  Widget _stat(String label, num value, Color color, IconData icon, String? sub) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(color, Colors.white, 0.15)!, color]),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: S.glow(color),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: 16, color: Colors.white),
+            const SizedBox(width: 6),
+            Flexible(child: Text(label, style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w700))),
+          ]),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(value, style: T.amt.copyWith(fontSize: 21, color: Colors.white, letterSpacing: -0.3)),
+          ),
+          if (sub != null) Text(sub, style: T.cap.copyWith(fontSize: 12, color: Colors.white.withValues(alpha: 0.85))),
+        ]),
+      );
+
+  Widget _expenseCard(Map e, Future<void> Function() reload) {
+    final voided = e['status'] == 'VOIDED';
+    final color = voided
+        ? const Color(0xFF98A2B3)
+        : e['status'] == 'AWAITING_PAYER_APPROVAL'
+            ? C.wait
+            : e['state'] == 'SETTLED'
+                ? C.owed
+                : e['state'] == 'UNPAID' || e['state'] == 'PARTIALLY_SETTLED'
+                    ? C.owe
+                    : C.groups;
+    return AppCard(onTap: () => context.push('/expenses/${e['id']}').then((_) => reload()), gap: 8, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        IconBadge(Icons.receipt_long_rounded, color: color, size: 42),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e['title'], style: T.t2.copyWith(fontSize: 16, decoration: voided ? TextDecoration.lineThrough : null)),
+            if ((e['summaryLine'] ?? '').toString().isNotEmpty) Text(e['summaryLine'], style: T.cap, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Text(npr(e['total']), style: T.amt.copyWith(fontSize: 16)),
+      ]),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        if (voided)
+          const Tag('Removed')
+        else if (e['status'] == 'AWAITING_PAYER_APPROVAL')
+          const Tag('Awaiting payer', tone: Tone.wait, icon: Icons.schedule)
+        else
+          shareTag(e['state']),
+        if (e['reviewFlag'] == 'NEEDS_REVIEW') const Tag('Needs review', tone: Tone.wait, icon: Icons.help_outline),
+      ]),
+    ]);
+  }
+
+  Widget _filter(String label, VoidCallback onTap, IconData icon, Color color, bool active) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Pressable(
+          child: ActionChip(
+            avatar: Icon(icon, size: 17, color: active ? Colors.white : color),
+            label: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label, style: T.base.copyWith(fontWeight: FontWeight.w700, color: active ? Colors.white : C.text3)),
+              Icon(Icons.arrow_drop_down_rounded, size: 20, color: active ? Colors.white : C.text2),
+            ]),
+            onPressed: onTap,
+            backgroundColor: active ? color : Colors.white,
+            elevation: active ? 0 : 1,
+            shadowColor: const Color(0x22101828),
+            side: BorderSide.none,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          ),
+        ),
+      );
+
+  void _pick<V>(String title, List<(V, String)> options, ValueChanged<V> onPick) {
+    showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(title, style: T.t2)),
+          for (final (v, l) in options)
+            ListTile(
+              title: Text(l),
+              onTap: () {
+                Navigator.pop(c);
+                onPick(v);
+              },
+            ),
+        ]),
+      ),
+    );
+  }
+
+  String _initials(String n) {
+    final p = n.split(' ').where((x) => x.isNotEmpty).toList();
+    return p.length > 1 ? (p[0][0] + p[1][0]).toUpperCase() : n.substring(0, n.length >= 2 ? 2 : 1).toUpperCase();
+  }
+}

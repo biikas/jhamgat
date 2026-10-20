@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"><body>
+<!-- Badge for any status value -->
+<span th:fragment="badge(value)" class="badge" th:classappend="${@fmt.tone(value)}" th:text="${@fmt.label(value)}">Status</span>
+
+<!-- Pager: submits the page's filter form (id="filters") so filters are kept. -->
+<div th:fragment="pager(p)" class="pager" th:if="${p.total > 0}">
+  <span th:text="|${p.from}–${p.to} of ${p.total}|">1–25 of 100</span>
+  <span class="actions">
+    <button class="btn ghost small" form="filters" name="page" th:value="${p.page - 1}" th:disabled="${!p.hasPrev()}">← Previous</button>
+    <span th:text="|Page ${p.page + 1} of ${p.pages()}|">Page 1 of 4</span>
+    <button class="btn ghost small" form="filters" name="page" th:value="${p.page + 1}" th:disabled="${!p.hasNext()}">Next →</button>
+  </span>
+</div>
+
+<!-- A user's name linking to their page -->
+<a th:fragment="user(map, id)" th:if="${id != null}" th:href="@{/admin/users/{id}(id=${id})}"
+   th:text="${map.get(id) != null ? map.get(id).name : 'User #' + id}">Name</a>
+</body></html>

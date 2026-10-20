@@ -1,0 +1,1103 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/chat_notifications.dart';
+import '../../core/chat_themes.dart';
+import '../../core/api.dart';
+import '../../core/formats.dart';
+import '../../core/money.dart';
+import '../../core/nepali_emoji.dart';
+import '../../core/photo_viewer.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+
+const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥', '🪁', '🪔', '🥟', '🇳🇵'];
+
+/// Group chat (G05) and outing discussion (O04). Plans and bills appear as structured cards that
+/// open the real record; deleting a card never deletes the record. Payment proofs never appear here.
+class ChatView extends StatefulWidget {
+  const ChatView({super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.visible = true, this.members, this.theme});
+  final int groupId;
+  final int? outingId;
+  final String groupName;
+  final bool readOnly;
+
+  /// Group members (for @mentions); fetched when not given.
+  final List? members;
+
+  /// Shared chat theme key; null = classic.
+  final String? theme;
+
+  /// False while another tab of the group is showing: messages only count as seen when the chat is on screen.
+  final bool visible;
+
+  @override
+  State<ChatView> createState() => _ChatViewState();
+}
+
+class _PendingMsg {
+  _PendingMsg(this.clientId, this.body, this.replyTo, {this.mentionIds = const [], this.sticker});
+  final String clientId;
+  final String body;
+  final Map? replyTo;
+  final List<int> mentionIds;
+  final NepaliSticker? sticker;
+  bool failed = false;
+}
+
+class _ChatViewState extends State<ChatView> {
+  final input = TextEditingController();
+  final scroll = ScrollController();
+  List<Map<String, dynamic>> messages = [];
+  final List<_PendingMsg> pending = [];
+  Map<String, dynamic>? replyTo;
+  Map<String, dynamic>? editing;
+  Object? error;
+  bool loaded = false;
+  Timer? poll;
+  bool uploading = false;
+  int _markedRead = 0;
+
+  /// The first message that was new when the chat opened; a "New messages" line goes above it.
+  int? _newFrom;
+  bool _newFromSet = false;
+
+  final focus = FocusNode();
+  List _fetchedMembers = [];
+
+  /// The "@name" being typed: where it starts in the text and what's typed so far.
+  int? _atStart;
+  String _atQuery = '';
+
+  /// Who was picked from the @ list, by the "@Name" text that was inserted.
+  final Map<String, List<int>> _picked = {};
+
+  /// Sticker and emoji panel, shown in place of the keyboard.
+  bool _panel = false;
+
+  Api get api => apiOf(context);
+  ChatTheme get _theme => ChatTheme.of(widget.theme);
+  List get _members => widget.members ?? _fetchedMembers;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    poll = Timer.periodic(const Duration(seconds: 4), (_) => _load());
+    input.addListener(_watchMention);
+    focus.addListener(() {
+      if (focus.hasFocus && _panel) setState(() => _panel = false);
+    });
+    if (widget.members == null) _loadMembers();
+  }
+
+  Future<void> _loadMembers() async {
+    try {
+      final g = await api.get('/api/groups/${widget.groupId}') as Map;
+      if (mounted) setState(() => _fetchedMembers = g['members'] as List? ?? []);
+    } catch (_) {}
+  }
+
+  /// Opens the @ list while an "@word" is being typed at the cursor.
+  void _watchMention() {
+    final text = input.text;
+    final cursor = input.selection.baseOffset < 0 ? text.length : input.selection.baseOffset;
+    final before = text.substring(0, cursor.clamp(0, text.length));
+    final m = RegExp(r'(?:^|\s)@([^\s@]{0,20})$').firstMatch(before);
+    final start = m == null ? null : before.length - m.group(1)!.length - 1;
+    final q = m?.group(1) ?? '';
+    if (start != _atStart || q != _atQuery) {
+      setState(() {
+        _atStart = start;
+        _atQuery = q;
+      });
+    }
+  }
+
+  /// Members to suggest for the "@" being typed (never me), plus "everyone" in groups.
+  List<Map> _suggestions() {
+    if (_atStart == null || widget.readOnly) return [];
+    final q = _atQuery.toLowerCase();
+    final others = _members.where((m) => m['isMe'] != true).map((m) => m['user'] as Map).toList();
+    final hits = others.where((u) {
+      final n = (u['name'] ?? '').toString().toLowerCase();
+      return q.isEmpty || n.startsWith(q) || n.contains(' $q');
+    }).toList();
+    return [
+      if (others.length > 1 && 'everyone'.startsWith(q)) {'id': -1, 'name': 'everyone'},
+      ...hits.take(8),
+    ];
+  }
+
+  void _pickMention(Map u) {
+    final start = _atStart;
+    if (start == null) return;
+    final everyone = u['id'] == -1;
+    final label = everyone ? 'everyone' : firstName(u);
+    final tag = '@$label';
+    final text = input.text;
+    final end = (start + 1 + _atQuery.length).clamp(0, text.length);
+    final next = '${text.substring(0, start)}$tag ${text.substring(end)}';
+    final ids = everyone
+        ? _members.where((m) => m['isMe'] != true).map((m) => (m['user']['id'] as num).toInt()).toList()
+        : [(u['id'] as num).toInt()];
+    _picked.update(tag, (v) => {...v, ...ids}.toList(), ifAbsent: () => ids);
+    input.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: start + tag.length + 1));
+  }
+
+  /// Everyone still tagged in the text when it's sent.
+  List<int> _mentionIdsIn(String text) {
+    final ids = <int>{};
+    _picked.forEach((tag, v) {
+      if (RegExp('${RegExp.escape(tag)}(?![\\p{L}\\p{N}])', unicode: true).hasMatch(text)) ids.addAll(v);
+    });
+    return ids.toList();
+  }
+
+  @override
+  void dispose() {
+    poll?.cancel();
+    input.dispose();
+    focus.dispose();
+    if (ChatNotifications.activeGroupId == widget.groupId) ChatNotifications.activeGroupId = null;
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await api.get('/api/groups/${widget.groupId}/messages', {if (widget.outingId != null) 'outingId': widget.outingId});
+      if (!mounted) return;
+      final list = (r as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      final changed = list.length != messages.length || (list.isNotEmpty && messages.isNotEmpty && list.last['id'] != messages.last['id']);
+      if (!_newFromSet) {
+        _newFromSet = true;
+        final firstNew = list.where((m) => m['unread'] == true).firstOrNull;
+        _newFrom = (firstNew?['id'] as num?)?.toInt();
+      }
+      setState(() {
+        messages = list;
+        loaded = true;
+        error = null;
+        pending.removeWhere((p) => list.any((m) => m['clientId'] == p.clientId));
+      });
+      if (changed) _toBottom();
+      _markRead();
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatView old) {
+    super.didUpdateWidget(old);
+    if (widget.visible && !old.visible) _markRead();
+    if (!widget.visible && ChatNotifications.activeGroupId == widget.groupId) ChatNotifications.activeGroupId = null;
+  }
+
+  /// Tell the server how far we've read, only when the chat is really on screen and the app is open.
+  Future<void> _markRead() async {
+    if (!widget.visible || messages.isEmpty) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    // While this chat is on screen, its messages don't pop up as notifications, and any waiting one goes away.
+    if (ChatNotifications.activeGroupId != widget.groupId) {
+      ChatNotifications.activeGroupId = widget.groupId;
+      ChatNotifications.clear(widget.groupId).catchError((_) {});
+    }
+    final last = (messages.last['id'] as num).toInt();
+    if (last <= _markedRead) return;
+    _markedRead = last;
+    try {
+      await api.post('/api/groups/${widget.groupId}/read', {'messageId': last});
+      if (mounted) sessionOf(context).refreshBadges();
+    } catch (_) {
+      _markedRead = 0; // try again on the next refresh
+    }
+  }
+
+  /// Who has seen one of my messages.
+  Future<void> _seenBy(Map<String, dynamic> m) async {
+    try {
+      final r = await api.get('/api/messages/${m['id']}/seen') as Map;
+      if (!mounted) return;
+      final seen = r['seen'] as List, notSeen = r['notSeen'] as List;
+      showModalBottomSheet(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        builder: (c) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+            child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+              Text('Message info', style: T.t2),
+              const Gap(4),
+              Text(m['body'] ?? (m['kind'] == 'IMAGE' ? 'Photo' : ''), maxLines: 2, overflow: TextOverflow.ellipsis, style: T.cap),
+              const Gap(12),
+              Row(children: [
+                const Icon(Icons.done_all, size: 18, color: C.accent),
+                const SizedBox(width: 6),
+                Text('SEEN BY ${seen.length}', style: T.lab),
+              ]),
+              if (seen.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nobody yet.', style: T.cap)),
+              for (final s in seen)
+                ListTile(contentPadding: EdgeInsets.zero, leading: Avatar.of(s['user']), title: Text(s['user']['name'])),
+              const Gap(8),
+              Row(children: [
+                const Icon(Icons.done, size: 18, color: C.text2),
+                const SizedBox(width: 6),
+                Text('NOT SEEN YET ${notSeen.length}', style: T.lab),
+              ]),
+              if (notSeen.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Everyone has seen it.', style: T.cap)),
+              for (final s in notSeen)
+                ListTile(contentPadding: EdgeInsets.zero, leading: Opacity(opacity: 0.6, child: Avatar.of(s['user'])), title: Text(s['user']['name'], style: T.body.copyWith(color: C.text2))),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    }
+  }
+
+  /// ✓ sent · grey ✓✓ seen by some · teal ✓✓ seen by everyone.
+  Widget _ticks(Map<String, dynamic> m) {
+    final total = (m['recipientCount'] as num?)?.toInt() ?? 0;
+    final seen = (m['seenCount'] as num?)?.toInt() ?? 0;
+    final all = total > 0 && seen >= total;
+    final label = total == 0 ? 'Sent' : all ? 'Seen by everyone' : seen > 0 ? 'Seen by $seen of $total' : 'Sent, not seen yet';
+    return Semantics(
+      button: true,
+      label: '$label. Tap for details',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => _seenBy(m),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Icon(seen > 0 ? Icons.done_all : Icons.done,
+                  key: ValueKey('$seen/$total'), size: 15, color: all ? C.accent : C.text2),
+            ),
+            if (total > 1 && seen > 0 && !all) Text(' $seen', style: T.cap.copyWith(fontSize: 11)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      });
+
+  Future<void> _send() async {
+    final text = input.text.trim();
+    if (text.isEmpty) return;
+    if (editing != null) {
+      final m = editing!;
+      setState(() => editing = null);
+      input.clear();
+      try {
+        await api.patch('/api/messages/${m['id']}', {'body': text});
+        _load();
+      } catch (e) {
+        if (mounted) showErr(context, e);
+      }
+      return;
+    }
+    final p = _PendingMsg(const Uuid().v4(), text, replyTo, mentionIds: _mentionIdsIn(text));
+    setState(() {
+      pending.add(p);
+      replyTo = null;
+    });
+    input.clear();
+    _picked.clear();
+    _toBottom();
+    await _deliver(p);
+  }
+
+  Future<void> _deliver(_PendingMsg p) async {
+    setState(() => p.failed = false);
+    try {
+      await api.post('/api/groups/${widget.groupId}/messages',
+          {'body': p.body, 'outingId': widget.outingId, 'replyToId': p.replyTo?['id'], 'clientId': p.clientId,
+            if (p.mentionIds.isNotEmpty) 'mentionIds': p.mentionIds, if (p.sticker != null) 'sticker': p.sticker!.key});
+      await _load();
+    } catch (_) {
+      if (mounted) setState(() => p.failed = true);
+    }
+  }
+
+  Future<void> _sendSticker(NepaliSticker s) async {
+    HapticFeedback.lightImpact();
+    final p = _PendingMsg(const Uuid().v4(), s.fallback, replyTo, sticker: s);
+    setState(() {
+      pending.add(p);
+      replyTo = null;
+    });
+    _toBottom();
+    await _deliver(p);
+  }
+
+  void _insertEmoji(String e) {
+    final t = input.text;
+    final sel = input.selection;
+    final start = sel.start < 0 ? t.length : sel.start;
+    final end = sel.end < 0 ? t.length : sel.end;
+    input.value = TextEditingValue(text: t.replaceRange(start, end, e), selection: TextSelection.collapsed(offset: start + e.length));
+  }
+
+  void _togglePanel() {
+    if (_panel) {
+      setState(() => _panel = false);
+      focus.requestFocus();
+    } else {
+      focus.unfocus();
+      setState(() => _panel = true);
+    }
+  }
+
+  Future<void> _attachPhoto() async {
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+    if (x == null) return;
+    setState(() => uploading = true);
+    try {
+      final f = await api.upload('/api/files', x.path, {'purpose': 'CHAT_IMAGE'}, contentType: 'image/jpeg');
+      await api.post('/api/groups/${widget.groupId}/messages',
+          {'imageFileId': f['id'], 'outingId': widget.outingId, 'clientId': const Uuid().v4(), 'body': null});
+      await _load();
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
+  }
+
+  void _plusMenu() {
+    showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('Add a bill'),
+            subtitle: const Text('Split something you paid for'),
+            onTap: () {
+              Navigator.pop(c);
+              context.push('/expenses/new?groupId=${widget.groupId}${widget.outingId != null ? '&outingId=${widget.outingId}' : ''}');
+            },
+          ),
+          if (widget.outingId == null)
+            ListTile(
+              leading: const Icon(Icons.event_outlined),
+              title: const Text('Plan an outing'),
+              onTap: () {
+                Navigator.pop(c);
+                context.push('/groups/${widget.groupId}/outings/new');
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.photo_outlined),
+            title: const Text('Send a photo'),
+            subtitle: const Text('Don\'t share payment screenshots here; attach them privately when you tap "I\'ve paid".'),
+            onTap: () {
+              Navigator.pop(c);
+              _attachPhoto();
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _actions(Map<String, dynamic> m) {
+    final mine = m['mine'] == true;
+    final isText = m['kind'] == 'TEXT';
+    showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              for (final e in _emoji)
+                IconButton(
+                  tooltip: 'React $e',
+                  onPressed: () async {
+                    Navigator.pop(c);
+                    await api.post('/api/messages/${m['id']}/reactions', {'emoji': e});
+                    _load();
+                  },
+                  icon: Text(e, style: const TextStyle(fontSize: 26)),
+                ),
+            ]),
+          ),
+          const Divider(),
+          if (mine && m['recipientCount'] != null)
+            ListTile(
+              leading: const Icon(Icons.done_all, color: C.accent),
+              title: const Text('Seen by'),
+              subtitle: Text('${m['seenCount']} of ${m['recipientCount']} people'),
+              onTap: () {
+                Navigator.pop(c);
+                _seenBy(m);
+              },
+            ),
+          ListTile(leading: const Icon(Icons.reply), title: const Text('Reply'), onTap: () {
+            Navigator.pop(c);
+            setState(() => replyTo = m);
+          }),
+          if (isText && m['sticker'] == null)
+            ListTile(leading: const Icon(Icons.copy), title: const Text('Copy text'), onTap: () {
+              Clipboard.setData(ClipboardData(text: m['body'] ?? ''));
+              Navigator.pop(c);
+            }),
+          if (mine && isText && m['sticker'] == null)
+            ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () {
+              Navigator.pop(c);
+              setState(() {
+                editing = m;
+                input.text = m['body'] ?? '';
+              });
+            }),
+          ListTile(
+            leading: Icon(m['pinned'] == true ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(m['pinned'] == true ? 'Unpin' : 'Pin'),
+            onTap: () async {
+              Navigator.pop(c);
+              try {
+                await api.post('/api/messages/${m['id']}/pin');
+                _load();
+              } catch (e) {
+                if (mounted) showErr(context, e);
+              }
+            },
+          ),
+          if (!mine && m['sender'] != null)
+            ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Report message'), onTap: () async {
+              Navigator.pop(c);
+              final reason = await askText(context, title: 'Report this message', body: 'Our team reviews reports. The sender isn\'t told who reported.', hint: 'What\'s wrong?', action: 'Report');
+              if (reason == null) return;
+              try {
+                await api.post('/api/reports', {'targetType': 'MESSAGE', 'targetId': m['id'], 'reason': reason});
+                if (mounted) toast(context, 'Reported. Thanks for letting us know.');
+              } catch (e) {
+                if (mounted) showErr(context, e);
+              }
+            }),
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: C.errInk),
+            title: Text(m['kind'] == 'EXPENSE' || m['kind'] == 'PLAN' ? 'Remove card from chat' : 'Delete', style: const TextStyle(color: C.errInk)),
+            subtitle: m['kind'] == 'EXPENSE' ? const Text('The bill and its payments stay in Money.') : m['kind'] == 'PLAN' ? const Text('The plan stays in Outings.') : null,
+            onTap: () async {
+              Navigator.pop(c);
+              try {
+                await api.delete('/api/messages/${m['id']}');
+                _load();
+              } catch (e) {
+                if (mounted) showErr(context, e);
+              }
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!loaded) {
+      return error != null ? ErrorPanel(error: error!, onRetry: _load) : const Center(child: CircularProgressIndicator());
+    }
+    final pinned = messages.where((m) => m['pinned'] == true && m['deleted'] != true).toList();
+    final items = <Widget>[];
+    for (final m in messages) {
+      if (_newFrom != null && m['id'] == _newFrom) items.add(_newMessagesLine());
+      items.add(_message(m));
+    }
+    final pendingWidgets = pending.reversed.map<Widget>((p) => _pendingBubble(p)).toList();
+    return Column(children: [
+      if (error != null)
+        Container(
+          width: double.infinity,
+          color: C.waitBg,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Text('Offline · messages will refresh when you reconnect', style: T.cap.copyWith(color: C.waitInk)),
+        ),
+      if (pinned.isNotEmpty)
+        Material(
+          color: C.noteBg,
+          child: InkWell(
+            onTap: () => _actions(pinned.last),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(children: [
+                const Icon(Icons.push_pin, size: 16, color: C.text3),
+                const SizedBox(width: 8),
+                Expanded(child: Text(pinned.last['body'] ?? pinned.last['kind'], maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(color: C.text3))),
+              ]),
+            ),
+          ),
+        ),
+      Expanded(
+        child: ChatBackdrop(
+        theme: _theme,
+        child: messages.isEmpty && pending.isEmpty
+            ? ListView(padding: const EdgeInsets.all(16), children: [
+                EmptyState(
+                  icon: Icons.chat_bubble_outline,
+                  title: widget.outingId == null ? 'Say hello to ${widget.groupName}' : 'No discussion yet',
+                  body: widget.outingId == null ? 'Plans and bills will show up here as cards.' : 'Talk about timing, tickets and who\'s bringing what.',
+                ),
+              ])
+            : ListView(
+                controller: scroll,
+                reverse: true,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                children: [...pendingWidgets, ...items.reversed],
+              ),
+        ),
+      ),
+      if (!widget.readOnly) _composer(),
+    ]);
+  }
+
+  Widget _composer() => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          boxShadow: [BoxShadow(color: Color(0x10101828), blurRadius: 16, offset: Offset(0, -4))],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            _mentionList(),
+            if (replyTo != null || editing != null)
+              Container(
+                color: C.noteBg,
+                padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+                child: Row(children: [
+                  Icon(editing != null ? Icons.edit_outlined : Icons.reply, size: 16, color: C.text2),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      editing != null ? 'Editing message' : 'Replying to ${firstName(replyTo!['sender'])}: ${replyTo!['body'] ?? ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.cap,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cancel',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(() {
+                      if (editing != null) input.clear();
+                      replyTo = null;
+                      editing = null;
+                    }),
+                  ),
+                ]),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+              child: Row(children: [
+                IconButton(
+                  tooltip: 'Add a bill, plan or photo',
+                  icon: uploading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(Icons.add_circle_rounded, color: _theme.accent, size: 28),
+                  onPressed: uploading ? null : _plusMenu,
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: input,
+                    focusNode: focus,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      hintText: widget.outingId == null ? 'Message ${widget.groupName}' : 'Message about this outing',
+                      contentPadding: const EdgeInsets.fromLTRB(16, 11, 4, 11),
+                      suffixIcon: IconButton(
+                        tooltip: _panel ? 'Keyboard' : 'Nepali stickers and emoji',
+                        icon: Icon(_panel ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined, color: _panel ? _theme.accent : C.text2),
+                        onPressed: _togglePanel,
+                      ),
+                      fillColor: C.bg,
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide(color: _theme.key == 'classic' ? C.chat : _theme.accent, width: 1.5)),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedScale(
+                  scale: input.text.trim().isEmpty ? 0.85 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutBack,
+                  child: IconButton.filled(
+                    tooltip: editing != null ? 'Save edit' : 'Send',
+                    style: IconButton.styleFrom(backgroundColor: _theme.accent, disabledBackgroundColor: C.neutralBg),
+                    icon: Icon(editing != null ? Icons.check_rounded : Icons.send_rounded,
+                        color: input.text.trim().isEmpty ? C.text2 : Colors.white, size: 20),
+                    onPressed: input.text.trim().isEmpty ? null : _send,
+                  ),
+                ),
+              ]),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: _panel ? _EmojiPanel(onSticker: _sendSticker, onEmoji: _insertEmoji, accent: _theme.accent) : const SizedBox(width: double.infinity),
+            ),
+          ]),
+        ),
+      );
+
+  /// The @ list: people in this chat matching what's typed after "@".
+  Widget _mentionList() {
+    final list = _suggestions();
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 180),
+      alignment: Alignment.bottomCenter,
+      child: list.isEmpty
+          ? const SizedBox(width: double.infinity)
+          : Container(
+              constraints: const BoxConstraints(maxHeight: 220),
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
+              child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 4), children: [
+                for (final u in list)
+                  ListTile(
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    leading: u['id'] == -1
+                        ? IconBadge(Icons.campaign_rounded, color: _theme.accent, size: 34, filled: true)
+                        : Avatar.of(u, size: 34),
+                    title: Text(u['id'] == -1 ? '@everyone' : u['name'], style: T.body.copyWith(fontWeight: FontWeight.w700)),
+                    subtitle: u['id'] == -1 ? Text('Notify everyone in ${widget.groupName}', style: T.cap) : null,
+                    onTap: () => _pickMention(u),
+                  ),
+              ]),
+            ),
+    );
+  }
+
+  /// Message text with @mentions picked out, like WhatsApp.
+  Widget _richBody(Map<String, dynamic> m, {bool jumbo = false}) {
+    final body = (m['body'] ?? '').toString();
+    final style = jumbo ? const TextStyle(fontSize: 44, height: 1.15) : T.body.copyWith(fontSize: 14.5);
+    final tags = <String>{
+      for (final x in (m['mentions'] as List? ?? [])) '@${x['name']}',
+      if ((m['mentions'] as List? ?? []).isNotEmpty) '@everyone',
+    };
+    if (tags.isEmpty) return Text(body, style: style);
+    final re = RegExp(tags.map(RegExp.escape).join('|'));
+    final spans = <TextSpan>[];
+    var i = 0;
+    for (final hit in re.allMatches(body)) {
+      if (hit.start > i) spans.add(TextSpan(text: body.substring(i, hit.start)));
+      spans.add(TextSpan(
+        text: hit.group(0),
+        style: TextStyle(color: _theme.key == 'classic' ? C.chat : _theme.accent, fontWeight: FontWeight.w800),
+      ));
+      i = hit.end;
+    }
+    if (i < body.length) spans.add(TextSpan(text: body.substring(i)));
+    return Text.rich(TextSpan(style: style, children: spans));
+  }
+
+  Widget _newMessagesLine() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(children: [
+          const Expanded(child: Divider(color: C.accent)),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(20)),
+            child: Text('New messages', style: T.cap.copyWith(color: C.accentInk, fontWeight: FontWeight.w700, fontSize: 12)),
+          ),
+          const Expanded(child: Divider(color: C.accent)),
+        ]),
+      );
+
+  Widget _pendingBubble(_PendingMsg p) => Align(
+        alignment: Alignment.centerRight,
+        child: p.sticker != null
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Opacity(opacity: 0.7, child: StickerArt(p.sticker!)),
+                  p.failed
+                      ? TextButton(onPressed: () => _deliver(p), child: Text('Not sent · tap to retry', style: T.cap.copyWith(color: C.errInk, fontSize: 12)))
+                      : Text('Sending…', style: T.cap.copyWith(fontSize: 12)),
+                ]),
+              )
+            : Container(
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: _theme.bubble.withValues(alpha: 0.6),
+            borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(18), topRight: Radius.circular(18), bottomLeft: Radius.circular(18), bottomRight: Radius.circular(5)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(p.body, style: T.body.copyWith(fontSize: 14.5)),
+            const SizedBox(height: 2),
+            p.failed
+                ? InkWell(
+                    onTap: () => _deliver(p),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.error_outline, size: 14, color: C.errInk),
+                      const SizedBox(width: 4),
+                      Text('Not sent · tap to retry', style: T.cap.copyWith(color: C.errInk, fontSize: 12)),
+                    ]),
+                  )
+                : Text('Sending…', style: T.cap.copyWith(fontSize: 12)),
+          ]),
+        ),
+      );
+
+  Widget _message(Map<String, dynamic> m) {
+    final kind = m['kind'];
+    if (kind == 'SYSTEM') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 24),
+        child: Text(m['body'] ?? '', textAlign: TextAlign.center, style: T.cap),
+      );
+    }
+    if (m['deleted'] == true) {
+      return _bubbleFrame(m, Text(kind == 'TEXT' || kind == 'IMAGE' ? 'Message deleted' : 'Card removed from chat', style: T.cap.copyWith(fontStyle: FontStyle.italic)));
+    }
+    if (m['blockedSender'] == true) {
+      return _bubbleFrame(m, Text('Message from someone you blocked', style: T.cap.copyWith(fontStyle: FontStyle.italic)));
+    }
+    if (kind == 'PLAN' && m['plan'] != null) return _cardWrap(m, ChatPlanCard(plan: m['plan'], onChanged: _load));
+    if (kind == 'EXPENSE' && m['expense'] != null) return _cardWrap(m, ChatExpenseCard(expense: m['expense']));
+    if (kind == 'EXPENSE' || kind == 'PLAN') return const SizedBox.shrink();
+    return _bubbleFrame(m, null);
+  }
+
+  Widget _cardWrap(Map<String, dynamic> m, Widget card) => Semantics(
+        customSemanticsActions: {CustomSemanticsAction(label: 'More actions'): () => _actions(m)},
+        child: GestureDetector(
+          onLongPress: () => _actions(m),
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: card),
+        ),
+      );
+
+  Widget _bubbleFrame(Map<String, dynamic> m, Widget? override) {
+    final mine = m['mine'] == true;
+    final reactions = (m['reactions'] as List?) ?? [];
+    final sticker = override == null ? NepaliSticker.byKey(m['sticker']) : null;
+    // Stickers and emoji-only messages stand on their own, without a bubble, like WhatsApp.
+    final bare = sticker != null || (override == null && m['kind'] == 'TEXT' && m['replyTo'] == null && isJumboEmoji(m['body']));
+    final atMe = m['mentionsMe'] == true && !mine;
+    final bubble = Container(
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+      padding: bare ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2) : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: bare
+          ? null
+          : BoxDecoration(
+        color: mine ? _theme.bubble : atMe ? C.tint(_theme.accent, 0.1) : Colors.white,
+        border: atMe ? Border.all(color: _theme.accent.withValues(alpha: 0.45), width: 1.2) : null,
+        // A small "tail" corner on the sender's side.
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(18),
+          topRight: const Radius.circular(18),
+          bottomLeft: Radius.circular(mine ? 18 : 5),
+          bottomRight: Radius.circular(mine ? 5 : 18),
+        ),
+        boxShadow: mine ? null : S.card,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        if (!mine && m['sender'] != null)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(firstName(m['sender']), style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.person(m['sender']?['name']?.toString()))),
+            if (_newFrom != null && (m['id'] as num) >= _newFrom!) ...[
+              const SizedBox(width: 6),
+              Container(width: 7, height: 7, decoration: const BoxDecoration(color: C.accent, shape: BoxShape.circle)),
+            ],
+          ]),
+        if (m['replyTo'] != null)
+          Container(
+            margin: const EdgeInsets.only(top: 2, bottom: 4),
+            padding: const EdgeInsets.only(left: 8),
+            decoration: BoxDecoration(border: Border(left: BorderSide(color: C.person(m['replyTo']['sender']?.toString()), width: 3))),
+            child: Text('${m['replyTo']['sender']}: ${m['replyTo']['snippet']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: T.cap),
+          ),
+        if (override != null)
+          override
+        else if (sticker != null)
+          Padding(padding: const EdgeInsets.only(top: 2), child: StickerArt(sticker))
+        else if (m['kind'] == 'IMAGE' && m['imageFileId'] != null)
+          Semantics(
+            button: true,
+            label: 'Photo. Tap to view full screen',
+            child: GestureDetector(
+              onTap: () => openPhoto(context, api.fileUrl(m['imageFileId']),
+                  headers: api.authHeaders,
+                  title: mine ? 'You' : '${m['sender']?['name'] ?? ''}',
+                  subtitle: fmtAgo(m['createdAt'])),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                // The photo's own shape (up to a tall portrait), not a fixed crop.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320, minHeight: 80),
+                  child: Image.network(api.fileUrl(m['imageFileId']), headers: api.authHeaders, width: 240, fit: BoxFit.cover,
+                      errorBuilder: (c, e, s) => Text('Photo unavailable', style: T.cap)),
+                ),
+              ),
+            ),
+          )
+        else
+          _richBody(m, jumbo: bare),
+        const SizedBox(height: 2),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          if (m['pinned'] == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.push_pin, size: 12, color: C.text2)),
+          Text('${fmtClock(m['createdAt'])}${m['edited'] == true ? ' · edited' : ''}', style: T.cap.copyWith(fontSize: 11.5)),
+          if (mine) _ticks(m),
+        ]),
+      ]),
+    );
+    return Semantics(
+      customSemanticsActions: {CustomSemanticsAction(label: 'Reply, react or more'): () => _actions(m)},
+      child: GestureDetector(
+        onLongPress: m['deleted'] == true ? null : () => _actions(m),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+            bubble,
+            if (reactions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Wrap(spacing: 4, children: [
+                  for (final r in reactions)
+                    InkWell(
+                      onTap: () async {
+                        await api.post('/api/messages/${m['id']}/reactions', {'emoji': r['emoji']});
+                        _load();
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: r['mine'] == true ? C.accentSoft : Colors.white,
+                          border: Border.all(color: C.border),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text('${r['emoji']} ${r['count']}', style: T.cap.copyWith(fontSize: 12)),
+                      ),
+                    ),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nepali stickers and emoji, shown where the keyboard was. Stickers send straight away; emoji go into the text.
+class _EmojiPanel extends StatefulWidget {
+  const _EmojiPanel({required this.onSticker, required this.onEmoji, required this.accent});
+  final ValueChanged<NepaliSticker> onSticker;
+  final ValueChanged<String> onEmoji;
+  final Color accent;
+
+  @override
+  State<_EmojiPanel> createState() => _EmojiPanelState();
+}
+
+class _EmojiPanelState extends State<_EmojiPanel> {
+  int tab = 0; // 0 = stickers, then each emoji group
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = [('🎁', 'Stickers'), for (final (icon, label, _) in nepaliEmoji) (icon, label)];
+    return Container(
+      height: 290,
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
+      child: Column(children: [
+        SizedBox(
+          height: 46,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), children: [
+            for (var i = 0; i < tabs.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  avatar: Text(tabs[i].$1, style: const TextStyle(fontSize: 16)),
+                  label: Text(tabs[i].$2),
+                  labelStyle: T.cap.copyWith(fontWeight: FontWeight.w700, color: tab == i ? Colors.white : C.text3),
+                  selectedColor: widget.accent,
+                  selected: tab == i,
+                  onSelected: (_) => setState(() => tab = i),
+                ),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: tab == 0
+                ? GridView.count(
+                    key: const ValueKey('stickers'),
+                    crossAxisCount: 3,
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.05,
+                    children: [
+                      for (final st in NepaliSticker.all)
+                        Pressable(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => widget.onSticker(st),
+                            child: Center(child: StickerArt(st, size: 100)),
+                          ),
+                        ),
+                    ],
+                  )
+                : GridView.count(
+                    key: ValueKey('emoji$tab'),
+                    crossAxisCount: 8,
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+                    children: [
+                      for (final e in nepaliEmoji[tab - 1].$3)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => widget.onEmoji(e),
+                          child: Center(child: Text(e, style: const TextStyle(fontSize: 27))),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Plan card in chat: what, when, where, who, and RSVP right there.
+class ChatPlanCard extends StatefulWidget {
+  const ChatPlanCard({super.key, required this.plan, this.onChanged});
+  final Map plan;
+  final VoidCallback? onChanged;
+
+  @override
+  State<ChatPlanCard> createState() => _ChatPlanCardState();
+}
+
+class _ChatPlanCardState extends State<ChatPlanCard> {
+  String? rsvp;
+  bool busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.plan;
+    final status = p['status'];
+    final open = status == 'PLANNED' || status == 'ACTIVE';
+    final my = rsvp ?? p['myRsvp'];
+    return AppCard(accent: C.plans, onTap: () => context.push('/outings/${p['id']}'), semanticLabel: 'Plan ${p['title']}', children: [
+      Row(children: [
+        const IconBadge(Icons.celebration_rounded, color: C.plans, size: 30),
+        const SizedBox(width: 8),
+        Expanded(child: Text('Plan · by ${firstName(p['organiser'])}', style: T.cap.copyWith(color: C.plans, fontWeight: FontWeight.w800))),
+        if (status == 'CANCELLED') const Tag('Cancelled', tone: Tone.err) else Tag('${p['goingCount']} going', color: C.groups, icon: Icons.people_alt_rounded),
+      ]),
+      Text(p['title'], style: T.t2),
+      Text('${fmtRange(p['startAt'], p['endAt'])}${p['location'] != null ? ' · ${p['location']}' : ''}', style: T.cap),
+      if (open)
+        Seg<String>(
+          options: const [('GOING', 'Going'), ('MAYBE', 'Maybe'), ('NOT_GOING', 'Not going')],
+          value: my == 'INVITED' ? null : my,
+          color: my == 'NOT_GOING' ? const Color(0xFF667085) : my == 'MAYBE' ? C.wait : C.owed,
+          onChanged: busy
+              ? null
+              : (v) async {
+                  setState(() {
+                    busy = true;
+                    rsvp = v;
+                  });
+                  try {
+                    await apiOf(context).post('/api/outings/${p['id']}/rsvp', {'response': v});
+                    widget.onChanged?.call();
+                  } catch (e) {
+                    if (mounted) {
+                      setState(() => rsvp = null);
+                      showErr(context, e);
+                    }
+                  } finally {
+                    if (mounted) setState(() => busy = false);
+                  }
+                },
+        ),
+    ]);
+  }
+}
+
+/// Bill card in chat: title, payer, total, my share, status and the one action that fits me.
+class ChatExpenseCard extends StatelessWidget {
+  const ChatExpenseCard({super.key, required this.expense});
+  final Map expense;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = expense;
+    final role = e['myRole'];
+    final me = e['me'] as Map?;
+    final ps = e['payerSummary'] as Map?;
+    String label;
+    Widget? tag;
+    String cta;
+    if (e['status'] == 'VOIDED') {
+      label = 'Removed';
+      tag = const Tag('Removed');
+      cta = 'View';
+    } else if (e['status'] == 'AWAITING_PAYER_APPROVAL') {
+      label = 'Awaiting payer approval';
+      tag = const Tag('Awaiting payer approval', tone: Tone.wait);
+      cta = role == 'PAYER' ? 'Review and accept' : 'View';
+    } else if (role == 'PAYER' && ps != null) {
+      label = 'Bill · paid by you';
+      tag = ps['outstanding'] == 0 ? const Tag('All paid', tone: Tone.ok) : Tag('${npr(ps['outstanding'])} not paid', tone: Tone.wait);
+      cta = 'See who paid';
+    } else if (me != null) {
+      label = 'Bill · paid by ${firstName(e['payer'])}';
+      final available = me['available'] as num;
+      final pending = me['pending'] as num;
+      if (me['state'] == 'SETTLED') {
+        tag = const Tag('Paid', tone: Tone.ok);
+        cta = 'See payment';
+      } else if (available > 0) {
+        tag = Tag('Your share ${npr(me['share'])}');
+        cta = (me['confirmed'] as num) == 0 && pending == 0 ? 'Review share' : 'Pay ${npr(available)}';
+      } else {
+        tag = const Tag('Waiting to be confirmed', tone: Tone.wait);
+        cta = 'View pending payment';
+      }
+    } else {
+      label = 'Bill · paid by ${firstName(e['payer'])}';
+      cta = 'View';
+    }
+    return AppCard(accent: C.owe, semanticLabel: 'Bill ${e['title']}', children: [
+      Row(children: [
+        const IconBadge(Icons.receipt_long_rounded, color: C.owe, size: 30),
+        const SizedBox(width: 8),
+        Expanded(child: Text(label, style: T.cap.copyWith(color: C.oweInk, fontWeight: FontWeight.w800))),
+        if (tag != null) Flexible(child: tag),
+      ]),
+      Row(children: [
+        Expanded(child: Text(e['title'], style: T.t2)),
+        Text(npr(e['total']), style: T.amt.copyWith(fontSize: 16)),
+      ]),
+      if (e['reviewFlag'] == 'NEEDS_REVIEW') const Tag('Needs review', tone: Tone.wait, icon: Icons.help_outline),
+      SizedBox(height: 48, child: Btn(cta, kind: BtnKind.secondary, onPressed: () => context.push('/expenses/${e['id']}'))),
+    ]);
+  }
+}

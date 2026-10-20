@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${user.name}, ~{::main}, 'users')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/users}">← Users</a></p>
+      <h1 th:text="${user.name}">Name</h1>
+      <p class="muted"><span class="mono" th:text="${user.phone ?: 'no phone'}">+977</span> · user #<span th:text="${user.id}">1</span>
+        · joined <span th:text="${@fmt.time(user.createdAt)}">–</span></p>
+    </div>
+    <div class="actions">
+      <form class="inline" method="post" th:action="@{/admin/users/{id}/sign-out(id=${user.id})}" th:if="${activeDevices > 0}"
+            data-confirm="Sign this person out on all their devices? Their data is kept.">
+        <button class="btn ghost" type="submit">Sign out of all devices</button>
+      </form>
+      <form class="inline" method="post" th:action="@{/admin/users/{id}/unsuspend(id=${user.id})}" th:if="${user.suspendedAt != null}"
+            data-confirm="Lift the suspension? They will be able to sign in again.">
+        <button class="btn" type="submit">Lift suspension</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="notice bad" th:if="${user.suspendedAt != null}">
+    <b>Suspended</b> since <span th:text="${@fmt.time(user.suspendedAt)}">–</span>: <span th:text="${user.suspendedReason}">reason</span>
+  </div>
+  <div class="notice" th:if="${user.deletedAt != null}">This account was deleted on <span th:text="${@fmt.date(user.deletedAt)}">–</span>.</div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Bills they paid</div><div class="v" th:text="${totals.paidCount}">0</div>
+      <div class="s" th:text="${@fmt.money(totals.paidValue)}">–</div></div>
+    <div class="kpi"><div class="l">Confirmed paid to others</div><div class="v" th:text="${@fmt.money(totals.sentConfirmed)}">–</div></div>
+    <div class="kpi"><div class="l">Confirmed received</div><div class="v" th:text="${@fmt.money(totals.receivedConfirmed)}">–</div></div>
+    <div class="kpi"><div class="l">Signed-in devices</div><div class="v" th:text="${activeDevices}">0</div></div>
+    <div class="kpi" th:classappend="${!reportsAgainst.isEmpty()} ? 'alert'"><div class="l">Reports about them</div><div class="v" th:text="${reportsAgainst.size()}">0</div></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h2>Profile</h2>
+      <div class="actions" th:if="${user.avatarFileId != null}">
+        <img class="photo" th:src="@{/admin/users/{id}/photo(id=${user.id})}" alt="Profile photo">
+        <form class="inline" method="post" th:action="@{/admin/users/{id}/remove-photo(id=${user.id})}" data-confirm="Remove this profile photo?">
+          <button class="btn danger ghost small" type="submit">Remove photo</button>
+        </form>
+      </div>
+      <dl class="facts">
+        <dt>Display name</dt><dd th:text="${user.displayName ?: 'Not set yet'}">–</dd>
+        <dt>Terms accepted</dt><dd th:text="${@fmt.time(user.termsAcceptedAt)}">–</dd>
+        <dt>Notifications</dt><dd th:text="|Plans ${user.notifyPlans ? 'on' : 'off'} · Messages ${user.notifyMessages ? 'on' : 'off'} · Bills ${user.notifyExpenses ? 'on' : 'off'} · Payments ${user.notifyPayments ? 'on' : 'off'}|">–</dd>
+        <dt>Quiet hours</dt><dd th:text="|${user.quietStartHour}:00 – ${user.quietEndHour}:00|">–</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Payment details</h2>
+      <p class="muted small">Account numbers are masked. Only the user can change these, after re-verifying their phone.</p>
+      <table>
+        <tbody>
+        <tr th:each="p : ${profiles}">
+          <td><b th:text="${p.providerLabel ?: 'QR'}">Bank</b> · <span th:text="${p.recipientName ?: p.decodedName ?: '–'}">Name</span>
+            <div class="muted small mono" th:text="${@fmt.mask(p.accountIdentifier)}">••••</div></td>
+          <td class="right">
+            <span class="badge teal" th:if="${p.isDefault() and p.retiredAt == null}">Default</span>
+            <span class="badge" th:if="${p.retiredAt != null}">Replaced</span>
+          </td>
+        </tr>
+        <tr th:if="${profiles.isEmpty()}"><td class="muted">None added.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <h2>Groups</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Group</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
+      <tbody>
+      <tr th:each="m : ${memberships}">
+        <td><a th:href="@{/admin/groups/{id}(id=${m.groupId})}" th:text="${groups[m.groupId] != null ? groups[m.groupId].name : '#' + m.groupId}">Group</a></td>
+        <td th:text="${@fmt.label(m.role)}">Member</td>
+        <td><span th:replace="~{admin/parts :: badge(${m.status})}">Active</span></td>
+        <td th:text="${@fmt.date(m.joinedAt)}">–</td>
+      </tr>
+      <tr th:if="${memberships.isEmpty()}"><td colspan="4" class="empty">Not in any group.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Bills they paid <a class="small" th:href="@{/admin/bills(userId=${user.id})}">all bills →</a></h2>
+      <div class="table-wrap"><table>
+        <tbody>
+        <tr th:each="b : ${paid}">
+          <td><a th:href="@{/admin/bills/{id}(id=${b.id})}" th:text="${b.title}">Bill</a>
+            <div class="muted small" th:text="${groups[b.groupId] != null ? groups[b.groupId].name : ''}">Group</div></td>
+          <td class="num" th:text="${@fmt.money(b.totalMinor)}">–</td>
+          <td><span th:replace="~{admin/parts :: badge(${b.status})}">Posted</span></td>
+        </tr>
+        <tr th:if="${paid.isEmpty()}"><td class="empty">None.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <h2>Bills they're part of</h2>
+      <div class="table-wrap"><table>
+        <tbody>
+        <tr th:each="b : ${shared}">
+          <td><a th:href="@{/admin/bills/{id}(id=${b.id})}" th:text="${b.title}">Bill</a>
+            <div class="muted small">paid by <span th:text="${users[b.payerId] != null ? users[b.payerId].name : '#' + b.payerId}">Name</span></div></td>
+          <td class="num" th:text="${@fmt.money(b.totalMinor)}">–</td>
+          <td><span th:replace="~{admin/parts :: badge(${b.status})}">Posted</span></td>
+        </tr>
+        <tr th:if="${shared.isEmpty()}"><td class="empty">None.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <h2>Payments <a class="small" th:href="@{/admin/payments(userId=${user.id})}">all payments →</a></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>From</th><th>To</th><th>Bill</th><th class="num">Amount</th><th>Method</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="c : ${claims}">
+        <td class="nowrap" th:text="${@fmt.date(c.createdAt)}">–</td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.senderId})}">Name</a></td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${c.recipientId})}">Name</a></td>
+        <td><a th:href="@{/admin/bills/{id}(id=${c.expenseId})}" th:text="'#' + ${c.expenseId}">#1</a></td>
+        <td class="num" th:text="${@fmt.money(c.amountMinor)}">–</td>
+        <td th:text="${@fmt.label(c.method)}">QR</td>
+        <td><span th:replace="~{admin/parts :: badge(${c.status})}">Confirmed</span></td>
+      </tr>
+      <tr th:if="${claims.isEmpty()}"><td colspan="7" class="empty">No payments recorded.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Devices</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Device</th><th>Signed in</th><th>Last seen</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="d : ${devices}">
+          <td th:text="${d.deviceName}">Android</td>
+          <td class="nowrap" th:text="${@fmt.date(d.createdAt)}">–</td>
+          <td class="nowrap" th:text="${@fmt.ago(d.lastSeenAt)}">–</td>
+          <td><span class="badge" th:if="${d.revokedAt != null}">Signed out</span><span class="badge ok" th:if="${d.revokedAt == null}">Active</span></td>
+        </tr>
+        <tr th:if="${devices.isEmpty()}"><td colspan="4" class="empty">None.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <h2>Recent SMS</h2>
+      <div class="table-wrap"><table>
+        <tbody>
+        <tr th:each="s : ${sms}">
+          <td class="nowrap" th:text="${@fmt.time(s.createdAt)}">–</td>
+          <td th:text="${@fmt.label(s.purpose)}">Login</td>
+          <td><span th:replace="~{admin/parts :: badge(${s.status})}">Logged</span></td>
+        </tr>
+        <tr th:if="${sms.isEmpty()}"><td class="empty">None.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Support tickets</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr th:each="t : ${tickets}">
+          <td><a th:href="@{/admin/tickets/{id}(id=${t.id})}" th:text="|${t.reference} · ${t.subject}|">GE</a>
+            <div class="muted small" th:text="${@fmt.time(t.createdAt)}">–</div></td>
+          <td class="right"><span th:replace="~{admin/parts :: badge(${t.status})}">Received</span></td>
+        </tr>
+        <tr th:if="${tickets.isEmpty()}"><td class="empty">None.</td></tr>
+      </tbody></table></div>
+    </div>
+    <div class="card flush">
+      <h2>Reports about this person</h2>
+      <div class="table-wrap"><table><tbody>
+        <tr th:each="r : ${reportsAgainst}">
+          <td><a th:href="@{/admin/reports/{id}(id=${r.id})}" th:text="${r.reason}">Reason</a>
+            <div class="muted small" th:text="${@fmt.time(r.createdAt)}">–</div></td>
+          <td class="right"><span th:replace="~{admin/parts :: badge(${r.status})}">Open</span></td>
+        </tr>
+        <tr th:if="${reportsAgainst.isEmpty()}"><td class="empty">None.</td></tr>
+      </tbody></table></div>
+      <p class="muted small" th:if="${!reportsFiled.isEmpty()}" th:text="|They have filed ${reportsFiled.size()} report(s) themselves.|">–</p>
+    </div>
+  </div>
+
+  <div class="card" th:if="${user.deletedAt == null}">
+    <h2>Send a notification</h2>
+    <p class="muted">Rings on their phone and stays in their Activity feed. <a th:href="@{/admin/notifications}">All notifications</a></p>
+    <form method="post" th:action="@{/admin/notifications}" data-confirm="Send this notification?">
+      <input type="hidden" name="audience" value="user">
+      <input type="hidden" name="user" th:value="${user.id}">
+      <input type="hidden" name="back" th:value="'/admin/users/' + ${user.id}">
+      <label for="n-title">Title</label>
+      <input id="n-title" class="wide" type="text" name="title" maxlength="80" required>
+      <label for="n-body">Message</label>
+      <textarea id="n-body" name="body" maxlength="250" required></textarea>
+      <p></p>
+      <button class="btn" type="submit">Send notification</button>
+    </form>
+  </div>
+
+  <div class="card" th:if="${user.suspendedAt == null and user.deletedAt == null}">
+    <h2>Suspend account</h2>
+    <p class="muted">Signs them out everywhere and blocks sign-in. Their bills, payments and messages stay as they are, so other people's records are not affected.</p>
+    <form method="post" th:action="@{/admin/users/{id}/suspend(id=${user.id})}"
+          data-confirm="Suspend this account? They will be signed out and can't sign in.">
+      <label for="reason">Reason (kept in the audit log)</label>
+      <textarea id="reason" name="reason" maxlength="500" required></textarea>
+      <p></p>
+      <button class="btn danger" type="submit">Suspend account</button>
+    </form>
+  </div>
+
+  <div class="card flush" th:if="${!history.isEmpty()}">
+    <h2>Admin actions on this account</h2>
+    <div class="table-wrap"><table><tbody>
+      <tr th:each="a : ${history}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td>
+        <td th:text="${a.adminUsername}">admin</td>
+        <td th:text="${@fmt.label(a.action)}">Action</td>
+        <td class="muted" th:text="${a.detail}">–</td>
+      </tr>
+    </tbody></table></div>
+  </div>
+</main>
+</body>
+</html>

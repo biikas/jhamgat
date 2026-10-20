@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${ticket.reference}, ~{::main}, 'tickets')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/tickets}">← Support tickets</a></p>
+      <h1><span th:text="${ticket.reference}">GE-</span> <span th:replace="~{admin/parts :: badge(${ticket.status})}">Received</span></h1>
+      <p class="muted" th:text="|${@fmt.label(ticket.category)} · received ${@fmt.time(ticket.createdAt)}|">–</p>
+    </div>
+  </div>
+
+  <div class="notice wait" th:if="${ticket.category == 'PAYMENT'}">
+    We can't see, confirm or reverse bank transfers. Never mark a payment as received for someone; only the person who was paid can confirm it in the app.
+  </div>
+  <div class="notice wait" th:if="${ticket.category == 'ACCOUNT_RECOVERY'}">
+    Owning a phone number isn't proof of owning an older account. Verify the person by other means before helping, and record how in the internal note.
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <h2 th:text="${ticket.subject}">Subject</h2>
+      <p class="pre" th:text="${ticket.body}">Body</p>
+      <hr>
+      <dl class="facts">
+        <dt>From</dt><dd>
+          <a th:if="${account != null}" th:href="@{/admin/users/{id}(id=${account.id})}" th:text="${account.name}">Name</a>
+          <span th:if="${account != null}" class="mono muted" th:text="${account.phone}">+977</span>
+          <span th:if="${account == null}" class="muted">Not signed in</span></dd>
+        <dt th:if="${ticket.contactPhone}">Contact phone</dt><dd th:if="${ticket.contactPhone}" class="mono" th:text="${ticket.contactPhone}">+977</dd>
+        <dt th:if="${!matches.isEmpty()}">Accounts on that phone</dt>
+        <dd th:if="${!matches.isEmpty()}"><a th:each="m : ${matches}" th:href="@{/admin/users/{id}(id=${m.id})}" th:text="${m.name} + ' '">Name</a></dd>
+        <dt>Bill</dt><dd><a th:if="${bill != null}" th:href="@{/admin/bills/{id}(id=${bill.id})}" th:text="|${bill.title} · ${@fmt.money(bill.totalMinor)}|">Bill</a>
+          <span th:if="${bill == null}" class="muted">–</span></dd>
+        <dt th:if="${claim != null}">Payment</dt>
+        <dd th:if="${claim != null}">#<span th:text="${claim.id}">1</span>:
+          <span th:text="${users[claim.senderId] != null ? users[claim.senderId].name : '?'}">A</span> →
+          <span th:text="${users[claim.recipientId] != null ? users[claim.recipientId].name : '?'}">B</span>,
+          <span th:text="${@fmt.money(claim.amountMinor)}">–</span>
+          <span th:replace="~{admin/parts :: badge(${claim.status})}">Confirmed</span></dd>
+        <dt>Consent to view records</dt><dd th:text="${ticket.consentToViewRecords ? 'Yes, including private proofs (views are logged)' : 'No'}">No</dd>
+        <dt>Last handled by</dt><dd th:text="${handler != null ? handler.displayName + ', ' + @fmt.ago(ticket.updatedAt) : '–'}">–</dd>
+      </dl>
+    </div>
+    <form class="card" method="post" th:action="@{/admin/tickets/{id}(id=${ticket.id})}">
+      <h2>Respond</h2>
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${ticket.status == s}">Received</option>
+      </select>
+      <label for="reply">Reply to the user (shown in the app)</label>
+      <textarea id="reply" name="reply" maxlength="2000" th:text="${ticket.adminReply}"></textarea>
+      <p class="muted small" th:if="${ticket.repliedAt != null}" th:text="'Last reply ' + ${@fmt.time(ticket.repliedAt)}">–</p>
+      <label for="internalNote">Internal note (staff only)</label>
+      <textarea id="internalNote" name="internalNote" maxlength="2000" th:text="${ticket.internalNote}"></textarea>
+      <p></p>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+
+  <div class="card flush" th:if="${!history.isEmpty()}">
+    <h2>History</h2>
+    <div class="table-wrap"><table><tbody>
+      <tr th:each="a : ${history}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td><td th:text="${a.adminUsername}">admin</td>
+        <td th:text="${@fmt.label(a.action)}">–</td><td class="muted" th:text="${a.detail}">–</td>
+      </tr>
+    </tbody></table></div>
+  </div>
+</main>
+</body>
+</html>

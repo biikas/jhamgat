@@ -1,0 +1,30 @@
+# systemd unit. Install:
+#   sudo useradd --system --home /opt/group-expenses --shell /usr/sbin/nologin groupexp
+#   sudo mkdir -p /opt/group-expenses /var/lib/group-expenses/uploads
+#   sudo cp target/group-expenses.war /opt/group-expenses/group-expenses.war
+#   sudo cp deploy/group-expenses.env /etc/group-expenses.env && sudo chmod 600 /etc/group-expenses.env
+#   sudo chown -R groupexp: /opt/group-expenses /var/lib/group-expenses
+#   sudo cp deploy/group-expenses.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now group-expenses && journalctl -u group-expenses -f
+[Unit]
+Description=Group Expenses API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=groupexp
+WorkingDirectory=/opt/group-expenses
+EnvironmentFile=/etc/group-expenses.env
+ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/group-expenses/group-expenses.war
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/group-expenses
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,282 @@
+package np.groupexpenses.chat;
+
+import lombok.RequiredArgsConstructor;
+import np.groupexpenses.common.ApiException;
+import np.groupexpenses.common.Auth;
+import np.groupexpenses.expense.ExpenseAccess;
+import np.groupexpenses.expense.ExpenseService;
+import np.groupexpenses.file.FileService;
+import np.groupexpenses.file.StoredFile;
+import np.groupexpenses.group.GroupAccess;
+import np.groupexpenses.group.Membership;
+import np.groupexpenses.outing.OutingRepository;
+import np.groupexpenses.outing.OutingService;
+import np.groupexpenses.user.UserLookup;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class ChatController {
+    private static final Set<String> EMOJI = Set.of("👍", "❤️", "😂", "🎉", "😮", "🙏", "🪁", "🪔", "🇳🇵", "🥟", "🔥", "😢");
+    private static final java.util.regex.Pattern STICKER = java.util.regex.Pattern.compile("[a-z0-9_]{1,32}");
+
+    private final MessageRepository messages;
+    private final ReactionRepository reactions;
+    private final ChatService chat;
+    private final GroupAccess access;
+    private final UserLookup users;
+    private final OutingRepository outings;
+    private final OutingService outingService;
+    private final ExpenseService expenseService;
+    private final ExpenseAccess expenseAccess;
+    private final FileService files;
+    private final np.groupexpenses.support.SupportEntities.BlockRepository blocks;
+    private final ChatRead.Repo reads;
+    private final np.groupexpenses.group.MembershipRepository memberships;
+    private final np.groupexpenses.activity.ActivityRepository activity;
+
+    public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds) {}
+    public record Edit(String body) {}
+    public record React(String emoji) {}
+    public record Read(Long messageId) {}
+
+    /** The chat is on screen up to this message: it and everything before it count as seen. */
+    @PostMapping("/groups/{gid}/read")
+    @Transactional
+    public Map<String, Object> read(@Auth Long userId, @PathVariable Long gid, @RequestBody Read in) {
+        access.requireActive(gid, userId);
+        Message m = messages.findById(in.messageId()).filter(x -> x.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Message"));
+        ChatRead r = reads.findByGroupIdAndUserId(gid, userId).orElseGet(() -> {
+            ChatRead n = new ChatRead();
+            n.setGroupId(gid);
+            n.setUserId(userId);
+            return n;
+        });
+        if (m.getId() > r.getLastReadId()) {
+            r.setLastReadId(m.getId());
+            r.setUpdatedAt(java.time.Instant.now());
+            reads.save(r);
+            // Reading the chat also clears its message notifications.
+            activity.findTop200ByUserIdOrderByCreatedAtDesc(userId).stream()
+                    .filter(a -> a.isUnread() && "MESSAGES".equals(a.getCategory()) && gid.equals(a.getGroupId()))
+                    .forEach(a -> { a.setUnread(false); activity.save(a); });
+        }
+        return Map.of("lastReadId", r.getLastReadId());
+    }
+
+    /** Who in the group has seen one of your messages, and who hasn't yet. Only the sender can ask. */
+    @GetMapping("/messages/{id}/seen")
+    public Map<String, Object> seen(@Auth Long userId, @PathVariable Long id) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        access.requireActive(m.getGroupId(), userId);
+        if (!userId.equals(m.getSenderId())) throw ApiException.forbidden("You can see who read your own messages.");
+        Map<Long, ChatRead> byUser = new HashMap<>();
+        reads.findByGroupId(m.getGroupId()).forEach(r -> byUser.put(r.getUserId(), r));
+        List<Object> seen = new ArrayList<>(), notSeen = new ArrayList<>();
+        for (Membership mem : recipients(m)) {
+            ChatRead r = byUser.get(mem.getUserId());
+            boolean s = r != null && r.getLastReadId() >= m.getId();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("user", users.summary(mem.getUserId()));
+            if (s) row.put("readUpTo", r.getUpdatedAt());
+            (s ? seen : notSeen).add(row);
+        }
+        return Map.of("seen", seen, "notSeen", notSeen);
+    }
+
+    /** Members who should see a message: active, not the sender, and already in the group when it was sent. */
+    private List<Membership> recipients(Message m) {
+        return memberships.findByGroupIdAndStatus(m.getGroupId(), Membership.Status.ACTIVE).stream()
+                .filter(x -> !x.getUserId().equals(m.getSenderId()))
+                .filter(x -> x.getJoinedAt() == null || !x.getJoinedAt().isAfter(m.getCreatedAt()))
+                .toList();
+    }
+
+    @GetMapping("/groups/{gid}/messages")
+    public List<Map<String, Object>> list(@Auth Long userId, @PathVariable Long gid,
+                                          @RequestParam(required = false) Long outingId,
+                                          @RequestParam(required = false) Long afterId) {
+        Membership m = access.requireActive(gid, userId);
+        if (outingId != null) {
+            outings.findById(outingId).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
+        }
+        List<Message> list = outingId == null
+                ? messages.findTop100ByGroupIdAndCreatedAtAfterOrderByIdDesc(gid, m.getJoinedAt())
+                : messages.findTop100ByOutingIdAndCreatedAtAfterOrderByIdDesc(outingId, m.getJoinedAt());
+        List<Message> ordered = new ArrayList<>(list);
+        Collections.reverse(ordered);
+        if (afterId != null) ordered = ordered.stream().filter(x -> x.getId() > afterId).toList();
+        return render(userId, ordered);
+    }
+
+    @PostMapping("/groups/{gid}/messages")
+    @Transactional
+    public Map<String, Object> send(@Auth Long userId, @PathVariable Long gid, @RequestBody Send in) {
+        Membership me = access.requireActive(gid, userId);
+        if (in.replyToId() != null) {
+            messages.findById(in.replyToId())
+                    .filter(r -> r.getGroupId().equals(gid) && !r.getCreatedAt().isBefore(me.getJoinedAt()))
+                    .orElseThrow(() -> ApiException.notFound("Message"));
+        }
+        if (in.clientId() != null) {
+            Optional<Message> dup = messages.findBySenderIdAndClientId(userId, in.clientId());
+            if (dup.isPresent()) return render(userId, List.of(dup.get())).get(0);
+        }
+        boolean hasImage = in.imageFileId() != null;
+        if (!hasImage && (in.body() == null || in.body().isBlank())) throw ApiException.bad("EMPTY", "Type a message.");
+        if (in.body() != null && in.body().length() > 2000) throw ApiException.bad("TOO_LONG", "Messages can be up to 2,000 characters.");
+        if (in.outingId() != null) outings.findById(in.outingId()).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
+        if (hasImage) files.requireOwned(in.imageFileId(), userId, StoredFile.Purpose.CHAT_IMAGE);
+        if (in.sticker() != null && (hasImage || !STICKER.matcher(in.sticker()).matches())) throw ApiException.bad("STICKER", "That sticker isn't available.");
+        // Only people in this chat can be mentioned.
+        Set<Long> mentioned = new LinkedHashSet<>();
+        if (in.mentionIds() != null && !in.mentionIds().isEmpty()) {
+            Set<Long> active = new HashSet<>();
+            memberships.findByGroupIdAndStatus(gid, Membership.Status.ACTIVE).forEach(x -> active.add(x.getUserId()));
+            for (Long id : in.mentionIds()) if (id != null && !id.equals(userId) && active.contains(id) && mentioned.size() < 100) mentioned.add(id);
+        }
+        Message msg = new Message();
+        msg.setGroupId(gid);
+        msg.setOutingId(in.outingId());
+        msg.setSenderId(userId);
+        msg.setKind(hasImage ? Message.Kind.IMAGE : Message.Kind.TEXT);
+        msg.setBody(in.body() == null ? null : in.body().trim());
+        msg.setImageFileId(in.imageFileId());
+        msg.setReplyToId(in.replyToId());
+        msg.setClientId(in.clientId());
+        msg.setSticker(in.sticker());
+        msg.setMentionIds(mentioned.isEmpty() ? null : mentioned.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
+        msg = messages.save(msg);
+        chat.notifyMessage(msg);
+        return render(userId, List.of(msg)).get(0);
+    }
+
+    @PatchMapping("/messages/{id}")
+    public Map<String, Object> edit(@Auth Long userId, @PathVariable Long id, @RequestBody Edit in) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        if (!userId.equals(m.getSenderId()) || m.getKind() != Message.Kind.TEXT || m.getSticker() != null) throw ApiException.forbidden("You can only edit your own text messages.");
+        if (m.getDeletedAt() != null) throw ApiException.conflict("DELETED", "This message was deleted.");
+        if (in.body() == null || in.body().isBlank()) throw ApiException.bad("EMPTY", "Type a message.");
+        m.setBody(in.body().trim());
+        m.setEditedAt(Instant.now());
+        return render(userId, List.of(messages.save(m))).get(0);
+    }
+
+    /** Deleting a plan or bill card removes it from chat only. The outing or bill itself is untouched. */
+    @DeleteMapping("/messages/{id}")
+    public Map<String, Object> delete(@Auth Long userId, @PathVariable Long id) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        Membership me = access.requireActive(m.getGroupId(), userId);
+        if (!userId.equals(m.getSenderId()) && !me.canManage()) throw ApiException.forbidden("You can only delete your own messages.");
+        m.setDeletedAt(Instant.now());
+        m.setBody(null);
+        m.setImageFileId(null);
+        return render(userId, List.of(messages.save(m))).get(0);
+    }
+
+    @PostMapping("/messages/{id}/reactions")
+    public Map<String, Object> react(@Auth Long userId, @PathVariable Long id, @RequestBody React in) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        access.requireActive(m.getGroupId(), userId);
+        if (!EMOJI.contains(in.emoji())) throw ApiException.bad("EMOJI", "That reaction isn't available.");
+        reactions.findByMessageIdAndUserIdAndEmoji(id, userId, in.emoji()).ifPresentOrElse(reactions::delete, () -> {
+            Reaction r = new Reaction();
+            r.setMessageId(id);
+            r.setUserId(userId);
+            r.setEmoji(in.emoji());
+            reactions.save(r);
+        });
+        return render(userId, List.of(m)).get(0);
+    }
+
+    @PostMapping("/messages/{id}/pin")
+    public Map<String, Object> pin(@Auth Long userId, @PathVariable Long id) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        Membership me = access.requireActive(m.getGroupId(), userId);
+        if (!me.canManage() && !userId.equals(m.getSenderId())) throw ApiException.forbidden("Only admins can pin other people's messages.");
+        m.setPinned(!m.isPinned());
+        return render(userId, List.of(messages.save(m))).get(0);
+    }
+
+    private List<Map<String, Object>> render(Long viewerId, List<Message> list) {
+        if (list.isEmpty()) return List.of();
+        Set<Long> blocked = new HashSet<>();
+        blocks.findByBlockerId(viewerId).forEach(b -> blocked.add(b.getBlockedId()));
+        // Read receipts for the whole page at once.
+        Long gid = list.get(0).getGroupId();
+        Map<Long, Long> lastRead = new HashMap<>();
+        reads.findByGroupId(gid).forEach(r -> lastRead.put(r.getUserId(), r.getLastReadId()));
+        long myLastRead = lastRead.getOrDefault(viewerId, 0L);
+        List<Membership> active = memberships.findByGroupIdAndStatus(gid, Membership.Status.ACTIVE);
+        Map<Long, List<Reaction>> rx = new HashMap<>();
+        reactions.findByMessageIdIn(list.stream().map(Message::getId).toList()).forEach(r -> rx.computeIfAbsent(r.getMessageId(), k -> new ArrayList<>()).add(r));
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Message m : list) {
+            Map<String, Object> v = new LinkedHashMap<>();
+            v.put("id", m.getId());
+            v.put("groupId", m.getGroupId());
+            v.put("outingId", m.getOutingId());
+            v.put("kind", m.getKind());
+            v.put("sender", m.getSenderId() == null ? null : users.summary(m.getSenderId()));
+            v.put("mine", viewerId.equals(m.getSenderId()));
+            v.put("deleted", m.getDeletedAt() != null);
+            boolean hidden = m.getSenderId() != null && blocked.contains(m.getSenderId()) && (m.getKind() == Message.Kind.TEXT || m.getKind() == Message.Kind.IMAGE);
+            v.put("blockedSender", hidden);
+            v.put("body", m.getDeletedAt() != null || hidden ? null : m.getBody());
+            v.put("imageFileId", hidden ? null : m.getImageFileId());
+            v.put("edited", m.getEditedAt() != null);
+            v.put("pinned", m.isPinned());
+            v.put("sticker", m.getDeletedAt() != null || hidden ? null : m.getSticker());
+            Set<Long> mentions = m.mentions();
+            if (!mentions.isEmpty()) {
+                v.put("mentions", mentions.stream().map(id -> Map.of("id", id, "name", users.get(id).firstName())).toList());
+                v.put("mentionsMe", mentions.contains(viewerId));
+            }
+            v.put("createdAt", m.getCreatedAt());
+            v.put("clientId", m.getClientId());
+            v.put("deliveryState", "SENT");
+            if (m.getKind() != Message.Kind.SYSTEM && m.getDeletedAt() == null) {
+                if (viewerId.equals(m.getSenderId())) {
+                    int total = 0, seen = 0;
+                    for (Membership mem : active) {
+                        if (mem.getUserId().equals(viewerId)) continue;
+                        if (mem.getJoinedAt() != null && mem.getJoinedAt().isAfter(m.getCreatedAt())) continue;
+                        total++;
+                        if (lastRead.getOrDefault(mem.getUserId(), 0L) >= m.getId()) seen++;
+                    }
+                    v.put("recipientCount", total);
+                    v.put("seenCount", seen);
+                } else {
+                    v.put("unread", m.getId() > myLastRead);
+                }
+            }
+            if (m.getReplyToId() != null) {
+                messages.findById(m.getReplyToId()).filter(r -> r.getGroupId().equals(m.getGroupId())).ifPresent(r -> v.put("replyTo", Map.of("id", r.getId(),
+                        "sender", r.getSenderId() == null ? "" : users.get(r.getSenderId()).firstName(),
+                        "snippet", r.getDeletedAt() != null ? "Deleted message" : r.getBody() == null ? "Photo" : r.getBody().length() > 60 ? r.getBody().substring(0, 57) + "…" : r.getBody())));
+            }
+            Map<String, long[]> counts = new LinkedHashMap<>();
+            for (Reaction r : rx.getOrDefault(m.getId(), List.of())) {
+                long[] c = counts.computeIfAbsent(r.getEmoji(), k -> new long[2]);
+                c[0]++;
+                if (r.getUserId().equals(viewerId)) c[1] = 1;
+            }
+            v.put("reactions", counts.entrySet().stream().map(e -> Map.of("emoji", e.getKey(), "count", e.getValue()[0], "mine", e.getValue()[1] == 1)).toList());
+            if (m.getDeletedAt() == null && m.getRefId() != null) {
+                if (m.getKind() == Message.Kind.PLAN) {
+                    outings.findById(m.getRefId()).ifPresent(o -> v.put("plan", outingService.card(viewerId, o)));
+                } else if (m.getKind() == Message.Kind.EXPENSE) {
+                    var e = expenseAccess.get(m.getRefId());
+                    if (expenseAccess.canView(e, viewerId)) v.put("expense", expenseService.card(viewerId, e));
+                }
+            }
+            out.add(v);
+        }
+        return out;
+    }
+}

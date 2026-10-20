@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native launch screen (Android 7-11). Matches the first Flutter frame exactly: same teal, same symbol
+     at 140dp high, centred, so there is no visible hand-off. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background"/>
+    <item android:gravity="center" android:width="114.656dp" android:height="140dp" android:drawable="@drawable/splash_symbol"/>
+</layer-list>

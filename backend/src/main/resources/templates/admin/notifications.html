@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{admin/layout :: page('Notifications', ~{::main}, 'notifications')}">
+<body>
+<main>
+  <div class="head"><div><h1>Notifications</h1>
+    <p class="muted">Send an announcement from the Jhamgat team. It rings on their phone and stays in their Activity feed.
+      Tapping it opens Activity.</p></div></div>
+
+  <div class="notice bad" th:if="${!pushOn}">Push is not configured on this server, so people will only see it in their Activity feed.</div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Active accounts</div><div class="v" th:text="${audience}">0</div></div>
+    <div class="kpi"><div class="l">With a phone registered for push</div><div class="v" th:text="${withPhone}">0</div></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card" sec:authorize="hasRole('SUPER_ADMIN')">
+      <h2>Send to all users</h2>
+      <p class="muted">Every active account (<span th:text="${audience}">0</span> people). Use it for news everyone needs, like a new feature or planned downtime.</p>
+      <form method="post" th:action="@{/admin/notifications}"
+            th:attr="data-confirm='Send this notification to all ' + ${audience} + ' people? This cannot be undone.'">
+        <input type="hidden" name="audience" value="all">
+        <label for="all-title">Title</label>
+        <input id="all-title" type="text" name="title" th:maxlength="${maxTitle}" required class="wide" placeholder="Voice calls are here 📞">
+        <label for="all-body">Message</label>
+        <textarea id="all-body" name="body" th:maxlength="${maxBody}" required placeholder="Open a chat with a friend and tap the phone icon to call them."></textarea>
+        <p class="small muted">Up to <span th:text="${maxBody}">250</span> characters.</p>
+        <button class="btn" type="submit">Send to everyone</button>
+      </form>
+    </div>
+    <div class="card" sec:authorize="!hasRole('SUPER_ADMIN')">
+      <h2>Send to all users</h2>
+      <p class="muted">Only super admins can send to everyone.</p>
+    </div>
+
+    <div class="card">
+      <h2>Send to one user</h2>
+      <p class="muted">For example to follow up on a support ticket.</p>
+      <form method="post" th:action="@{/admin/notifications}" data-confirm="Send this notification?">
+        <input type="hidden" name="audience" value="user">
+        <label for="one-user">User ID or mobile number</label>
+        <input id="one-user" type="text" name="user" required class="wide" placeholder="98XXXXXXXX or 42"
+               th:value="${target != null ? target.id : ''}">
+        <p class="small muted" th:if="${target != null}">Sending to <b th:text="${target.name}">Name</b> <span class="mono" th:text="${target.phone}"></span></p>
+        <label for="one-title">Title</label>
+        <input id="one-title" type="text" name="title" th:maxlength="${maxTitle}" required class="wide">
+        <label for="one-body">Message</label>
+        <textarea id="one-body" name="body" th:maxlength="${maxBody}" required></textarea>
+        <p></p>
+        <button class="btn" type="submit">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <h2>Sent</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>When</th><th>By</th><th>To</th><th>Notification</th></tr></thead>
+      <tbody>
+      <tr th:each="a : ${history}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td>
+        <td th:text="${a.adminUsername}">admin</td>
+        <td class="nowrap">
+          <span th:if="${a.action == 'NOTIFY_ALL'}" class="badge teal">All users</span>
+          <a th:if="${a.action == 'NOTIFY_USER'}" th:href="@{/admin/users/{id}(id=${a.targetId})}" th:text="'User #' + ${a.targetId}">User</a>
+        </td>
+        <td th:text="${a.detail}">Title — message</td>
+      </tr>
+      <tr th:if="${history.isEmpty()}"><td colspan="4" class="empty">Nothing sent yet.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</main>
+</body>
+</html>

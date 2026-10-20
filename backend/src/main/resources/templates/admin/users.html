@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Users', ~{::main}, 'users')}">
+<body>
+<main>
+  <div class="head"><div><h1>Users</h1><p class="muted">Everyone who has signed in to the app with their phone number.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/users}">
+    <input type="search" name="q" th:value="${q}" placeholder="Name, phone or #id" aria-label="Search">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="">All</option>
+      <option value="active" th:selected="${status == 'active'}">Active</option>
+      <option value="incomplete" th:selected="${status == 'incomplete'}">Unfinished sign-up</option>
+      <option value="suspended" th:selected="${status == 'suspended'}">Suspended</option>
+      <option value="deleted" th:selected="${status == 'deleted'}">Deleted</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Joined</th><th>Last seen</th><th class="num">Groups</th><th class="num">Bills in</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="u : ${page.items}">
+        <td class="muted" th:text="${u.id}">1</td>
+        <td><a th:href="@{/admin/users/{id}(id=${u.id})}" th:text="${u.name}">Name</a></td>
+        <td class="mono" th:text="${u.phone ?: '–'}">+977</td>
+        <td class="nowrap" th:text="${@fmt.date(u.createdAt)}">–</td>
+        <td class="nowrap" th:text="${@fmt.ago(lastSeen[u.id])}">–</td>
+        <td class="num" th:text="${groupCount[u.id] ?: 0}">0</td>
+        <td class="num" th:text="${billCount[u.id] ?: 0}">0</td>
+        <td>
+          <span class="badge bad" th:if="${u.suspendedAt != null}">Suspended</span>
+          <span class="badge" th:if="${u.deletedAt != null}">Deleted</span>
+          <span class="badge wait" th:if="${u.suspendedAt == null and u.deletedAt == null and (u.displayName == null or u.termsAcceptedAt == null)}">Unfinished</span>
+          <span class="badge ok" th:if="${u.suspendedAt == null and u.deletedAt == null and u.displayName != null and u.termsAcceptedAt != null}">Active</span>
+        </td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No users match.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

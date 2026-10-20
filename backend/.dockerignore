@@ -1,0 +1,4 @@
+target/
+data/
+*.log
+deploy/group-expenses.env

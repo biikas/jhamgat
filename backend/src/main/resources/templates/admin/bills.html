@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Bills', ~{::main}, 'bills')}">
+<body>
+<main>
+  <div class="head"><div><h1>Bills</h1>
+    <p class="muted">Every bill added in the app. Read-only: only the people in a bill can change it.</p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/bills}">
+    <input type="search" name="q" th:value="${q}" placeholder="Title, merchant or #id" aria-label="Search">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="">Any status</option>
+      <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${status == s.name()}">Posted</option>
+      <option value="NEEDS_REVIEW" th:selected="${status == 'NEEDS_REVIEW'}">Split questioned</option>
+    </select>
+    <select name="category" data-autosubmit aria-label="Category">
+      <option value="">Any category</option>
+      <option th:each="c : ${categories}" th:value="${c}" th:text="${@fmt.label(c)}" th:selected="${category == c}">Food</option>
+    </select>
+    <input type="hidden" name="groupId" th:if="${groupId != null}" th:value="${groupId}">
+    <input type="hidden" name="userId" th:if="${userId != null}" th:value="${userId}">
+    <button class="btn" type="submit">Search</button>
+    <a th:if="${groupId != null or userId != null}" th:href="@{/admin/bills}" class="small">Clear group/user filter</a>
+  </form>
+  <p class="muted small" th:text="|${page.total} bill(s) · total ${@fmt.money(filteredValue)}|">–</p>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Date</th><th>Bill</th><th>Group</th><th>Paid by</th><th class="num">Total</th><th class="num">People</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="b : ${page.items}">
+        <td class="muted" th:text="${b.id}">1</td>
+        <td class="nowrap" th:text="${@fmt.date(b.expenseDate)}">–</td>
+        <td><a th:href="@{/admin/bills/{id}(id=${b.id})}" th:text="${b.title}">Bill</a>
+          <div class="muted small" th:text="${@fmt.label(b.category)} + (${b.merchant} != null ? ' · ' + ${b.merchant} : '')">Food</div></td>
+        <td><a th:href="@{/admin/groups/{id}(id=${b.groupId})}" th:text="${groups[b.groupId] != null ? groups[b.groupId].name : '#' + b.groupId}">Group</a></td>
+        <td><a th:replace="~{admin/parts :: user(${users}, ${b.payerId})}">Name</a></td>
+        <td class="num" th:text="${@fmt.money(b.totalMinor)}">–</td>
+        <td class="num" th:text="${shareCount[b.id] ?: 0}">0</td>
+        <td><span th:replace="~{admin/parts :: badge(${b.status})}">Posted</span>
+          <span class="badge wait" th:if="${b.reviewFlag.name() == 'NEEDS_REVIEW'}">Questioned</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No bills match.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>
