@@ -561,7 +561,8 @@ class MoneySettingsScreen extends StatelessWidget {
             final p = (s['profile'] as Map?) ?? {};
             return ListView(padding: const EdgeInsets.all(16), children: [
               AppCard(children: [
-                AmountRow('Reports start', null, trailingText: p['reportingStartDate']?.toString() ?? ''),
+                AmountRow('Reports start', null,
+                    trailingText: p['reportingStartDate'] == null ? '' : bsDate(DateTime.parse(p['reportingStartDate']), withYear: true)),
                 AmountRow('Time zone', null, trailingText: p['timezone']?.toString() ?? ''),
                 Text('Group bills and payments from before this date stay visible as dues, but aren\'t added to your reports or cash.', style: T.cap),
               ]),

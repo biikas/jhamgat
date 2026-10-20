@@ -59,11 +59,20 @@ class _PlaceMoneyScreenState extends State<PlaceMoneyScreen> {
         final ids = accounts.map((a) => (a['id'] as num).toInt()).toList();
         final def = (c['defaultAccountId'] as num?)?.toInt();
         account ??= ids.contains(def) ? def : ids.firstOrNull;
-        if ((c['matches'] as List).isNotEmpty && choice == 'RECORDED_NEW' && c['link'] == null) {
-          // A record of the same amount already exists: matching it is the safe default (no double counting).
+        // Same-amount records are offered, closest in time first. One is only pre-selected when it's within two
+        // days of the group record: an old record that merely has the same amount must never be matched by default.
+        final when = DateTime.tryParse(c['source']['occurredAt'].toString()) ?? DateTime.now();
+        final ms = (c['matches'] as List).cast<Map>().toList()
+          ..sort((a, b) => (DateTime.parse(a['occurredAt']).difference(when).abs()).compareTo(DateTime.parse(b['occurredAt']).difference(when).abs()));
+        c['matches'] = ms;
+        if (ms.isNotEmpty && choice == 'RECORDED_NEW' && c['link'] == null &&
+            DateTime.parse(ms.first['occurredAt']).difference(when).abs() <= const Duration(days: 2)) {
           choice = 'MATCHED_EXISTING';
-          match = ((c['matches'] as List).first['id'] as num).toInt();
-          matchVersion = ((c['matches'] as List).first['lockVersion'] as num).toInt();
+          match = (ms.first['id'] as num).toInt();
+          matchVersion = (ms.first['lockVersion'] as num).toInt();
+        } else if (ms.isNotEmpty && match == null) {
+          match = (ms.first['id'] as num).toInt();
+          matchVersion = (ms.first['lockVersion'] as num).toInt();
         }
         if (c['before'] == true && c['link'] == null) choice = 'INCLUDED_IN_OPENING';
         loadError = null;

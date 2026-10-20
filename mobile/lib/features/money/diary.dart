@@ -252,7 +252,8 @@ class RecordsViewState extends State<RecordsView> {
                   const Spacer(),
                   Text('${date.day}', style: T.cap.copyWith(fontSize: 8.5, color: C.text2)),
                 ]),
-                const Spacer(),
+                // Amounts sit right under their own day number, so they never read as the next row's.
+                const SizedBox(height: 3),
                 if (d != null && (d['income'] as num) != 0)
                   Text(hide ? '••' : _short(d['income']), style: T.amt.copyWith(fontSize: 10, color: _inc), maxLines: 1),
                 if (d != null && (d['expense'] as num) != 0)

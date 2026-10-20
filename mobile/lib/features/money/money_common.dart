@@ -186,7 +186,7 @@ class AmountField extends StatelessWidget {
   /// Plain amounts ("1,250.50") or simple sums like "120+80×2" (a built-in calculator).
   static int? parse(String text, {bool allowNegative = false}) {
     final t = text.trim();
-    if (RegExp(r'[0-9.,][+\-×÷*/xX]').hasMatch(t)) return calc(t);
+    if (RegExp(r'[0-9.,][+\-−×÷*/xX]').hasMatch(t)) return calc(t);
     if (allowNegative && (t.startsWith('-') || t.startsWith('−'))) {
       final v = parsePaisa(t.substring(1));
       return v == null ? null : -v;
@@ -218,7 +218,7 @@ class AmountField extends StatelessWidget {
     return (total * 100).round();
   }
 
-  static bool isExpression(String t) => RegExp(r'[0-9.,][+\-×÷*/xX]').hasMatch(t.trim());
+  static bool isExpression(String t) => RegExp(r'[0-9.,][+\-−×÷*/xX]').hasMatch(t.trim());
 
   @override
   Widget build(BuildContext context) {

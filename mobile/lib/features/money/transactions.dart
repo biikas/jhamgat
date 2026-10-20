@@ -109,8 +109,9 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           payee.text = d['payee'] ?? '';
           note.text = d['note'] ?? '';
           category = d['category'];
-          account = d['account'] ?? account;
-          toAccount = d['toAccount'];
+          // Only restore accounts that still exist (one may have been archived or deleted since).
+          if (ids.contains(d['account'])) account = d['account'];
+          toAccount = ids.contains(d['toAccount']) ? d['toAccount'] : null;
           when = d['when'] == null ? null : DateTime.tryParse(d['when']);
           sync = d['sync'] ?? 'LOCAL_DRAFT';
         }
