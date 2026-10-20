@@ -325,48 +325,35 @@ def outro(img, local, dur):
 # ---------------------------------------------------------------- audio
 
 def audio(path):
-    sr = 44100
-    n = int((TOTAL + 0.5) * sr)
-    mix = np.zeros(n)
-    # soft pad: D - A - Bm - G, slow swells, very quiet under the voice
-    chords = [[62, 66, 69], [57, 61, 64], [59, 62, 66], [55, 59, 62]]
-    bar = 4.0
-    tt = np.arange(int(bar * sr)) / sr
-    env = np.minimum(1, tt / 1.2) * np.minimum(1, (bar - tt) / 1.2)
-    k = 0
-    for start in np.arange(0, TOTAL, bar):
-        s = int(start * sr)
-        tone = np.zeros(len(tt))
-        for m in chords[k % 4]:
-            f = 440 * 2 ** ((m - 69) / 12)
-            tone += np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(2 * np.pi * 2 * f * tt) * 0.5
-        seg = tone * env * 0.018
-        mix[s:s + len(seg)] += seg[: max(0, n - s)]
-        k += 1
-    # a gentle chime at each scene start
-    for sc, start, end, vstart in timeline:
-        s = int(start * sr)
-        ct = np.arange(int(0.9 * sr)) / sr
-        chime = (np.sin(2 * np.pi * 1318.5 * ct) + 0.5 * np.sin(2 * np.pi * 1975.5 * ct)) * np.exp(-ct * 6) * 0.05
-        mix[s:s + len(chime)] += chime[: max(0, n - s)]
-    music = mix.copy()
+    """Soothing score (music.py) with the narration on top; the music dips smoothly under each line."""
+    import music
+    sr = music.SR
+    score = music.score(TOTAL)
+    n = score.shape[1]
     voice = np.zeros(n)
     for sc, start, end, vstart in timeline:
         with wave.open(os.path.join(BUILD, "voice", f"{sc[0]}.wav")) as w:
             v = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768
-        s = int(vstart * sr)
-        voice[s:s + len(v)] += v[: max(0, n - s)]
-    # duck the music under speech
-    level = np.convolve(np.abs(voice), np.ones(4410) / 4410, mode="same")
-    duck = 1 - 0.55 * np.clip(level * 12, 0, 1)
-    out = music * duck + voice * 0.95
-    out = np.clip(out / max(1.0, np.max(np.abs(out)) / 0.95), -1, 1)
-    stereo = np.repeat((out * 32767).astype(np.int16)[:, None], 2, axis=1)
-    with wave.open(path, "wb") as w:
+        s0 = int(vstart * sr)
+        voice[s0:s0 + len(v)] += v[: max(0, n - s0)]
+    # ducking envelope: smooth 0.35 s attack / 0.9 s release, music ~ -9 dB while speaking
+    speaking = (np.convolve(np.abs(voice), np.ones(2205) / 2205, mode="same") > 0.004).astype(float)
+    k = np.exp(-np.arange(int(0.9 * sr)) / (0.3 * sr))
+    env = np.minimum(1, np.convolve(speaking, k / k.sum() * 3.0, mode="full")[:n])
+    duck = 1 - 0.65 * env
+    left = score[0] * duck * 1.6 + voice * 0.9
+    right = score[1] * duck * 1.6 + voice * 0.9
+    peak = max(np.max(np.abs(left)), np.max(np.abs(right)), 1e-9)
+    st = np.stack([left, right], axis=1) / peak * 0.9
+    raw = path.replace(".wav", "_raw.wav")
+    with wave.open(raw, "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(sr)
-        w.writeframes(stereo.tobytes())
+        w.writeframes((st * 32767).astype(np.int16).tobytes())
+    # broadcast-style loudness for online video (-16 LUFS), true peak -1.5 dB
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", "loudnorm=I=-16:TP=-1.5:LRA=9", "-ar", "44100", path],
+                   check=True)
 
 
 def main():
@@ -374,6 +361,9 @@ def main():
     wav = os.path.join(BUILD, "soundtrack.wav")
     audio(wav)
     out = os.path.join(BUILD, "My-Money-explainer.mp4")
+    if os.environ.get("AUDIO_ONLY"):
+        print("wrote", wav)
+        return
     only = os.environ.get("FRAMES")  # e.g. FRAMES=1500 to render a preview still at that frame
     if only:
         frame(int(only)).save(os.path.join(BUILD, f"still_{only}.png"))
