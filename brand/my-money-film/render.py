@@ -17,6 +17,10 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from script import SCENES  # noqa: E402
+from captions_ne import CAPTIONS  # noqa: E402
+
+sys.path.insert(0, os.path.join(HERE, "..", "launch-film", "nepali-ad"))
+import deva  # noqa: E402  (HarfBuzz-shaped Devanagari text images)
 
 W, H, FPS = 1920, 1080, 30
 BRAND = os.path.join(HERE, "..")
@@ -56,8 +60,13 @@ def ease(x):
 
 # ---------------------------------------------------------------- timeline
 
-durations = json.load(open(os.path.join(BUILD, "voice", "durations.json")))
-timeline = []  # (scene, start, end, voice_start)
+def read_time(ne, en):
+    """Comfortable reading time for one bilingual caption."""
+    return max(3.0, 1.6 + 0.058 * len(en))
+
+
+durations = {sid: sum(read_time(*c) for c in CAPTIONS[sid]) for sid in CAPTIONS}
+timeline = []  # (scene, start, end, captions_start)
 t = 0.0
 for sc in SCENES:
     d = durations[sc[0]] + LEAD + TAIL
@@ -202,19 +211,21 @@ def diagram():
     return img
 
 
-def sentences(text):
-    return [s.strip() for s in re.split(r"(?<=[.?!])\s+", text) if s.strip()]
-
-
-def subtitle_img(text):
-    f = font("medium", 30)
-    lines = wrap(text, f, RIGHT_W - 40)[:3]
-    h = len(lines) * 42 + 30
+def caption_img(ne, en):
+    """Nepali line (large) with the English line underneath, on a soft dark card."""
+    nimg = deva.text_img(ne, 40, fill=(255, 255, 255))
+    if nimg.width > RIGHT_W - 44:
+        k = (RIGHT_W - 44) / nimg.width
+        nimg = nimg.resize((int(nimg.width * k), int(nimg.height * k)), Image.LANCZOS)
+    ef = font("medium", 25)
+    elines = wrap(en, ef, RIGHT_W - 44)[:2]
+    h = 18 + nimg.height + 6 + len(elines) * 34 + 16
     img = Image.new("RGBA", (RIGHT_W, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, RIGHT_W, h), radius=22, fill=(17, 24, 39, 214))
-    for i, line in enumerate(lines):
-        d.text((20, 15 + i * 42), line, font=f, fill=(255, 255, 255))
+    d.rounded_rectangle((0, 0, RIGHT_W, h), radius=24, fill=(17, 24, 39, 220))
+    img.alpha_composite(nimg.convert("RGBA"), (22, 14))
+    for i, line in enumerate(elines):
+        d.text((22, 18 + nimg.height + 6 + i * 34), line, font=ef, fill=(203, 213, 245))
     return img
 
 
@@ -226,13 +237,10 @@ scene_cache = {}
 def scene_assets(i):
     if i not in scene_cache:
         sc, start, end, vstart = timeline[i]
-        sents = sentences(sc[4])
-        total_chars = sum(len(s) for s in sents)
-        vdur = durations[sc[0]]
         subs, acc = [], 0.0
-        for s in sents:
-            dur = vdur * len(s) / total_chars
-            subs.append((vstart + acc, vstart + acc + dur, subtitle_img(s)))
+        for ne, en in CAPTIONS[sc[0]]:
+            dur = read_time(ne, en)
+            subs.append((vstart + acc, vstart + acc + dur, caption_img(ne, en)))
             acc += dur
         scene_cache[i] = {"text": text_layer(sc, i), "subs": subs}
         for k in list(scene_cache):
@@ -309,13 +317,18 @@ def outro(img, local, dur):
     for j, (txt, f, c, y) in enumerate([
         ("My Money", font("display", 110), INK, 470),
         ("Know what you have, what you owe, and what's coming back.", font("medium", 40), INK2, 580),
-        ("Update Jhamgat on Google Play", font("bold", 40), INDIGO, 700),
-        ("Only you can see it  ·  Nepali calendar  ·  Works with your group bills", font("medium", 30), INK2, 770),
+        ("Update Jhamgat on Google Play", font("bold", 40), INDIGO, 760),
+        ("Only you can see it  ·  Nepali calendar  ·  Works with your group bills", font("medium", 30), INK2, 830),
     ]):
         aa = ease((local - 0.3 - j * 0.35) / 0.6)
         layer = Image.new("RGBA", (W, f.size + 40), (0, 0, 0, 0))
         ImageDraw.Draw(layer).text((W / 2, 10), txt, font=f, fill=c, anchor="mt")
         paste_alpha(img, layer, (0, y + (1 - aa) * 20), aa)
+    ne = deva.text_img("कति छ, कति तिर्नु छ, कति आउँदैछ: सबै थाहा पाउनुहोस्।", 44, fill=INK2)
+    na = ease((local - 0.9) / 0.6)
+    layer = Image.new("RGBA", (W, ne.height + 10), (0, 0, 0, 0))
+    layer.alpha_composite(ne.convert("RGBA"), ((W - ne.width) // 2, 0))
+    paste_alpha(img, layer, (0, 660 + (1 - na) * 20), na)
     fade = 1 - ease((local - (dur - 0.8)) / 0.8)
     if fade < 1:
         img = Image.blend(Image.new("RGBA", img.size, (255, 255, 255, 255)), img, fade)
@@ -325,34 +338,18 @@ def outro(img, local, dur):
 # ---------------------------------------------------------------- audio
 
 def audio(path):
-    """Soothing score (music.py) with the narration on top; the music dips smoothly under each line."""
-    import music
-    sr = music.SR
-    score = music.score(TOTAL)
-    n = score.shape[1]
-    voice = np.zeros(n)
-    for sc, start, end, vstart in timeline:
-        with wave.open(os.path.join(BUILD, "voice", f"{sc[0]}.wav")) as w:
-            v = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768
-        s0 = int(vstart * sr)
-        voice[s0:s0 + len(v)] += v[: max(0, n - s0)]
-    # ducking envelope: smooth 0.35 s attack / 0.9 s release, music ~ -9 dB while speaking
-    speaking = (np.convolve(np.abs(voice), np.ones(2205) / 2205, mode="same") > 0.004).astype(float)
-    k = np.exp(-np.arange(int(0.9 * sr)) / (0.3 * sr))
-    env = np.minimum(1, np.convolve(speaking, k / k.sum() * 3.0, mode="full")[:n])
-    duck = 1 - 0.65 * env
-    left = score[0] * duck * 1.6 + voice * 0.9
-    right = score[1] * duck * 1.6 + voice * 0.9
-    peak = max(np.max(np.abs(left)), np.max(np.abs(right)), 1e-9)
-    st = np.stack([left, right], axis=1) / peak * 0.9
+    """Soothing Nepali folk-style score (music_ne.py), levelled to -17 LUFS. No voice-over."""
+    import music_ne
+    score = music_ne.score(TOTAL)
+    peak = max(np.max(np.abs(score)), 1e-9)
+    st = (score / peak * 0.9).T
     raw = path.replace(".wav", "_raw.wav")
     with wave.open(raw, "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
-        w.setframerate(sr)
+        w.setframerate(music_ne.SR)
         w.writeframes((st * 32767).astype(np.int16).tobytes())
-    # broadcast-style loudness for online video (-16 LUFS), true peak -1.5 dB
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", "loudnorm=I=-16:TP=-1.5:LRA=9", "-ar", "44100", path],
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-af", "loudnorm=I=-17:TP=-1.5:LRA=11", "-ar", "44100", path],
                    check=True)
 
 
