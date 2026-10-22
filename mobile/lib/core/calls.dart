@@ -188,6 +188,7 @@ class CallSession extends ChangeNotifier {
   RTCPeerConnection? _pc;
   MediaStream? _mic;
   Timer? _poll;
+  Timer? _connectTimeout;
   bool _answerApplied = false;
   bool _closed = false;
 
@@ -229,6 +230,14 @@ class CallSession extends ChangeNotifier {
   void _set(CallPhase p) {
     if (_closed && p != CallPhase.ended) return;
     phase = p;
+    // Answered but the audio path never opens (no route between the two networks): say so instead of hanging.
+    if (p == CallPhase.connecting) {
+      _connectTimeout ??= Timer(const Duration(seconds: 25), () {
+        if (phase == CallPhase.connecting) hangUp(reason: 'Couldn\'t connect the call. Check your internet and try again.');
+      });
+    } else {
+      _connectTimeout?.cancel();
+    }
     _sounds();
     notifyListeners();
   }

@@ -49,6 +49,9 @@ app:
     turn-urls: ${TURN_URLS:}
     turn-secret: ${TURN_SECRET:}
     stun-urls: ${STUN_URLS:stun:stun.l.google.com:19302}
+    # Or Cloudflare's hosted TURN (dash.cloudflare.com > Realtime > TURN Server): no ports to open on our side.
+    cloudflare-key-id: ${CF_TURN_KEY_ID:}
+    cloudflare-token: ${CF_TURN_API_TOKEN:}
   admin:
     # Admin panel at /admin. Dates and "today" on the dashboard use this time zone.
     zone: ${APP_ADMIN_ZONE:Asia/Kathmandu}

@@ -1,6 +1,9 @@
 package np.groupexpenses.call;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import np.groupexpenses.activity.ActivityService;
 import np.groupexpenses.chat.ChatService;
 import np.groupexpenses.common.ApiException;
@@ -19,6 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +35,7 @@ import java.util.*;
  * Voice calls between the two people in a direct chat. The server only passes each phone's session description
  * (offer/answer, with its network candidates) to the other, rings the callee by push, and logs the call in the chat.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CallService {
@@ -48,8 +56,16 @@ public class CallService {
     @Value("${app.calls.turn-urls:}") String turnUrls;
     @Value("${app.calls.turn-secret:}") String turnSecret;
     @Value("${app.calls.stun-urls:stun:stun.l.google.com:19302}") String stunUrls;
+    @Value("${app.calls.cloudflare-key-id:}") String cfKeyId;
+    @Value("${app.calls.cloudflare-token:}") String cfToken;
 
-    /** STUN and TURN servers for this person, with TURN credentials valid for a day (coturn's REST-API scheme). */
+    private final ObjectMapper json = new ObjectMapper();
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+
+    /**
+     * STUN and TURN servers for this person. TURN comes from our own coturn (credentials valid for a day, coturn's
+     * REST-API scheme) and/or Cloudflare's hosted TURN. Without any TURN, phones behind carrier NAT can't hear each other.
+     */
     public Map<String, Object> iceServers(Long userId) {
         List<Map<String, Object>> list = new ArrayList<>();
         if (!stunUrls.isBlank()) list.add(Map.of("urls", List.of(stunUrls.split("\\s*,\\s*"))));
@@ -57,7 +73,44 @@ public class CallService {
             String username = (Instant.now().getEpochSecond() + 86400) + ":" + userId;
             list.add(Map.of("urls", List.of(turnUrls.split("\\s*,\\s*")), "username", username, "credential", hmac(username)));
         }
+        list.addAll(cloudflareTurn());
         return Map.of("iceServers", list);
+    }
+
+    /** Short-lived TURN credentials from Cloudflare Realtime (free tier); empty when not set up or unreachable. */
+    List<Map<String, Object>> cloudflareTurn() {
+        if (cfKeyId.isBlank() || cfToken.isBlank()) return List.of();
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create("https://rtc.live.cloudflare.com/v1/turn/keys/" + cfKeyId
+                            + "/credentials/generate-ice-servers"))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Authorization", "Bearer " + cfToken)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"ttl\":86400}"))
+                    .build();
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() / 100 != 2) {
+                log.warn("Cloudflare TURN credentials failed: HTTP {}", res.statusCode());
+                return List.of();
+            }
+            JsonNode servers = json.readTree(res.body()).path("iceServers");
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (JsonNode s : servers.isArray() ? servers : List.of(servers)) {
+                if (!s.hasNonNull("username")) continue; // their STUN entry: we already have one
+                List<String> urls = new ArrayList<>();
+                s.path("urls").forEach(u -> {
+                    if (!u.asText().contains(":53?")) urls.add(u.asText()); // port 53 is blocked on many networks
+                });
+                if (!urls.isEmpty()) out.add(Map.of("urls", urls, "username", s.path("username").asText(), "credential", s.path("credential").asText()));
+            }
+            return out;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return List.of();
+        } catch (Exception e) {
+            log.warn("Cloudflare TURN credentials failed: {}", e.getMessage());
+            return List.of();
+        }
     }
 
     private String hmac(String username) {
