@@ -70,6 +70,25 @@
     </div>
   </div>
 
+  <div class="card">
+    <h2>My Money</h2>
+    <p class="muted small">Usage only. What people record in My Money is private to them, so amounts, balances, account names,
+      notes and loan details are never shown here.</p>
+    <p class="muted" th:if="${!money.on}">Not turned on.</p>
+    <dl class="facts" th:if="${money.on}">
+      <dt>Turned on</dt><dd th:text="${@fmt.time(money.enabledAt)}">–</dd>
+      <dt>Accounts</dt><dd>
+        <span th:text="${money.accounts}">0</span>
+        <span class="muted" th:if="${money.accounts > 0}"
+              th:text="|(${#strings.listJoin(money.accountTypes.entrySet().![@fmt.label(key) + ' ' + value], ' · ')})|">(Cash 1)</span>
+        <span class="muted" th:if="${money.archived > 0}" th:text="| · ${money.archived} archived|">–</span></dd>
+      <dt>Records</dt><dd th:text="${money.records}">0</dd>
+      <dt>Last record</dt><dd th:text="${money.lastRecordAt == null ? 'None yet' : @fmt.ago(money.lastRecordAt)}">–</dd>
+      <dt>Needs attention</dt><dd th:text="${money.openTasks}">0</dd>
+      <dt>Loans · budgets · balance checks</dt><dd th:text="|${money.loans} · ${money.budgets} · ${money.checks}|">–</dd>
+    </dl>
+  </div>
+
   <div class="card flush">
     <h2>Groups</h2>
     <div class="table-wrap"><table>

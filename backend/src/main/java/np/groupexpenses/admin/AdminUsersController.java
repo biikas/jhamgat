@@ -106,6 +106,7 @@ public class AdminUsersController {
         model.addAttribute("sms", sms);
         model.addAttribute("users", lookups.users(userIds));
         model.addAttribute("groups", lookups.groups(groupIds));
+        model.addAttribute("money", myMoney(id));
         model.addAttribute("history", auditLog.findTop20ByTargetTypeAndTargetIdOrderByIdDesc("USER", id));
         model.addAttribute("totals", Map.of(
                 "paidValue", q.count("select coalesce(sum(e.totalMinor), 0) from Expense e where e.payerId = :u and e.status in :s",
@@ -179,6 +180,33 @@ public class AdminUsersController {
         }
         flash.addFlashAttribute("ok", "Profile photo removed.");
         return "redirect:/admin/users/" + id;
+    }
+
+    /**
+     * My Money usage only: whether it's on, how many accounts and records, and when it was last used. The privacy
+     * policy promises staff never see the contents, so no amounts, balances, account names, notes or loan names here.
+     */
+    private Map<String, Object> myMoney(Long id) {
+        Map<String, Object> u = Map.of("u", id);
+        List<Instant> enabled = q.list("select p.enabledAt from PersonalProfile p where p.ownerId = :u", Instant.class, u);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("on", !enabled.isEmpty() && enabled.get(0) != null);
+        m.put("enabledAt", enabled.isEmpty() ? null : enabled.get(0));
+        Map<String, Long> types = new LinkedHashMap<>();
+        for (Object[] r : q.rows("select a.type, count(a) from PersonalAccount a where a.ownerId = :u and a.archivedAt is null group by a.type", u)) {
+            types.put((String) r[0], (Long) r[1]);
+        }
+        m.put("accounts", types.values().stream().mapToLong(Long::longValue).sum());
+        m.put("accountTypes", types);
+        m.put("archived", q.count("select count(a) from PersonalAccount a where a.ownerId = :u and a.archivedAt is not null", u));
+        m.put("records", q.count("select count(t) from PersonalTransaction t where t.ownerId = :u and t.kind not in ('REVERSAL', 'OPENING')", u));
+        List<Instant> last = q.list("select max(t.createdAt) from PersonalTransaction t where t.ownerId = :u", Instant.class, u);
+        m.put("lastRecordAt", last.isEmpty() ? null : last.get(0));
+        m.put("openTasks", q.count("select count(t) from PersonalTask t where t.ownerId = :u and t.status = 'OPEN'", u));
+        m.put("loans", q.count("select count(d) from PersonalDebt d where d.ownerId = :u", u));
+        m.put("budgets", q.count("select count(b) from PersonalBudget b where b.ownerId = :u", u));
+        m.put("checks", q.count("select count(r) from PersonalReconciliation r where r.ownerId = :u", u));
+        return m;
     }
 
     private int revokeAll(Long userId) {

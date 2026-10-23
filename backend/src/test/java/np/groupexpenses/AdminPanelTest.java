@@ -151,6 +151,15 @@ class AdminPanelTest {
         assertTrue(String.valueOf(sent.getFlashMap().get("ok")).startsWith("Sent to "), String.valueOf(sent.getFlashMap()));
         assertTrue(call(phoneUser, "GET", "/api/activity", null).toString().contains("Voice calls are here"));
         assertTrue(body(admin, "/admin/notifications").contains("Voice calls are here"));
+        // My Money: the user page shows usage only, never names or amounts.
+        long phoneUserId = users.findByPhone("+9779800000002").orElseThrow().getId();
+        assertTrue(body(admin, "/admin/users/" + phoneUserId).contains("Not turned on."));
+        call(phoneUser, "POST", "/api/me/money/enable", "{}");
+        call(phoneUser, "POST", "/api/me/money/accounts", "{\"clientRequestId\":\"" + java.util.UUID.randomUUID()
+                + "\",\"name\":\"Secret Savings Bank\",\"type\":\"BANK\",\"openingBalanceMinor\":12345600,\"openingAt\":\"" + java.time.Instant.now() + "\"}");
+        String money = body(admin, "/admin/users/" + phoneUserId);
+        assertTrue(money.contains("Turned on") && money.contains("Bank 1"), money);
+        assertFalse(money.contains("Secret Savings") || money.contains("123,456") || money.contains("1,23,456"), money);
         MvcResult nobody = mvc.perform(post("/admin/notifications").session(admin).with(csrf()).param("audience", "user").param("user", "9811111111")
                 .param("title", "x").param("body", "y")).andReturn();
         assertNotNull(nobody.getFlashMap().get("error"));
