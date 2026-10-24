@@ -25,6 +25,10 @@ class _GroupScreenState extends State<GroupScreen> {
   late String tab = widget.initialTab == 'outings' || widget.initialTab == 'money' ? widget.initialTab! : 'chat';
   Map<String, dynamic>? group;
   Object? error;
+
+  /// Live from the open chat: first names typing, and {userId: {online, lastSeenAt}}.
+  List typing = const [];
+  Map presence = const {};
   final outingsKey = GlobalKey<LoaderState<List>>();
   final moneyKey = GlobalKey<LoaderState<(Map, List<ExpenseDraft>)>>();
 
@@ -69,8 +73,13 @@ class _GroupScreenState extends State<GroupScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(g['name'], overflow: TextOverflow.ellipsis, style: T.t2),
-                  Text(direct ? 'Chat, plan and split bills together${g['muted'] == true ? ' · muted' : ''}' : '${g['memberCount']} members${g['muted'] == true ? ' · muted' : ''}',
-                      style: T.cap.copyWith(fontSize: 12), overflow: TextOverflow.ellipsis),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(_subtitle(g), key: ValueKey(_subtitle(g)),
+                        style: T.cap.copyWith(fontSize: 12, color: typing.isNotEmpty || _peerOnline(g) ? C.accent : null,
+                            fontWeight: typing.isNotEmpty ? FontWeight.w700 : null),
+                        overflow: TextOverflow.ellipsis),
+                  ),
                 ]),
               ),
             ]),
@@ -150,6 +159,28 @@ class _GroupScreenState extends State<GroupScreen> {
     );
   }
 
+  /// Header line: "typing…", then "online" / "last seen …" in a one-to-one chat, or who's online in a group.
+  String _subtitle(Map g) {
+    final muted = g['muted'] == true ? ' · muted' : '';
+    if (g['kind'] == 'DIRECT') {
+      if (typing.isNotEmpty) return 'typing…';
+      final peerId = '${g['peer']?['id']}';
+      final p = presence[peerId] ?? g['peerPresence'];
+      final line = fmtPresence(p);
+      return line.isEmpty ? 'Chat, plan and split bills together$muted' : '$line$muted';
+    }
+    if (typing.length == 1) return '${typing.first['name']} is typing…';
+    if (typing.length > 1) return '${typing.length} people are typing…';
+    final online = presence.values.where((p) => p['online'] == true).length;
+    return '${g['memberCount']} members${online > 0 ? ' · $online online' : ''}$muted';
+  }
+
+  bool _peerOnline(Map g) {
+    if (g['kind'] != 'DIRECT') return false;
+    final p = presence['${g['peer']?['id']}'] ?? g['peerPresence'];
+    return p?['online'] == true;
+  }
+
   PopupMenuItem<String> _item(String v, IconData icon, String label) =>
       PopupMenuItem(value: v, child: Row(children: [Icon(icon, size: 20, color: C.text2), const SizedBox(width: 12), Text(label)]));
 
@@ -185,7 +216,22 @@ class _GroupScreenState extends State<GroupScreen> {
               ]),
             ]),
           ),
-        Expanded(child: ChatView(groupId: widget.groupId, groupName: g['name'], readOnly: g['archived'] == true, visible: tab == 'chat', members: g['members'] as List?, theme: g['theme'])),
+        Expanded(
+          child: ChatView(
+            groupId: widget.groupId,
+            groupName: g['name'],
+            readOnly: g['archived'] == true,
+            visible: tab == 'chat',
+            members: g['members'] as List?,
+            theme: g['theme'],
+            onLive: (t, p) {
+              if (mounted) setState(() {
+                typing = t;
+                presence = p;
+              });
+            },
+          ),
+        ),
       ]);
 
   Widget _outingsTab(Map g) => Scaffold(

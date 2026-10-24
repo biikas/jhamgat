@@ -17,6 +17,8 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class AuthInterceptor implements HandlerInterceptor {
     private final AuthSessionRepository sessions;
+    private final np.groupexpenses.user.Presence presence;
+    private final org.springframework.beans.factory.ObjectProvider<np.groupexpenses.chat.ChatSignals> signals;
 
     @Value("${app.session.idle-days:30}")
     private int idleDays;
@@ -44,6 +46,8 @@ public class AuthInterceptor implements HandlerInterceptor {
             s.setLastSeenAt(now);
             sessions.save(s);
         }
+        // Coming online wakes the chats they are in: others see "online" and their messages turn "delivered".
+        if (presence.touch(s.getUserId())) signals.getObject().cameOnline(s.getUserId());
         AuthContext.set(s);
         return true;
     }

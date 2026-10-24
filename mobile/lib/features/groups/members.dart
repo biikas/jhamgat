@@ -131,7 +131,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   RowTile(
                     leading: Avatar.of(members[i]['user']),
                     title: '${members[i]['user']['name']}${members[i]['isMe'] == true ? ' (you)' : ''}',
-                    subtitle: 'Joined ${fmtDate(members[i]['joinedAt'])}',
+                    subtitle: members[i]['isMe'] == true ? 'You' : (fmtPresence(members[i]).isEmpty ? 'Joined ${fmtDate(members[i]['joinedAt'])}' : fmtPresence(members[i])),
                     trailing: members[i]['role'] == 'MEMBER' ? null : Tag(_role(members[i]['role'])),
                     chevron: false,
                     onTap: members[i]['isMe'] == true ? null : () => _menu(g, members[i]),

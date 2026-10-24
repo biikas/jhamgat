@@ -21,6 +21,7 @@ public class ChatService {
     private final GroupAccess access;
     private final UserLookup users;
     private final PushService push;
+    private final ChatSignals signals;
 
     public Message postCard(Long groupId, Long outingId, Long senderId, Message.Kind kind, Long refId, String body) {
         Message m = new Message();
@@ -30,7 +31,9 @@ public class ChatService {
         m.setKind(kind);
         m.setRefId(refId);
         m.setBody(body);
-        return messages.save(m);
+        m = messages.save(m);
+        signals.changed(groupId);
+        return m;
     }
 
     public Message system(Long groupId, Long outingId, String body) {
@@ -45,7 +48,9 @@ public class ChatService {
         m.setKind(Message.Kind.SYSTEM);
         m.setBody(body);
         m.setActorId(actorId);
-        return messages.save(m);
+        m = messages.save(m);
+        signals.changed(groupId);
+        return m;
     }
 
     /** The system line as [viewerId] should read it. */

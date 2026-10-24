@@ -40,3 +40,21 @@ String fmtClock(dynamic v) {
   final d = parseTime(v);
   return d == null ? '' : DateFormat('h:mm a').format(d);
 }
+
+/// WhatsApp-style presence: "online", "last seen today at 3:40 PM", "last seen yesterday at …", "last seen Mon at …",
+/// "last seen 12 Oct". [p] is {online, lastSeenAt} from the server.
+String fmtPresence(dynamic p) {
+  if (p == null) return '';
+  if (p['online'] == true) return 'online';
+  final d = parseTime(p['lastSeenAt']);
+  if (d == null) return '';
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(d.year, d.month, d.day);
+  final t = DateFormat('h:mm a').format(d);
+  final days = today.difference(day).inDays;
+  if (days <= 0) return 'last seen today at $t';
+  if (days == 1) return 'last seen yesterday at $t';
+  if (days < 7) return 'last seen ${DateFormat('EEE').format(d)} at $t';
+  return 'last seen ${DateFormat(d.year == now.year ? 'd MMM' : 'd MMM yyyy').format(d)}';
+}

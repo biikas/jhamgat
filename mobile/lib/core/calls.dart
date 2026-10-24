@@ -176,6 +176,12 @@ class CallSession extends ChangeNotifier {
 
   static CallSession? current;
 
+  /// The call in progress, for the "Tap to return to call" bar (null when there's none).
+  static final live = ValueNotifier<CallSession?>(null);
+
+  /// How many call screens are showing (the bar hides while one is).
+  static final screens = ValueNotifier<int>(0);
+
   CallPhase phase = CallPhase.starting;
   int? callId;
   Map? peer;
@@ -198,6 +204,7 @@ class CallSession extends ChangeNotifier {
       ..peer = peer
       ..outgoing = true;
     current = s;
+    live.value = s;
     s._startOutgoing(groupId);
     return s;
   }
@@ -211,6 +218,7 @@ class CallSession extends ChangeNotifier {
       ..outgoing = false
       ..phase = CallPhase.incoming;
     current = s;
+    live.value = s;
     // The call screen is up and rings itself: quieten the notification but keep it as a way back to the call.
     CallRinger.ring({'callId': callId, 'callerName': peer?['name'] ?? 'Incoming call'}, silent: true);
     s._sounds();
@@ -426,6 +434,7 @@ class CallSession extends ChangeNotifier {
     }();
     Future.delayed(const Duration(seconds: 2), () {
       if (identical(current, this)) current = null;
+      if (identical(live.value, this)) live.value = null;
     });
   }
 

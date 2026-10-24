@@ -39,11 +39,14 @@ public class ChatController {
     private final ChatRead.Repo reads;
     private final np.groupexpenses.group.MembershipRepository memberships;
     private final np.groupexpenses.activity.ActivityRepository activity;
+    private final ChatSignals signals;
+    private final np.groupexpenses.user.Presence presence;
 
     public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds) {}
     public record Edit(String body) {}
     public record React(String emoji) {}
     public record Read(Long messageId) {}
+    public record Typing(Boolean typing) {}
 
     /** The chat is on screen up to this message: it and everything before it count as seen. */
     @PostMapping("/groups/{gid}/read")
@@ -65,6 +68,7 @@ public class ChatController {
             activity.findTop200ByUserIdOrderByCreatedAtDesc(userId).stream()
                     .filter(a -> a.isUnread() && "MESSAGES".equals(a.getCategory()) && gid.equals(a.getGroupId()))
                     .forEach(a -> { a.setUnread(false); activity.save(a); });
+            signals.changed(gid); // the sender's ticks turn "seen"
         }
         return Map.of("lastReadId", r.getLastReadId());
     }
@@ -97,6 +101,26 @@ public class ChatController {
                 .toList();
     }
 
+    /**
+     * Live updates for an open chat: waits until something changes after [since] (a new message, an edit, a
+     * reaction, a read receipt or someone typing), then returns the new version, the newest message id, who's typing
+     * and who's online. Answers within 25 s even if nothing happened.
+     */
+    @GetMapping("/groups/{gid}/events")
+    public org.springframework.web.context.request.async.DeferredResult<Map<String, Object>> events(@Auth Long userId, @PathVariable Long gid,
+                                                                                                    @RequestParam(required = false) Long since) {
+        access.requireActive(gid, userId);
+        return signals.await(gid, userId, since);
+    }
+
+    /** "typing…": the app says so every few seconds while someone types, and false when they stop or send. */
+    @PostMapping("/groups/{gid}/typing")
+    public Map<String, Object> typing(@Auth Long userId, @PathVariable Long gid, @RequestBody Typing in) {
+        access.requireActive(gid, userId);
+        signals.typing(gid, userId, Boolean.TRUE.equals(in.typing()));
+        return Map.of("ok", true);
+    }
+
     @GetMapping("/groups/{gid}/messages")
     public List<Map<String, Object>> list(@Auth Long userId, @PathVariable Long gid,
                                           @RequestParam(required = false) Long outingId,
@@ -111,6 +135,9 @@ public class ChatController {
         List<Message> ordered = new ArrayList<>(list);
         Collections.reverse(ordered);
         if (afterId != null) ordered = ordered.stream().filter(x -> x.getId() > afterId).toList();
+        // The newest message someone else sent has reached this phone.
+        ordered.stream().filter(x -> x.getSenderId() != null && !x.getSenderId().equals(userId)).reduce((a, b) -> b)
+                .ifPresent(x -> signals.delivered(gid, userId, x.getId()));
         return render(userId, ordered);
     }
 
@@ -152,6 +179,8 @@ public class ChatController {
         msg.setSticker(in.sticker());
         msg.setMentionIds(mentioned.isEmpty() ? null : mentioned.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
         msg = messages.save(msg);
+        signals.typing(gid, userId, false);
+        signals.changed(gid);
         chat.notifyMessage(msg);
         return render(userId, List.of(msg)).get(0);
     }
@@ -164,6 +193,7 @@ public class ChatController {
         if (in.body() == null || in.body().isBlank()) throw ApiException.bad("EMPTY", "Type a message.");
         m.setBody(in.body().trim());
         m.setEditedAt(Instant.now());
+        signals.changed(m.getGroupId());
         return render(userId, List.of(messages.save(m))).get(0);
     }
 
@@ -176,6 +206,7 @@ public class ChatController {
         m.setDeletedAt(Instant.now());
         m.setBody(null);
         m.setImageFileId(null);
+        signals.changed(m.getGroupId());
         return render(userId, List.of(messages.save(m))).get(0);
     }
 
@@ -191,6 +222,7 @@ public class ChatController {
             r.setEmoji(in.emoji());
             reactions.save(r);
         });
+        signals.changed(m.getGroupId());
         return render(userId, List.of(m)).get(0);
     }
 
@@ -200,6 +232,7 @@ public class ChatController {
         Membership me = access.requireActive(m.getGroupId(), userId);
         if (!me.canManage() && !userId.equals(m.getSenderId())) throw ApiException.forbidden("Only admins can pin other people's messages.");
         m.setPinned(!m.isPinned());
+        signals.changed(m.getGroupId());
         return render(userId, List.of(messages.save(m))).get(0);
     }
 
@@ -242,14 +275,19 @@ public class ChatController {
             v.put("deliveryState", "SENT");
             if (m.getKind() != Message.Kind.SYSTEM && m.getDeletedAt() == null) {
                 if (viewerId.equals(m.getSenderId())) {
-                    int total = 0, seen = 0;
+                    int total = 0, seen = 0, delivered = 0;
                     for (Membership mem : active) {
                         if (mem.getUserId().equals(viewerId)) continue;
                         if (mem.getJoinedAt() != null && mem.getJoinedAt().isAfter(m.getCreatedAt())) continue;
                         total++;
-                        if (lastRead.getOrDefault(mem.getUserId(), 0L) >= m.getId()) seen++;
+                        boolean s = lastRead.getOrDefault(mem.getUserId(), 0L) >= m.getId();
+                        if (s) seen++;
+                        // Delivered: they've read it, or their app has been open since it was sent.
+                        Instant at = presence.lastSeen(mem.getUserId());
+                        if (s || signals.deliveredUpTo(gid, mem.getUserId()) >= m.getId() || (at != null && !at.isBefore(m.getCreatedAt()))) delivered++;
                     }
                     v.put("recipientCount", total);
+                    v.put("deliveredCount", delivered);
                     v.put("seenCount", seen);
                 } else {
                     v.put("unread", m.getId() > myLastRead);

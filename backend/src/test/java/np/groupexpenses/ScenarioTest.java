@@ -416,4 +416,66 @@ class ScenarioTest {
         assertTrue(call(milan, "GET", "/api/home", null, 200).get("attention").toString().contains(key));
         call(login("9800000005"), "GET", "/api/groups/" + gid + "/needs-you", null, 404);
     }
+
+    /** Long-poll helper: starts the wait and returns the answer once it arrives. */
+    JsonNode events(String token, long gid, Long since) throws Exception {
+        MvcResult started = mvc.perform(get("/api/groups/" + gid + "/events" + (since == null ? "" : "?since=" + since))
+                .header("Authorization", "Bearer " + token)).andReturn();
+        started.getAsyncResult(30_000);
+        MvcResult done = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch(started)).andReturn();
+        assertEquals(200, done.getResponse().getStatus(), done.getResponse().getContentAsString());
+        return json.readTree(done.getResponse().getContentAsString());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(10)
+    void liveChatTypingPresenceAndTicks() throws Exception {
+        String bikash = login("9800000001");
+        String milan = login("9800000003");
+        long gid = 0;
+        for (JsonNode g : call(bikash, "GET", "/api/groups", null, 200)) if (g.get("name").asText().equals("Friday Friends")) gid = g.get("id").asLong();
+        final long group = gid;
+
+        // First call answers straight away with the current version and who's online (Milan just made a request).
+        JsonNode first = events(bikash, gid, null);
+        long v = first.get("version").asLong();
+        long milanId = call(milan, "GET", "/api/me", null, 200).get("id").asLong();
+        assertTrue(first.get("presence").get(String.valueOf(milanId)).get("online").asBoolean(), first.toString());
+
+        // Waiting: a message from Milan wakes Bikash's open chat at once, with the new message id.
+        var waiter = java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            try { return events(bikash, group, v); } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        Thread.sleep(300);
+        assertFalse(waiter.isDone());
+        long mid = call(milan, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"On my way\"}", 200).get("id").asLong();
+        JsonNode woke = waiter.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(mid, woke.get("latestMessageId").asLong());
+        assertTrue(woke.get("version").asLong() > v);
+
+        // Typing shows to others (not to the typist) and clears when they stop.
+        call(milan, "POST", "/api/groups/" + gid + "/typing", "{\"typing\":true}", 200);
+        assertEquals("Milan", events(bikash, gid, null).get("typing").get(0).get("name").asText());
+        assertEquals(0, events(milan, gid, null).get("typing").size());
+        call(milan, "POST", "/api/groups/" + gid + "/typing", "{\"typing\":false}", 200);
+        assertEquals(0, events(bikash, gid, null).get("typing").size());
+
+        // Ticks: Bikash's message is delivered to members whose app is open, and seen once they read it.
+        long mine = call(bikash, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"Great\"}", 200).get("id").asLong();
+        call(milan, "GET", "/api/me", null, 200); // Milan's app is open
+        JsonNode list = call(bikash, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        JsonNode m = list.get(list.size() - 1);
+        assertEquals(mine, m.get("id").asLong());
+        assertTrue(m.get("deliveredCount").asInt() >= 1, m.toString());
+        call(milan, "POST", "/api/groups/" + gid + "/read", "{\"messageId\":" + mine + "}", 200);
+        list = call(bikash, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        assertTrue(list.get(list.size() - 1).get("seenCount").asInt() >= 1);
+
+        // Last seen instead of "joined" for other members.
+        JsonNode members = call(bikash, "GET", "/api/groups/" + gid, null, 200).get("members");
+        for (JsonNode mem : members) {
+            if (!mem.get("isMe").asBoolean() && mem.get("user").get("id").asLong() == milanId) assertTrue(mem.get("online").asBoolean());
+        }
+        call(login("9800000005"), "GET", "/api/groups/" + gid + "/events", null, 404);
+    }
 }

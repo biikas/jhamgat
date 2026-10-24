@@ -13,6 +13,7 @@ import 'core/calls.dart';
 import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'features/calls/call_bar.dart';
 import 'router.dart';
 import 'splash.dart';
 
@@ -146,7 +147,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(),
             routerConfig: router,
-            builder: (context, child) => UpdateGate(api: widget.session.api, child: child ?? const SizedBox()),
+            builder: (context, child) => UpdateGate(api: widget.session.api, child: CallBar(router: router, child: child ?? const SizedBox())),
           ),
         if (!_splashGone)
           SplashOverlay(

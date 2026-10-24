@@ -43,6 +43,7 @@ class _CallScreenState extends State<CallScreen> {
       call = CallSession.call(api, widget.groupId!, widget.peer ?? {});
     }
     call.addListener(_changed);
+    CallSession.screens.value++;
     tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (call.phase == CallPhase.connected && mounted) setState(() {});
     });
@@ -66,6 +67,7 @@ class _CallScreenState extends State<CallScreen> {
 
   @override
   void dispose() {
+    CallSession.screens.value--;
     tick?.cancel();
     call.removeListener(_changed);
     super.dispose();

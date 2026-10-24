@@ -53,6 +53,10 @@ class Api {
 
   Future<dynamic> get(String path, [Map<String, dynamic>? query]) => _run(() => dio.get(path, queryParameters: query));
 
+  /// A GET the server may hold open (live chat): waits up to [timeout] for the answer.
+  Future<dynamic> longGet(String path, Map<String, dynamic>? query, {Duration timeout = const Duration(seconds: 40)}) =>
+      _run(() => dio.get(path, queryParameters: query, options: Options(receiveTimeout: timeout)));
+
   Future<dynamic> post(String path, [Object? body]) => _run(() => dio.post(path, data: body ?? {}));
 
   Future<dynamic> put(String path, [Object? body]) => _run(() => dio.put(path, data: body ?? {}));

@@ -22,7 +22,7 @@ const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥'
 /// Group chat (G05) and outing discussion (O04). Plans and bills appear as structured cards that
 /// open the real record; deleting a card never deletes the record. Payment proofs never appear here.
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.visible = true, this.members, this.theme});
+  const ChatView({super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.visible = true, this.members, this.theme, this.onLive});
   final int groupId;
   final int? outingId;
   final String groupName;
@@ -36,6 +36,9 @@ class ChatView extends StatefulWidget {
 
   /// False while another tab of the group is showing: messages only count as seen when the chat is on screen.
   final bool visible;
+
+  /// Who's typing (first names) and who's online / last seen, whenever that changes (for the header).
+  final void Function(List typing, Map presence)? onLive;
 
   @override
   State<ChatView> createState() => _ChatViewState();
@@ -62,6 +65,16 @@ class _ChatViewState extends State<ChatView> {
   bool loaded = false;
   Timer? poll;
   bool uploading = false;
+
+  /// Live updates: the server holds a request open until something changes in this chat.
+  int? _version;
+  bool _listening = false;
+  bool _foreground = true;
+  AppLifecycleListener? _lifecycle;
+  List typing = const [];
+  Timer? _typingClear;
+  DateTime _typingSent = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _iAmTyping = false;
   int _markedRead = 0;
 
   /// The first message that was new when the chat opened; a "New messages" line goes above it.
@@ -89,8 +102,22 @@ class _ChatViewState extends State<ChatView> {
   void initState() {
     super.initState();
     _load();
-    poll = Timer.periodic(const Duration(seconds: 4), (_) => _load());
+    // New messages arrive through _listen at once; this slower refresh only catches card and tick updates.
+    poll = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    _listen();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _foreground = true;
+        _load();
+        _listen();
+      },
+      onPause: () {
+        _foreground = false;
+        _sendTyping(false);
+      },
+    );
     input.addListener(_watchMention);
+    input.addListener(_watchTyping);
     focus.addListener(() {
       if (focus.hasFocus && _panel) setState(() => _panel = false);
     });
@@ -160,9 +187,88 @@ class _ChatViewState extends State<ChatView> {
     return ids.toList();
   }
 
+  /// Waits for news from the server, over and over, while the chat is open and the app is in front.
+  Future<void> _listen() async {
+    if (_listening) return;
+    _listening = true;
+    var failures = 0;
+    try {
+      while (mounted && _foreground) {
+        try {
+          final r = await api.longGet('/api/groups/${widget.groupId}/events', {if (_version != null) 'since': _version}) as Map;
+          if (!mounted) return;
+          failures = 0;
+          final first = _version == null;
+          _version = (r['version'] as num).toInt();
+          _showLive(r);
+          if (first) continue;
+          final latest = (r['latestMessageId'] as num?)?.toInt() ?? 0;
+          final last = messages.isEmpty ? 0 : (messages.last['id'] as num).toInt();
+          if (latest > last && widget.outingId == null) {
+            await _loadNew(last);
+          } else {
+            await _load(); // an edit, reaction, read receipt or a card changed
+          }
+        } catch (_) {
+          // Offline, or the live connection isn't available: keep the chat fresh the old way meanwhile.
+          failures++;
+          await Future.delayed(Duration(seconds: failures > 3 ? 5 : 2));
+          if (mounted && _foreground) await _load();
+        }
+      }
+    } finally {
+      _listening = false;
+    }
+  }
+
+  void _showLive(Map r) {
+    final t = (r['typing'] as List?) ?? const [];
+    setState(() => typing = t);
+    widget.onLive?.call(t, (r['presence'] as Map?) ?? const {});
+    // Typing fades by itself if the "stopped" signal never comes.
+    _typingClear?.cancel();
+    if (t.isNotEmpty) _typingClear = Timer(const Duration(seconds: 7), () => mounted ? setState(() => typing = const []) : null);
+  }
+
+  /// Only the messages after [after]: quick, so a reply shows as soon as it's sent.
+  Future<void> _loadNew(int after) async {
+    final r = await api.get('/api/groups/${widget.groupId}/messages', {'afterId': after}) as List;
+    if (!mounted || r.isEmpty) return;
+    final fresh = r.map((e) => Map<String, dynamic>.from(e)).where((m) => !messages.any((x) => x['id'] == m['id'])).toList();
+    if (fresh.isEmpty) return;
+    setState(() {
+      messages = [...messages, ...fresh];
+      pending.removeWhere((p) => fresh.any((m) => m['clientId'] == p.clientId));
+      typing = typing.where((t) => !fresh.any((m) => m['sender']?['id'] == t['id'])).toList();
+    });
+    _toBottom();
+    _markRead();
+  }
+
+  /// Tells the others "typing…" (at most every 4 s) while there's text, and stops when it's cleared.
+  void _watchTyping() {
+    if (widget.readOnly || editing != null) return;
+    final has = input.text.trim().isNotEmpty;
+    if (has && DateTime.now().difference(_typingSent) > const Duration(seconds: 4)) {
+      _sendTyping(true);
+    } else if (!has && _iAmTyping) {
+      _sendTyping(false);
+    }
+  }
+
+  void _sendTyping(bool on) {
+    if (!on && !_iAmTyping) return;
+    _iAmTyping = on;
+    _typingSent = on ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(0);
+    api.post('/api/groups/${widget.groupId}/typing', {'typing': on}).catchError((_) => null);
+  }
+
   @override
   void dispose() {
     poll?.cancel();
+    _typingClear?.cancel();
+    _lifecycle?.dispose();
+    if (_iAmTyping) _sendTyping(false);
     input.dispose();
     focus.dispose();
     if (ChatNotifications.activeGroupId == widget.groupId) ChatNotifications.activeGroupId = null;
@@ -265,11 +371,24 @@ class _ChatViewState extends State<ChatView> {
   }
 
   /// ✓ sent · grey ✓✓ seen by some · teal ✓✓ seen by everyone.
+  /// Viber-style ticks: one grey tick = sent; two grey = delivered (their app has it); two coloured = seen.
+  /// In groups: delivered / seen once everyone has. Tap for who has seen it.
   Widget _ticks(Map<String, dynamic> m) {
     final total = (m['recipientCount'] as num?)?.toInt() ?? 0;
     final seen = (m['seenCount'] as num?)?.toInt() ?? 0;
-    final all = total > 0 && seen >= total;
-    final label = total == 0 ? 'Sent' : all ? 'Seen by everyone' : seen > 0 ? 'Seen by $seen of $total' : 'Sent, not seen yet';
+    final delivered = (m['deliveredCount'] as num?)?.toInt() ?? seen;
+    final allSeen = total > 0 && seen >= total;
+    final allDelivered = total > 0 && delivered >= total;
+    final state = allSeen ? 'seen' : allDelivered ? 'delivered' : 'sent';
+    final label = total == 0
+        ? 'Sent'
+        : allSeen
+            ? (total == 1 ? 'Seen' : 'Seen by everyone')
+            : seen > 0
+                ? 'Seen by $seen of $total'
+                : allDelivered
+                    ? 'Delivered'
+                    : 'Sent';
     return Semantics(
       button: true,
       label: '$label. Tap for details',
@@ -281,21 +400,25 @@ class _ChatViewState extends State<ChatView> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
-              child: Icon(seen > 0 ? Icons.done_all : Icons.done,
-                  key: ValueKey('$seen/$total'), size: 15, color: all ? C.accent : C.text2),
+              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+              child: Icon(state == 'sent' ? Icons.done_rounded : Icons.done_all_rounded,
+                  key: ValueKey(state), size: 16, color: state == 'seen' ? const Color(0xFF7360F2) : C.text2),
             ),
-            if (total > 1 && seen > 0 && !all) Text(' $seen', style: T.cap.copyWith(fontSize: 11)),
+            if (total > 1 && seen > 0 && !allSeen) Text(' $seen', style: T.cap.copyWith(fontSize: 11, color: const Color(0xFF7360F2))),
           ]),
         ),
       ),
     );
   }
 
+
   void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
         if (scroll.hasClients) scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
       });
 
   Future<void> _send() async {
+    _iAmTyping = false; // sending ends "typing…" on the server
+    _typingSent = DateTime.fromMillisecondsSinceEpoch(0);
     final text = input.text.trim();
     if (text.isEmpty) return;
     if (editing != null) {
@@ -567,7 +690,7 @@ class _ChatViewState extends State<ChatView> {
                 controller: scroll,
                 reverse: true,
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                children: [...pendingWidgets, ...items.reversed],
+                children: [if (typing.isNotEmpty) _TypingBubble(names: [for (final t in typing) '${t['name']}'], group: widget.members == null || (widget.members?.length ?? 0) > 2), ...pendingWidgets, ...items.reversed],
               ),
         ),
       ),
@@ -1141,3 +1264,68 @@ class ChatExpenseCard extends StatelessWidget {
     ]);
   }
 }
+
+/// "Milan is typing…" with three bouncing dots, at the bottom of the chat.
+class _TypingBubble extends StatefulWidget {
+  const _TypingBubble({required this.names, required this.group});
+  final List<String> names;
+  final bool group;
+
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat();
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final who = widget.names.length == 1 ? widget.names.first : widget.names.length == 2 ? widget.names.join(' and ') : '${widget.names.length} people';
+    return Semantics(
+      liveRegion: true,
+      label: '$who ${widget.names.length == 1 ? 'is' : 'are'} typing',
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(top: 4, bottom: 6),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: const BorderRadius.only(topLeft: Radius.circular(18), topRight: Radius.circular(18), bottomRight: Radius.circular(18), bottomLeft: Radius.circular(5)),
+            boxShadow: S.card,
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (widget.group) ...[
+              Text(who, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.person(who))),
+              const SizedBox(width: 8),
+            ],
+            AnimatedBuilder(
+              animation: c,
+              builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < 3; i++)
+                  Transform.translate(
+                    offset: Offset(0, -4 * _bounce((c.value - i * 0.18) % 1)),
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(color: C.text2.withValues(alpha: 0.4 + 0.6 * _bounce((c.value - i * 0.18) % 1)), shape: BoxShape.circle),
+                    ),
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  static double _bounce(double t) => t < 0.3 ? (t / 0.3) : t < 0.6 ? 1 - (t - 0.3) / 0.3 : 0;
+}
+

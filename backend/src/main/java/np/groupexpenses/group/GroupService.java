@@ -37,6 +37,7 @@ public class GroupService {
     private final GroupAccess access;
     private final ActivityService activity;
     private final ChatService chat;
+    private final np.groupexpenses.user.Presence presence;
     private final MessageRepository messages;
     private final UserLookup users;
     private final MoneyService money;
@@ -98,6 +99,7 @@ public class GroupService {
             memberships.findByGroupId(g.getId()).stream().filter(x -> !x.getUserId().equals(m.getUserId())).findFirst().ifPresent(o -> {
                 UserSummary peer = users.summary(o.getUserId());
                 v.put("peer", peer);
+                v.put("peerPresence", presence.view(o.getUserId()));
                 v.put("name", peer.name());
             });
         }
@@ -277,6 +279,7 @@ public class GroupService {
                 row.put("role", m.getRole());
                 row.put("status", m.getStatus());
                 row.put("joinedAt", m.getJoinedAt());
+                if (!m.getUserId().equals(userId)) row.putAll(presence.view(m.getUserId()));
                 row.put("isMe", m.getUserId().equals(userId));
                 if (m.isActive()) members.add(row);
                 else if (m.getStatus() == Membership.Status.PENDING && me.canManage()) requests.add(row);

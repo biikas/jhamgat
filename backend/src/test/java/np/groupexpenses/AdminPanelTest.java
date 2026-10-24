@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** The admin panel end to end: sign-in rules, every page renders, and each admin action has its effect in the app. */
@@ -89,7 +90,9 @@ class AdminPanelTest {
         page(admin, "/admin/tickets/" + ticketId, 200);
 
         // Community moderation: hide a public post; its author still sees it, others don't.
-        String other = appLogin("9800000004");
+        String other = appLogin("9800000052"); // a fresh account (the demo people are used by ScenarioTest)
+        mvc.perform(put("/api/me").header("Authorization", "Bearer " + other).contentType("application/json")
+                .content("{\"displayName\":\"Kiran Test\",\"acceptTerms\":true}")).andReturn();
         long otherId = call(other, "GET", "/api/me", null).get("id").asLong();
         long postId = call(token, "POST", "/api/posts", "{\"body\":\"Cheap flights to Pokhara\",\"visibility\":\"CONTACTS\",\"audienceIds\":[" + otherId + "]}").get("id").asLong();
         assertEquals(200, mvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + other)).andReturn().getResponse().getStatus());
