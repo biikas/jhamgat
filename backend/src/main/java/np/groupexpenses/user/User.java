@@ -25,6 +25,10 @@ public class User {
     private Instant suspendedAt;
     @Column(length = 500)
     private String suspendedReason;
+    /** Shows a verified tick next to the name. */
+    private boolean verified;
+    /** The Jhamgat team's own account: posts to everyone from the admin panel; nobody signs in to it. */
+    private boolean official;
 
     // Notification preferences (product defaults, user-editable)
     private boolean notifyPlans = true;

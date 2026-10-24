@@ -103,10 +103,10 @@ class _PostScreenState extends State<PostScreen> {
                           Expanded(
                             child: Container(
                               padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
-                              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: C.border), borderRadius: BorderRadius.circular(12)),
+                              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.only(topRight: const Radius.circular(16), bottomLeft: const Radius.circular(16), bottomRight: const Radius.circular(16), topLeft: const Radius.circular(4)), boxShadow: S.card),
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Row(children: [
-                                  Expanded(child: Text(c['author']['name'], style: T.cap.copyWith(fontWeight: FontWeight.w700, color: C.text))),
+                                  Expanded(child: Align(alignment: Alignment.centerLeft, child: PersonName(c['author'], suffix: c['mine'] == true ? ' · You' : null, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.text)))),
                                   Text(fmtAgo(c['createdAt']), style: T.cap.copyWith(fontSize: 11.5)),
                                   InkWell(onTap: () => _commentMenu(c), child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.more_vert, size: 16, color: C.text2))),
                                 ]),

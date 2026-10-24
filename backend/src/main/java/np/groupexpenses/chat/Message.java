@@ -23,6 +23,8 @@ public class Message {
     /** Null = general group chat; set = that outing's discussion (also shown in the group chat). */
     private Long outingId;
     private Long senderId;
+    /** SYSTEM lines only: who did it, so they read "You …" instead of their own name. */
+    private Long actorId;
     @Enumerated(EnumType.STRING)
     private Kind kind = Kind.TEXT;
     @Column(length = 4000)

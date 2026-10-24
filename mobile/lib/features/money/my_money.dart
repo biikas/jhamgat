@@ -542,8 +542,10 @@ class MyMoneyCard extends StatefulWidget {
   State<MyMoneyCard> createState() => MyMoneyCardState();
 }
 
+/// The Dashboard's main card: your own money across cash, bank and wallets (private to you).
 class MyMoneyCardState extends State<MyMoneyCard> {
   Map<String, dynamic>? s;
+  bool failed = false;
 
   @override
   void initState() {
@@ -556,59 +558,152 @@ class MyMoneyCardState extends State<MyMoneyCard> {
       final r = await MoneyStatus.load(apiOf(context), force: true);
       if (mounted) setState(() => s = r);
     } on ApiError {
-      // Optional feature: the Dashboard stays as it was.
+      if (mounted) setState(() => failed = true); // Optional feature: the Dashboard still works.
     }
+  }
+
+  Future<void> _open([String path = '/money']) async {
+    await context.push(path);
+    reload();
   }
 
   @override
   Widget build(BuildContext context) {
     final st = s;
-    if (st == null) return const SizedBox.shrink();
+    if (st == null) {
+      return failed
+          ? const SizedBox.shrink()
+          : Container(height: 190, decoration: BoxDecoration(gradient: MC.gradient, borderRadius: BorderRadius.circular(26)));
+    }
     final enabled = st['enabled'] == true;
     final hide = MoneyStatus.hide(st);
     final tasks = (st['openTasks'] as num?)?.toInt() ?? 0;
     final total = st['total'] as num?;
-    return AppCard(
-      onTap: () async {
-        await context.push('/money');
-        reload();
-      },
-      color: const Color(0xFFF0F3FF),
-      children: [
-        Row(children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(gradient: MC.gradient, borderRadius: BorderRadius.circular(13)),
-            child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Text('My Money', style: T.body.copyWith(fontWeight: FontWeight.w800, color: MC.brandDeep)),
-                const SizedBox(width: 6),
-                const Icon(Icons.lock_rounded, size: 13, color: MC.brand),
-              ]),
-              Text(
-                !enabled
-                    ? 'Track your own cash, bank and wallets privately'
-                    : total == null
-                        ? 'Add your first account'
-                        : '${money(total, hide: hide)} recorded${tasks > 0 ? ' · $tasks to sort out' : ''}',
-                style: T.cap,
+    final accounts = (st['accounts'] as List? ?? const []);
+    final white70 = Colors.white.withValues(alpha: 0.78);
+    return Semantics(
+      button: true,
+      label: 'My Money',
+      child: Pressable(
+        scale: 0.985,
+        child: GestureDetector(
+          onTap: _open,
+          child: Container(
+            decoration: BoxDecoration(gradient: MC.gradient, borderRadius: BorderRadius.circular(26), boxShadow: S.glow(MC.brand)),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(children: [
+              Positioned(right: -50, top: -60, child: _dot(170, Colors.white.withValues(alpha: 0.08))),
+              Positioned(left: -40, bottom: -70, child: _dot(150, const Color(0xFF91A7FF).withValues(alpha: 0.18))),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(11)),
+                      child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('My Money', style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(20)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.lock_rounded, size: 11, color: Colors.white),
+                        const SizedBox(width: 4),
+                        Text('Only you', style: T.cap.copyWith(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                    const Spacer(),
+                    if (enabled && tasks > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(color: C.activity, borderRadius: BorderRadius.circular(20)),
+                        child: Text('$tasks to sort', style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                      ),
+                  ]),
+                  const SizedBox(height: 16),
+                  if (!enabled) ...[
+                    Text('Know where your money is', style: T.t1.copyWith(color: Colors.white, fontSize: 24)),
+                    const SizedBox(height: 6),
+                    Text('Track your cash, bank and wallets privately, next to your group bills.', style: T.body.copyWith(color: white70)),
+                    const SizedBox(height: 14),
+                    _pill('Set up My Money', Icons.arrow_forward_rounded, _open),
+                  ] else if (total == null) ...[
+                    Text('Add your first account', style: T.t1.copyWith(color: Colors.white, fontSize: 24)),
+                    const SizedBox(height: 6),
+                    Text('Start with the cash in your pocket.', style: T.body.copyWith(color: white70)),
+                    const SizedBox(height: 14),
+                    _pill('Add an account', Icons.add_rounded, _open),
+                  ] else ...[
+                    Text('Money in your accounts', style: T.cap.copyWith(color: white70, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(money(total, hide: hide), style: T.amt.copyWith(fontSize: 34, color: Colors.white, letterSpacing: -0.6)),
+                    ),
+                    if (accounts.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 52,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: accounts.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (c, i) {
+                            final a = accounts[i];
+                            final icon = accountTypes.firstWhere((t) => t.$1 == a['type'], orElse: () => accountTypes.first).$3;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(14)),
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(icon, size: 18, color: Colors.white),
+                                const SizedBox(width: 8),
+                                Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('${a['name']}', style: T.cap.copyWith(color: white70, fontSize: 11.5)),
+                                  Text(money(a['balance'] as num, hide: hide),
+                                      style: T.amt.copyWith(color: Colors.white, fontSize: 13.5)),
+                                ]),
+                              ]),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Row(children: [
+                      _pill('Add money', Icons.add_rounded, () => _open('/money/add')),
+                      const SizedBox(width: 8),
+                      _pill('Open', Icons.arrow_forward_rounded, _open, ghost: true),
+                    ]),
+                  ],
+                ]),
               ),
             ]),
           ),
-          if (enabled && tasks > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-              decoration: BoxDecoration(color: C.activity, borderRadius: BorderRadius.circular(20)),
-              child: Text('$tasks', style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-            ),
-          const Icon(Icons.chevron_right_rounded, color: Color(0xFFB0B7C6)),
-        ]),
-      ],
+        ),
+      ),
     );
   }
+
+  Widget _dot(double d, Color c) => Container(width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
+
+  Widget _pill(String label, IconData icon, VoidCallback onTap, {bool ghost = false}) => Material(
+        color: ghost ? Colors.white.withValues(alpha: 0.14) : Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 17, color: ghost ? Colors.white : MC.brandDeep),
+              const SizedBox(width: 6),
+              Text(label, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: ghost ? Colors.white : MC.brandDeep, fontSize: 13.5)),
+            ]),
+          ),
+        ),
+      );
 }

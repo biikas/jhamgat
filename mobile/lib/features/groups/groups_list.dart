@@ -23,6 +23,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   final key = GlobalKey<LoaderState<List>>();
   late final TabController tabs = TabController(length: 2, vsync: this)..addListener(_tabChanged);
   String filter = '';
+  String kind = 'all'; // all · unread · groups · direct
   bool showArchived = false;
   dynamic _session;
   int _seenTick = 0;
@@ -237,37 +238,68 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                 );
               }
               final q = filter.toLowerCase();
+              bool kindOk(dynamic g) => switch (kind) {
+                    'unread' => ((g['unreadCount'] as num?) ?? 0) > 0,
+                    'groups' => g['kind'] != 'DIRECT',
+                    'direct' => g['kind'] == 'DIRECT',
+                    _ => true,
+                  };
               final visible = groups.where((g) => (g['name'] as String).toLowerCase().contains(q)).toList();
-              final active = visible.where((g) => g['archived'] != true && g['restricted'] != true).toList();
+              final active = visible.where((g) => g['archived'] != true && g['restricted'] != true && kindOk(g)).toList();
               final restricted = visible.where((g) => g['restricted'] == true).toList();
               final archived = visible.where((g) => g['archived'] == true && g['restricted'] != true).toList();
+              final unreadChats = groups.where((g) => ((g['unreadCount'] as num?) ?? 0) > 0 && g['archived'] != true).length;
               return RefreshIndicator(
                 onRefresh: reload,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
                   children: [
-                    if (groups.length > 3)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: TextField(
-                          decoration: const InputDecoration(hintText: 'Search chats', prefixIcon: Icon(Icons.search)),
-                          onChanged: (v) => setState(() => filter = v),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      child: TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Search chats',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          filled: true,
+                          fillColor: Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: const BorderSide(color: C.chat, width: 1.5)),
                         ),
+                        onChanged: (v) => setState(() => filter = v),
                       ),
-                    if (active.isNotEmpty)
-                      AppCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                        gap: 0,
-                        children: [
-                          for (var i = 0; i < active.length; i++) ...[
-                            if (i > 0) const Padding(padding: EdgeInsets.only(left: 64), child: Hr()),
-                            Appear(index: i, child: _row(active[i])),
-                          ],
-                        ],
-                      ),
-                    if (active.isEmpty && filter.isEmpty)
+                    ),
+                    SizedBox(
+                      height: 38,
+                      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+                        for (final (v, l) in [('all', 'All'), ('unread', unreadChats > 0 ? 'Unread · $unreadChats' : 'Unread'), ('groups', 'Groups'), ('direct', 'People')])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(l),
+                              selected: kind == v,
+                              showCheckmark: false,
+                              selectedColor: C.tint(C.chat, 0.16),
+                              backgroundColor: Colors.white,
+                              side: BorderSide(color: kind == v ? C.tint(C.chat, 0.5) : C.border),
+                              labelStyle: T.cap.copyWith(fontWeight: FontWeight.w800, color: kind == v ? C.chat : C.text2),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                              onSelected: (_) => setState(() => kind = v),
+                            ),
+                          ),
+                      ]),
+                    ),
+                    const Gap(6),
+                    for (var i = 0; i < active.length; i++) Appear(index: i, child: _row(active[i])),
+                    if (active.isEmpty && (filter.isNotEmpty || kind != 'all'))
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(32),
+                        child: Center(child: Text(kind == 'unread' ? 'You\'re all caught up' : 'No chats match', style: T.cap)),
+                      ),
+                    if (active.isEmpty && filter.isEmpty && kind == 'all')
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                         child: EmptyState(
                           icon: Icons.groups_rounded,
                           color: C.groups,
@@ -278,21 +310,21 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                         ),
                       ),
                     if (restricted.isNotEmpty) ...[
-                      const SectionLabel('Unpaid bills from old groups', color: C.owe),
+                      const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: SectionLabel('Unpaid bills from old groups', color: C.owe)),
                       const Gap(6),
-                      for (final g in restricted) Padding(padding: const EdgeInsets.only(bottom: 8), child: _tile(g)),
+                      for (final g in restricted) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: _tile(g)),
                     ],
                     if (archived.isNotEmpty) ...[
                       const Gap(8),
-                      TextButton.icon(
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: TextButton.icon(
                         style: TextButton.styleFrom(foregroundColor: C.text2),
                         onPressed: () => setState(() => showArchived = !showArchived),
                         icon: Icon(showArchived || active.isEmpty ? Icons.expand_less : Icons.expand_more),
                         label: Text('Archived groups (${archived.length})'),
-                      ),
+                      )),
                       // With nothing active, show archived groups straight away so they don't look lost.
                       if (showArchived || active.isEmpty)
-                        for (final g in archived) Padding(padding: const EdgeInsets.only(bottom: 8), child: _tile(g)),
+                        for (final g in archived) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: _tile(g)),
                     ],
                   ],
                 ),
@@ -305,111 +337,100 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
     );
   }
 
-  /// A WhatsApp-style row: photo, name, time, last message and unread count; money owed shows as a small tag.
+  /// A WhatsApp-style row: photo, name, time, last message ("You: …" with a tick for mine) and unread count;
+  /// money owed shows as a small tag. Unread chats get a coloured ring and bold text.
   Widget _row(dynamic g) {
     final direct = g['kind'] == 'DIRECT';
     final last = g['lastMessage'];
     final unread = (g['unreadCount'] as num?)?.toInt() ?? 0;
     final owed = (g['owed'] as num?) ?? 0;
     final owe = (g['owe'] as num?) ?? 0;
+    final mineLast = last?['mine'] == true;
+    final avatar = direct ? Avatar.of(g['peer'], size: 52) : Avatar(_initials(g['name']), size: 52, label: g['name']);
     return InkWell(
       onTap: () => _go('/groups/${g['id']}'),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            direct
-                ? Avatar.of(g['peer'], size: 50)
-                : Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Avatar(_initials(g['name']), size: 50, label: g['name']),
-                      Positioned(
-                        right: -2,
-                        bottom: -2,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            color: C.groups,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: const Icon(Icons.group_rounded, size: 11, color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          g['name'],
-                          style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 16),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (last != null)
-                        Text(
-                          fmtAgo(last['at']),
-                          style: T.cap.copyWith(fontSize: 12, color: unread > 0 ? C.chat : null, fontWeight: unread > 0 ? FontWeight.w800 : null),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      if (g['muted'] == true)
-                        const Padding(
-                          padding: EdgeInsets.only(right: 4),
-                          child: Icon(Icons.volume_off_rounded, size: 14, color: C.text2),
-                        ),
-                      Expanded(
-                        child: Text(
-                          last != null
-                              ? last['text']
-                              : direct
-                              ? 'Say hi 👋'
-                              : '${g['memberCount']} members',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: unread > 0 ? T.cap.copyWith(color: C.text, fontWeight: FontWeight.w700) : T.cap,
-                        ),
-                      ),
-                      if (owe > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Tag(npr(owe), color: C.owe, icon: Icons.north_east_rounded),
-                        ),
-                      if (owed > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Tag(npr(owed), color: C.owed, icon: Icons.south_west_rounded),
-                        ),
-                      if (unread > 0)
-                        Container(
-                          margin: const EdgeInsets.only(left: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(color: C.chat, borderRadius: BorderRadius.circular(20)),
-                          child: Text(
-                            unread > 99 ? '99+' : '$unread',
-                            style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+        child: Row(children: [
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: unread > 0 ? const LinearGradient(colors: [C.chat, Color(0xFF7A5AF8)]) : null,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: C.bg),
+                child: avatar,
               ),
             ),
-          ],
-        ),
+            if (!direct)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(color: C.groups, shape: BoxShape.circle, border: Border.all(color: C.bg, width: 2)),
+                  child: const Icon(Icons.group_rounded, size: 10, color: Colors.white),
+                ),
+              ),
+          ]),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(
+                    child: Text(g['name'], overflow: TextOverflow.ellipsis,
+                        style: T.body.copyWith(fontWeight: unread > 0 ? FontWeight.w900 : FontWeight.w800, fontSize: 16, letterSpacing: -0.1)),
+                  ),
+                  if (last != null)
+                    Text(fmtAgo(last['at']),
+                        style: T.cap.copyWith(fontSize: 12, color: unread > 0 ? C.chat : C.text2, fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w500)),
+                ]),
+                const SizedBox(height: 3),
+                Row(children: [
+                  if (g['muted'] == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.volume_off_rounded, size: 14, color: C.text2)),
+                  if (mineLast) const Padding(padding: EdgeInsets.only(right: 3), child: Icon(Icons.done_rounded, size: 15, color: C.text2)),
+                  Expanded(
+                    child: Text(
+                      last != null ? '${last['text']}' : direct ? 'Say hi 👋' : '${g['memberCount']} members',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: unread > 0 ? T.cap.copyWith(color: C.text, fontWeight: FontWeight.w700, fontSize: 13.5) : T.cap.copyWith(fontSize: 13.5),
+                    ),
+                  ),
+                  if (owe > 0) Padding(padding: const EdgeInsets.only(left: 6), child: _money(npr(owe), C.owe, Icons.north_east_rounded)),
+                  if (owed > 0) Padding(padding: const EdgeInsets.only(left: 6), child: _money(npr(owed), C.owed, Icons.south_west_rounded)),
+                  if (unread > 0)
+                    Container(
+                      margin: const EdgeInsets.only(left: 8),
+                      constraints: const BoxConstraints(minWidth: 22),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(color: C.chat, borderRadius: BorderRadius.circular(20)),
+                      child: Text(unread > 99 ? '99+' : '$unread', textAlign: TextAlign.center,
+                          style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                    ),
+                ]),
+              ]),
+            ),
+          ),
+        ]),
       ),
     );
   }
+
+  Widget _money(String text, Color c, IconData i) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(color: C.tint(c, 0.13), borderRadius: BorderRadius.circular(8)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(i, size: 11, color: Color.lerp(c, Colors.black, 0.3)),
+          const SizedBox(width: 2),
+          Text(text, style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Color.lerp(c, Colors.black, 0.3))),
+        ]),
+      );
 
   Widget _tile(dynamic g) {
     final owed = (g['owed'] as num?) ?? 0;

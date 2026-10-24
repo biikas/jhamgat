@@ -19,6 +19,10 @@ public class UserLookup {
         return UserSummary.of(get(id));
     }
 
+    public boolean isOfficial(Long id) {
+        return users.findById(id).map(User::isOfficial).orElse(false);
+    }
+
     public Map<Long, UserSummary> summaries(Collection<Long> ids) {
         Map<Long, UserSummary> m = new HashMap<>();
         users.findAllById(new HashSet<>(ids)).forEach(u -> m.put(u.getId(), UserSummary.of(u)));

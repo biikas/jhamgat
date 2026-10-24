@@ -44,6 +44,7 @@ public class AdminController {
     private final Environment env;
     private final DataSource dataSource;
     private final ObjectProvider<Flyway> flyway;
+    private final np.groupexpenses.common.AppSettings settings;
 
     @Value("${app.upload.dir}")
     private String uploadDir;
@@ -166,7 +167,36 @@ public class AdminController {
             tables.put(t[0], q.count("select count(x) from " + t[1] + " x"));
         }
         model.addAttribute("tables", tables);
+        model.addAttribute("version", settings.version());
         return "admin/system";
+    }
+
+    /**
+     * Which app versions may still be used. Below the minimum the app shows a full-screen "Update Jhamgat" and
+     * can't be used; below the latest it offers the update once a day. Version codes are the number after "+".
+     */
+    @PostMapping("/system/app-version")
+    public String appVersion(@RequestParam(required = false) String minVersionCode, @RequestParam(required = false) String latestVersionCode,
+                             @RequestParam(required = false) String message, org.springframework.security.core.Authentication auth,
+                             org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        boolean superAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + AdminUser.SUPER_ADMIN));
+        if (!superAdmin) {
+            flash.addFlashAttribute("error", "Only super admins can change app versions.");
+            return "redirect:/admin/system";
+        }
+        Long min = AdminQueries.asLong(minVersionCode), latest = AdminQueries.asLong(latestVersionCode);
+        if (min == null || latest == null || min < 0 || latest < min || latest > 100000) {
+            flash.addFlashAttribute("error", "Enter version codes as whole numbers, with the latest at least the minimum.");
+            return "redirect:/admin/system";
+        }
+        String msg = message == null ? "" : message.trim();
+        if (msg.length() > 300) msg = msg.substring(0, 300);
+        settings.set(np.groupexpenses.common.AppSettings.MIN_VERSION, String.valueOf(min));
+        settings.set(np.groupexpenses.common.AppSettings.LATEST_VERSION, String.valueOf(latest));
+        settings.set(np.groupexpenses.common.AppSettings.UPDATE_MESSAGE, msg);
+        audit.log("APP_VERSION", null, null, "minimum " + min + " · latest " + latest + (msg.isEmpty() ? "" : " · " + msg));
+        flash.addFlashAttribute("ok", "Saved. Apps older than version " + min + " must update; older than " + latest + " are offered the update.");
+        return "redirect:/admin/system";
     }
 
     private static String humanDuration(Duration d) {

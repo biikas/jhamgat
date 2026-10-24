@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,29 +9,37 @@ import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
-/// Topics keep the community on what Jhamgat is for: planning outings and sharing costs.
-const postTopics = [
-  ('PLAN_IDEA', 'Plan idea', Icons.event_note_outlined),
-  ('FOOD', 'Food spot', Icons.restaurant_outlined),
-  ('TRIP', 'Trip', Icons.landscape_outlined),
-  ('MONEY_TIP', 'Money tip', Icons.savings_outlined),
-  ('QUESTION', 'Question', Icons.help_outline),
-  ('OTHER', 'Other', Icons.chat_bubble_outline),
-];
-
-(String, String, IconData) topicOf(String? t) => postTopics.firstWhere((x) => x.$1 == t, orElse: () => postTopics.last);
-
-/// Each topic has its own colour, so the feed is easy to scan.
-Color topicColor(String? t) => switch (t) {
-      'PLAN_IDEA' => C.plans,
-      'FOOD' => C.owe,
-      'TRIP' => const Color(0xFF0BA5EC),
-      'MONEY_TIP' => C.owed,
-      'QUESTION' => C.activity,
-      _ => C.community,
+/// Who can see a post, as an icon and a short label.
+(IconData, String) audienceOf(Map p) => switch (p['visibility']) {
+      'PUBLIC' => (Icons.public_rounded, 'Everyone'),
+      'CONTACTS' => (Icons.contacts_rounded, p['mine'] == true ? 'Your contacts' : 'Contacts'),
+      'SELECTED' => (Icons.people_alt_rounded, p['mine'] == true ? 'Chosen people' : 'Shared with you'),
+      _ => (Icons.group_rounded, '${p['groupName'] ?? 'Group'}'),
     };
 
-/// One post in the feed or at the top of its page. [onChanged] gets the post after support/delete changes.
+/// Counts which posts were on screen and tells the server in small batches (each person counts once per post).
+class PostViews {
+  static final _pending = <int>{};
+  static final _sent = <int>{};
+  static Timer? _timer;
+
+  static void seen(Api api, Map post) {
+    final id = (post['id'] as num).toInt();
+    if (post['mine'] == true || _sent.contains(id) || !_pending.add(id)) return;
+    _timer ??= Timer(const Duration(milliseconds: 1500), () {
+      _timer = null;
+      final ids = _pending.toList();
+      _pending.clear();
+      _sent.addAll(ids);
+      api.post('/api/posts/views', {'ids': ids}).catchError((_) {
+        _sent.removeAll(ids); // try again next time they scroll past
+        return null;
+      });
+    });
+  }
+}
+
+/// One post in the news feed or at the top of its page. [onChanged] gets the post after support changes.
 class PostCard extends StatefulWidget {
   const PostCard({super.key, required this.post, this.onChanged, this.onDeleted, this.full = false});
   final Map post;
@@ -44,6 +54,15 @@ class PostCard extends StatefulWidget {
 class _PostCardState extends State<PostCard> {
   late Map p = Map.of(widget.post);
   bool busy = false;
+  bool expanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PostViews.seen(api, p);
+    });
+  }
 
   @override
   void didUpdateWidget(covariant PostCard old) {
@@ -52,6 +71,8 @@ class _PostCardState extends State<PostCard> {
   }
 
   Api get api => apiOf(context);
+  bool get mine => p['mine'] == true;
+  bool get official => p['author']?['official'] == true;
 
   Future<void> _toggleSupport() async {
     if (busy) return;
@@ -78,32 +99,43 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _menu() async {
-    final mine = p['mine'] == true;
     final choice = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
+      showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (mine)
+            ListTile(
+              leading: const IconBadge(Icons.insights_rounded, color: C.community, size: 36),
+              title: const Text('Views and supports'),
+              onTap: () => Navigator.pop(c, 'insights'),
+            ),
           ListTile(
-            leading: const Icon(Icons.event_available_outlined, color: C.accent),
+            leading: const IconBadge(Icons.event_available_rounded, color: C.plans, size: 36),
             title: const Text('Plan this with a group'),
-            subtitle: const Text('Start a plan from this idea'),
+            subtitle: const Text('Start a plan from this post'),
             onTap: () => Navigator.pop(c, 'plan'),
           ),
           if (mine)
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: C.errInk),
+              leading: const IconBadge(Icons.delete_outline_rounded, color: C.err, size: 36),
               title: const Text('Delete post', style: TextStyle(color: C.errInk)),
               onTap: () => Navigator.pop(c, 'delete'),
             )
           else ...[
-            ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Report post'), onTap: () => Navigator.pop(c, 'report')),
             ListTile(
-              leading: const Icon(Icons.block),
-              title: Text('Hide posts from ${firstName(p['author'])}'),
-              subtitle: const Text('Blocks them. You won\'t see their posts or messages.'),
-              onTap: () => Navigator.pop(c, 'block'),
+              leading: const IconBadge(Icons.flag_outlined, color: C.activity, size: 36),
+              title: const Text('Report post'),
+              onTap: () => Navigator.pop(c, 'report'),
             ),
+            if (!official)
+              ListTile(
+                leading: const IconBadge(Icons.block_rounded, color: C.text2, size: 36),
+                title: Text('Hide posts from ${firstName(p['author'])}'),
+                subtitle: const Text('Blocks them. You won\'t see their posts or messages.'),
+                onTap: () => Navigator.pop(c, 'block'),
+              ),
           ],
         ]),
       ),
@@ -111,6 +143,8 @@ class _PostCardState extends State<PostCard> {
     if (choice == null || !mounted) return;
     try {
       switch (choice) {
+        case 'insights':
+          await showPostInsights(context, p);
         case 'plan':
           await planFromPost(context, p);
         case 'delete':
@@ -137,111 +171,297 @@ class _PostCardState extends State<PostCard> {
 
   @override
   Widget build(BuildContext context) {
-    final topic = topicOf(p['topic']);
     final open = widget.full ? null : () => context.push('/posts/${p['id']}').then((r) => r is Map ? widget.onChanged?.call(r) : null);
     final supported = p['supported'] == true;
-    return AppCard(gap: 10, onTap: open, children: [
-      Row(children: [
-        Avatar.of(p['author'], size: 40),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(p['mine'] == true ? '${p['author']['name']} (you)' : p['author']['name'], style: T.body.copyWith(fontWeight: FontWeight.w800)),
-            Row(children: [
-              Icon(p['visibility'] == 'PUBLIC' ? Icons.public : Icons.group_outlined, size: 13, color: C.text2),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text('${p['visibility'] == 'PUBLIC' ? 'Everyone' : p['groupName'] ?? 'Group'} · ${fmtAgo(p['createdAt'])}',
-                    style: T.cap.copyWith(fontSize: 12.5), overflow: TextOverflow.ellipsis),
+    final (audIcon, audLabel) = audienceOf(p);
+    final body = p['body'] as String?;
+    final long = body != null && (body.length > 280 || '\n'.allMatches(body).length > 5);
+    final clamp = !widget.full && !expanded && long;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: S.card,
+        border: official ? Border.all(color: C.tint(C.accent, 0.35), width: 1.2) : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: open,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (official)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                decoration: BoxDecoration(gradient: LinearGradient(colors: [C.tint(C.accent, 0.16), C.tint(C.accentBright, 0.06)])),
+                child: Row(children: [
+                  const Icon(Icons.campaign_rounded, size: 16, color: C.accentInk),
+                  const SizedBox(width: 6),
+                  Text('From the Jhamgat team', style: T.cap.copyWith(color: C.accentInk, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                ]),
               ),
-            ]),
+            // Header: who, who can see it, when.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 4, 0),
+              child: Row(children: [
+                Avatar.of(p['author'], size: 44),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    PersonName(p['author'], suffix: mine ? ' · You' : null, style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                    const SizedBox(height: 2),
+                    Row(children: [
+                      Text(fmtAgo(p['createdAt']), style: T.cap.copyWith(fontSize: 12.5)),
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text('·', style: T.cap)),
+                      Icon(audIcon, size: 13, color: C.text2),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(audLabel, style: T.cap.copyWith(fontSize: 12.5), overflow: TextOverflow.ellipsis)),
+                    ]),
+                  ]),
+                ),
+                IconButton(tooltip: 'More', icon: const Icon(Icons.more_horiz_rounded, color: C.text2), onPressed: _menu),
+              ]),
+            ),
+            if (p['hidden'] == true)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
+                child: Note(tone: Tone.err, icon: Icons.visibility_off_outlined, text: 'Hidden by our team. Only you can see this post.'),
+              ),
+            if (body != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(body,
+                      style: T.body.copyWith(fontSize: body.length < 90 && p['imageFileId'] == null ? 18 : 15.5, height: 1.45,
+                          fontWeight: body.length < 90 && p['imageFileId'] == null ? FontWeight.w600 : FontWeight.w400),
+                      maxLines: clamp ? 6 : null,
+                      overflow: clamp ? TextOverflow.ellipsis : null),
+                  if (clamp)
+                    GestureDetector(
+                      onTap: () => setState(() => expanded = true),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('See more', style: T.cap.copyWith(color: C.text, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                ]),
+              ),
+            if (p['imageFileId'] != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: Semantics(
+                  button: true,
+                  label: 'Photo. Tap to view full screen',
+                  child: GestureDetector(
+                    onTap: () => openPhoto(context, api.fileUrl(p['imageFileId']),
+                        headers: api.authHeaders, title: '${p['author']?['name'] ?? ''}', subtitle: fmtAgo(p['createdAt'])),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      // The whole photo in its own shape; very tall ones are trimmed in the feed and shown whole when tapped.
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: widget.full ? 560 : 420, minHeight: 120),
+                        child: Image.network(api.fileUrl(p['imageFileId']), headers: api.authHeaders, width: double.infinity, fit: BoxFit.cover,
+                            loadingBuilder: (c, child, progress) => progress == null ? child : Container(height: 220, color: C.neutralBg),
+                            errorBuilder: (c, e, s) => const SizedBox.shrink()),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (mine) _Insights(post: p, onTap: () => showPostInsights(context, p)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Row(children: [
+                _Action(
+                  icon: supported ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  label: supported ? 'Supported' : 'Support',
+                  count: (p['supportCount'] as num).toInt(),
+                  active: supported,
+                  onTap: _toggleSupport,
+                  semantics: supported ? 'Remove your support' : 'Support this post',
+                ),
+                _Action(
+                  icon: Icons.mode_comment_outlined,
+                  label: 'Comment',
+                  count: (p['commentCount'] as num).toInt(),
+                  color: C.chat,
+                  onTap: open ?? () {},
+                  semantics: 'Comments',
+                ),
+              ]),
+            ),
           ]),
         ),
-        IconButton(tooltip: 'More', icon: const Icon(Icons.more_horiz, color: C.text2), onPressed: _menu),
-      ]),
-      if (p['hidden'] == true) const Note(tone: Tone.err, icon: Icons.visibility_off_outlined, text: 'Hidden by our team. Only you can see this post.'),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        Tag(topic.$2, icon: topic.$3, color: topicColor(topic.$1)),
-        if (p['place'] != null) Tag(p['place'], icon: Icons.place_rounded, color: C.err),
-      ]),
-      if (p['body'] != null)
-        Text(p['body'], style: T.body.copyWith(height: 1.4), maxLines: widget.full ? null : 6, overflow: widget.full ? null : TextOverflow.ellipsis),
-      if (p['imageFileId'] != null)
-        Semantics(
-          button: true,
-          label: 'Photo. Tap to view full screen',
-          child: GestureDetector(
-            onTap: () => openPhoto(context, api.fileUrl(p['imageFileId']),
-                headers: api.authHeaders, title: '${p['author']?['name'] ?? ''}', subtitle: fmtAgo(p['createdAt'])),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              // The whole photo in its own shape; very tall ones are trimmed in the feed and shown whole when tapped.
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: widget.full ? 560 : 420),
-                child: Image.network(api.fileUrl(p['imageFileId']), headers: api.authHeaders, width: double.infinity, fit: BoxFit.cover,
-                    errorBuilder: (c, e, s) => const SizedBox.shrink()),
-              ),
-            ),
+      ),
+    );
+  }
+}
+
+/// For my own posts: how many saw it and supported it, at a glance.
+class _Insights extends StatelessWidget {
+  const _Insights({required this.post, required this.onTap});
+  final Map post;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final views = (post['viewCount'] as num?)?.toInt() ?? 0;
+    final supports = (post['supportCount'] as num?)?.toInt() ?? 0;
+    Widget stat(IconData i, int n, String one, String many, Color c) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(i, size: 16, color: c),
+          const SizedBox(width: 5),
+          Text('$n', style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14)),
+          const SizedBox(width: 3),
+          Text(n == 1 ? one : many, style: T.cap.copyWith(fontSize: 12.5)),
+        ]);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Material(
+        color: C.tint(C.community, 0.07),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(children: [
+              stat(Icons.visibility_rounded, views, 'view', 'views', C.chat),
+              const SizedBox(width: 16),
+              stat(Icons.favorite_rounded, supports, 'support', 'supports', C.community),
+              const Spacer(),
+              Text('Insights', style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.community)),
+              const Icon(Icons.chevron_right_rounded, size: 18, color: C.community),
+            ]),
           ),
         ),
-      Row(children: [
-        _Action(
-          icon: supported ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          label: '${p['supportCount']} ${p['supportCount'] == 1 ? 'support' : 'supports'}',
-          active: supported,
-          onTap: _toggleSupport,
-          semantics: supported ? 'Remove your support' : 'Support this post',
-        ),
-        const SizedBox(width: 8),
-        _Action(
-          icon: Icons.mode_comment_rounded,
-          color: C.chat,
-          label: '${p['commentCount']} ${p['commentCount'] == 1 ? 'comment' : 'comments'}',
-          onTap: open,
-          semantics: 'Comments',
-        ),
-      ]),
-    ]);
+      ),
+    );
   }
 }
 
 class _Action extends StatelessWidget {
-  const _Action({required this.icon, required this.label, required this.onTap, required this.semantics, this.active = false, this.color = C.community});
+  const _Action({required this.icon, required this.label, required this.count, required this.onTap, required this.semantics,
+      this.active = false, this.color = C.community});
   final Color color;
   final IconData icon;
   final String label;
-  final VoidCallback? onTap;
+  final int count;
+  final VoidCallback onTap;
   final String semantics;
   final bool active;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: semantics,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: active ? color : C.tint(color, 0.1), borderRadius: BorderRadius.circular(20)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                transitionBuilder: (child, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: child),
-                child: Icon(icon, key: ValueKey(active), size: 18, color: active ? Colors.white : color),
-              ),
-              const SizedBox(width: 6),
-              Text(label, style: T.cap.copyWith(color: active ? Colors.white : Color.lerp(color, Colors.black, 0.3), fontWeight: FontWeight.w700)),
-            ]),
+  Widget build(BuildContext context) => Expanded(
+        child: Semantics(
+          button: true,
+          label: '$semantics, $count',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  transitionBuilder: (child, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: child),
+                  child: Icon(icon, key: ValueKey(active), size: 21, color: active ? color : C.text2),
+                ),
+                const SizedBox(width: 7),
+                Text(label, style: T.body.copyWith(fontSize: 14, fontWeight: FontWeight.w700, color: active ? color : C.text3)),
+                if (count > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                    decoration: BoxDecoration(color: active ? C.tint(color, 0.16) : C.neutralBg, borderRadius: BorderRadius.circular(10)),
+                    child: Text('$count', style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: active ? color : C.text2)),
+                  ),
+                ],
+              ]),
+            ),
           ),
         ),
       );
 }
 
+/// Views, supports and who supported: only for the post's author.
+Future<void> showPostInsights(BuildContext context, Map p) async {
+  final api = apiOf(context);
+  await showModalBottomSheet(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      maxChildSize: 0.92,
+      builder: (c, scroll) => FutureBuilder(
+        future: api.get('/api/posts/${p['id']}/insights'),
+        builder: (c, snap) {
+          if (snap.hasError) return Padding(padding: const EdgeInsets.all(24), child: Text('Couldn\'t load. Try again.', style: T.cap));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final d = snap.data as Map;
+          final supporters = d['supporters'] as List;
+          Widget tile(IconData i, Color col, num n, String label) => Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                  decoration: BoxDecoration(color: C.tint(col, 0.09), borderRadius: BorderRadius.circular(18)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(i, color: col, size: 22),
+                    const SizedBox(height: 8),
+                    Text('$n', style: T.big.copyWith(fontSize: 26)),
+                    Text(label, style: T.cap),
+                  ]),
+                ),
+              );
+          return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+            Text('Post insights', style: T.t2),
+            if (d['audienceCount'] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('Shared with ${d['audienceCount']} ${d['audienceCount'] == 1 ? 'person' : 'people'} on Jhamgat', style: T.cap),
+              ),
+            const Gap(14),
+            Row(children: [
+              tile(Icons.visibility_rounded, C.chat, d['viewCount'] ?? 0, 'Views'),
+              const SizedBox(width: 10),
+              tile(Icons.favorite_rounded, C.community, d['supportCount'] ?? 0, 'Supports'),
+              const SizedBox(width: 10),
+              tile(Icons.mode_comment_rounded, C.plans, d['commentCount'] ?? 0, 'Comments'),
+            ]),
+            const Gap(18),
+            SectionLabel(supporters.isEmpty ? 'Supported by' : 'Supported by · ${supporters.length}'),
+            const Gap(4),
+            if (supporters.isEmpty)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text('No supports yet.', style: T.cap))
+            else
+              for (final s in supporters)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Stack(clipBehavior: Clip.none, children: [
+                    Avatar.of(s['user'], size: 40),
+                    const Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: CircleAvatar(radius: 9, backgroundColor: Colors.white, child: Icon(Icons.favorite_rounded, size: 12, color: C.community)),
+                    ),
+                  ]),
+                  title: PersonName(s['user']),
+                  trailing: Text(fmtAgo(s['at']), style: T.cap.copyWith(fontSize: 12)),
+                ),
+            const Gap(8),
+            Text('Views count each person once. Only you can see these numbers.', style: T.cap.copyWith(fontSize: 12)),
+          ]);
+        },
+      ),
+    ),
+  );
+}
+
 /// "Plan this": pick one of your groups and open a new plan pre-filled from the post.
 Future<void> planFromPost(BuildContext context, Map p) async {
-  final groups = await apiOf(context).get('/api/groups') as List;
+  final groups = (await apiOf(context).get('/api/groups') as List).where((g) => g['kind'] != 'DIRECT' && g['archived'] != true).toList();
   if (!context.mounted) return;
   if (groups.isEmpty) {
     toast(context, 'Create or join a group first, then plan it together.');
@@ -252,22 +472,23 @@ Future<void> planFromPost(BuildContext context, Map p) async {
       : await showModalBottomSheet<Map>(
           context: context,
           useRootNavigator: true,
+          showDragHandle: true,
           builder: (c) => SafeArea(
             child: ListView(shrinkWrap: true, children: [
               Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Plan it with which group?', style: T.t2)),
               for (final g in groups)
-                ListTile(leading: const Icon(Icons.group_outlined), title: Text(g['name']), onTap: () => Navigator.pop(c, g as Map)),
+                ListTile(leading: Avatar(g['name'].toString().substring(0, 1).toUpperCase(), label: g['name']), title: Text(g['name']), onTap: () => Navigator.pop(c, g as Map)),
             ]),
           ),
         );
   if (g == null || !context.mounted) return;
-  final topic = topicOf(p['topic']);
   final body = (p['body'] as String?) ?? '';
-  final title = p['place'] != null ? '${topic.$1 == 'FOOD' ? 'Eat at' : 'Go to'} ${p['place']}' : (body.length > 40 ? '${body.substring(0, 40)}…' : body);
+  final firstLine = body.split('\n').first;
+  final title = firstLine.length > 40 ? '${firstLine.substring(0, 40)}…' : firstLine;
   context.push(Uri(path: '/groups/${g['id']}/outings/new', queryParameters: {
     'title': title,
     if (p['place'] != null) 'location': p['place'],
-    'notes': 'From a community post by ${firstName(p['author'])}: $body',
-    'type': switch (topic.$1) { 'FOOD' => 'DINNER', 'TRIP' => 'TRIP', _ => 'OTHER' },
+    'notes': 'From a post by ${firstName(p['author'])}: $body',
+    'type': 'OTHER',
   }).toString());
 }

@@ -517,7 +517,14 @@ class _ChatViewState extends State<ChatView> {
     }
     final pinned = messages.where((m) => m['pinned'] == true && m['deleted'] != true).toList();
     final items = <Widget>[];
+    DateTime? lastDay;
     for (final m in messages) {
+      final at = DateTime.tryParse('${m['createdAt']}')?.toLocal();
+      if (at != null) {
+        final day = DateTime(at.year, at.month, at.day);
+        if (lastDay == null || day != lastDay) items.add(_dayChip(day));
+        lastDay = day;
+      }
       if (_newFrom != null && m['id'] == _newFrom) items.add(_newMessagesLine());
       items.add(_message(m));
     }
@@ -761,12 +768,45 @@ class _ChatViewState extends State<ChatView> {
         ),
       );
 
+  /// "Today", "Yesterday", "Monday", or the date, between days.
+  Widget _dayChip(DateTime day) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = today.difference(day).inDays;
+    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final label = diff == 0
+        ? 'Today'
+        : diff == 1
+            ? 'Yesterday'
+            : diff < 7
+                ? weekdays[day.weekday - 1]
+                : '${day.day} ${months[day.month - 1]}${day.year == now.year ? '' : ' ${day.year}'}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(color: _theme.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+          child: Text(label, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: Color.lerp(_theme.accent, Colors.black, 0.35))),
+        ),
+      ),
+    );
+  }
+
   Widget _message(Map<String, dynamic> m) {
     final kind = m['kind'];
     if (kind == 'SYSTEM') {
+      // Events ("You created Trip", calls) as soft pills in the middle, like WhatsApp.
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 24),
-        child: Text(m['body'] ?? '', textAlign: TextAlign.center, style: T.cap),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 28),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(12), boxShadow: S.card),
+            child: Text(m['body'] ?? '', textAlign: TextAlign.center, style: T.cap.copyWith(fontSize: 12.5, color: C.text3)),
+          ),
+        ),
       );
     }
     if (m['deleted'] == true) {

@@ -119,7 +119,7 @@ class MoneyText extends StatelessWidget {
 // ---------------------------------------------------------------- basics
 
 class Avatar extends StatelessWidget {
-  const Avatar(this.initials, {super.key, this.size = 36, this.label, this.photoId});
+  const Avatar(this.initials, {super.key, this.size = 36, this.label, this.photoId, this.official = false});
   final String initials;
   final double size;
   final String? label;
@@ -127,11 +127,27 @@ class Avatar extends StatelessWidget {
   /// Profile photo file id; initials are shown while it loads, if it fails, or when there's none.
   final int? photoId;
 
+  /// The Jhamgat team's account: the brand mark instead of initials.
+  final bool official;
+
   static Avatar of(dynamic user, {double size = 36}) => Avatar((user?['initials'] ?? '?').toString(),
-      size: size, label: user?['name']?.toString(), photoId: (user?['avatarFileId'] as num?)?.toInt());
+      size: size, label: user?['name']?.toString(), photoId: (user?['avatarFileId'] as num?)?.toInt(), official: user?['official'] == true);
 
   @override
   Widget build(BuildContext context) {
+    if (official && photoId == null) {
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Container(
+          width: size,
+          height: size,
+          padding: EdgeInsets.all(size * 0.2),
+          decoration: const BoxDecoration(shape: BoxShape.circle, gradient: C.brandGradient),
+          child: Image.asset('assets/brand/symbol.png', color: Colors.white),
+        ),
+      );
+    }
     // Every person and group gets their own colour, so faces are easy to pick out in lists and chat.
     final (a, b) = C.personPair(label ?? initials);
     final fallback = Container(
@@ -165,6 +181,39 @@ class Avatar extends StatelessWidget {
     }
     return Semantics(label: label, excludeSemantics: true, child: SizedBox(width: size, height: size, child: child));
   }
+}
+
+/// A person's name with the blue verified tick when the account is verified (like the Jhamgat account).
+class PersonName extends StatelessWidget {
+  const PersonName(this.user, {super.key, this.style, this.suffix});
+  final dynamic user;
+  final TextStyle? style;
+
+  /// e.g. " (you)".
+  final String? suffix;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = style ?? T.body.copyWith(fontWeight: FontWeight.w800);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: Text('${user?['name'] ?? ''}${suffix ?? ''}', style: st, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      if (user?['verified'] == true) ...[
+        const SizedBox(width: 4),
+        VerifiedTick(size: (st.fontSize ?? 15) + 1),
+      ],
+    ]);
+  }
+}
+
+class VerifiedTick extends StatelessWidget {
+  const VerifiedTick({super.key, this.size = 16});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Verified',
+        child: Icon(Icons.verified_rounded, size: size, color: const Color(0xFF1D9BF0)),
+      );
 }
 
 /// Rounded square with a coloured icon, for list rows and section headers.

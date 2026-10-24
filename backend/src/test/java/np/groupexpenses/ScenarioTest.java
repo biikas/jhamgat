@@ -244,20 +244,35 @@ class ScenarioTest {
         String outsider = login("9800000005"); // Nisha: not in Friday Friends
         long gid = call(bikash, "GET", "/api/groups", null, 200).get(0).get("id").asLong();
 
-        long pub = call(bikash, "POST", "/api/posts", "{\"body\":\"Best momo in Thamel?\",\"topic\":\"FOOD\",\"visibility\":\"PUBLIC\",\"place\":\"Thamel\"}", 200).get("id").asLong();
-        long grp = call(bikash, "POST", "/api/posts", "{\"body\":\"Pokhara again in December?\",\"topic\":\"PLAN_IDEA\",\"visibility\":\"GROUP\",\"groupId\":" + gid + "}", 200).get("id").asLong();
-        // Only members can post to a group.
-        call(outsider, "POST", "/api/posts", "{\"body\":\"x\",\"visibility\":\"GROUP\",\"groupId\":" + gid + "}", 404);
-        call(bikash, "POST", "/api/posts", "{\"body\":\"  \"}", 400);
+        long milanId = call(milan, "GET", "/api/me", null, 200).get("id").asLong();
+        long outsiderId = call(outsider, "GET", "/api/me", null, 200).get("id").asLong();
+        // Posts go to the author's contacts (or chosen contacts), like WhatsApp status.
+        long pub = call(bikash, "POST", "/api/posts", "{\"body\":\"Best momo in Thamel?\",\"visibility\":\"CONTACTS\",\"audienceIds\":["
+                + milanId + "," + outsiderId + "]}", 200).get("id").asLong();
+        long grp = call(bikash, "POST", "/api/posts", "{\"body\":\"Pokhara again in December?\",\"visibility\":\"SELECTED\",\"audienceIds\":["
+                + milanId + "]}", 200).get("id").asLong();
+        // Everyone-posts are only for the Jhamgat account; group posts are gone; an empty audience is refused.
+        call(bikash, "POST", "/api/posts", "{\"body\":\"x\",\"visibility\":\"PUBLIC\"}", 400);
+        call(outsider, "POST", "/api/posts", "{\"body\":\"x\",\"visibility\":\"GROUP\",\"groupId\":" + gid + "}", 400);
+        call(bikash, "POST", "/api/posts", "{\"body\":\"x\",\"visibility\":\"SELECTED\",\"audienceIds\":[]}", 400);
+        call(bikash, "POST", "/api/posts", "{\"body\":\"  \",\"visibility\":\"CONTACTS\",\"audienceIds\":[" + milanId + "]}", 400);
 
-        // Visibility: the outsider sees the public post only; the member sees both.
+        // Visibility: the outsider was only in the contacts post; Milan sees both.
         String outFeed = call(outsider, "GET", "/api/feed", null, 200).toString();
-        assertTrue(outFeed.contains("Best momo") && !outFeed.contains("Pokhara again"));
+        assertTrue(outFeed.contains("Best momo") && !outFeed.contains("Pokhara again"), outFeed);
         call(outsider, "GET", "/api/posts/" + grp, null, 404);
         String memberFeed = call(milan, "GET", "/api/feed", null, 200).toString();
         assertTrue(memberFeed.contains("Best momo") && memberFeed.contains("Pokhara again"));
-        assertTrue(call(milan, "GET", "/api/feed?scope=GROUPS", null, 200).toString().contains("Pokhara again"));
-        assertFalse(call(milan, "GET", "/api/feed?scope=PUBLIC", null, 200).toString().contains("Pokhara again"));
+        assertTrue(call(bikash, "GET", "/api/feed", null, 200).toString().contains("Pokhara again")); // my own posts too
+
+        // Views: each person once, never the author, only posts they can see; only the author sees the count.
+        call(milan, "POST", "/api/posts/views", "{\"ids\":[" + pub + "," + grp + "," + pub + "]}", 200);
+        call(milan, "POST", "/api/posts/views", "{\"ids\":[" + pub + "]}", 200);
+        call(outsider, "POST", "/api/posts/views", "{\"ids\":[" + pub + "," + grp + "]}", 200);
+        call(bikash, "POST", "/api/posts/views", "{\"ids\":[" + pub + "]}", 200);
+        assertEquals(2, call(bikash, "GET", "/api/posts/" + pub, null, 200).get("viewCount").asInt());
+        assertEquals(1, call(bikash, "GET", "/api/posts/" + grp, null, 200).get("viewCount").asInt());
+        assertTrue(call(milan, "GET", "/api/posts/" + pub, null, 200).get("viewCount") == null);
 
         // Support is a toggle and counts once per person, even on double taps.
         call(milan, "POST", "/api/posts/" + pub + "/support", null, 200);
@@ -265,6 +280,10 @@ class ScenarioTest {
         assertEquals(2, call(outsider, "POST", "/api/posts/" + pub + "/support", null, 200).get("supportCount").asInt());
         assertEquals(1, call(outsider, "DELETE", "/api/posts/" + pub + "/support", null, 200).get("supportCount").asInt());
         assertTrue(call(milan, "GET", "/api/posts/" + pub, null, 200).get("supported").asBoolean());
+        JsonNode insights = call(bikash, "GET", "/api/posts/" + pub + "/insights", null, 200);
+        assertEquals(1, insights.get("supporters").size());
+        assertEquals(2, insights.get("viewCount").asInt());
+        call(milan, "GET", "/api/posts/" + pub + "/insights", null, 404);
 
         // Comments: visible to viewers, counted, and the author is notified.
         JsonNode d = call(outsider, "POST", "/api/posts/" + pub + "/comments", "{\"body\":\"Try the place near Chhetrapati\"}", 200);
@@ -357,5 +376,44 @@ class ScenarioTest {
         call(milan, "GET", "/api/messages/" + mid + "/seen", null, 403);
         // Reading never goes backwards.
         assertEquals(mid, call(milan, "POST", "/api/groups/" + gid + "/read", "{\"messageId\":" + before.get(0).get("id").asLong() + "}", 200).get("lastReadId").asLong());
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(9)
+    void chatSaysYouAndNeedsYouCanLeaveTheDashboard() throws Exception {
+        String bikash = login("9800000001");
+        String milan = login("9800000003");
+        long gid = 0;
+        for (JsonNode g : call(bikash, "GET", "/api/groups", null, 200)) if (g.get("name").asText().equals("Friday Friends")) gid = g.get("id").asLong();
+
+        // My own last message reads "You: …" in the chat list; others see my name.
+        call(bikash, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"See you at 7\"}", 200);
+        for (JsonNode g : call(bikash, "GET", "/api/groups", null, 200)) {
+            if (g.get("id").asLong() == gid) assertEquals("You: See you at 7", g.get("lastMessage").get("text").asText());
+        }
+        for (JsonNode g : call(milan, "GET", "/api/groups", null, 200)) {
+            if (g.get("id").asLong() == gid) assertTrue(g.get("lastMessage").get("text").asText().endsWith(": See you at 7"));
+        }
+        // System lines say "You" to the person who did it.
+        call(bikash, "POST", "/api/groups/" + gid + "/appearance", "{\"name\":\"Friday Friends!\"}", 200);
+        JsonNode mine = call(bikash, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        assertTrue(mine.get(mine.size() - 1).get("body").asText().startsWith("You changed the group name"), mine.get(mine.size() - 1).toString());
+        JsonNode theirs = call(milan, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        assertTrue(theirs.get(theirs.size() - 1).get("body").asText().startsWith("Bikash changed the group name"));
+        call(bikash, "POST", "/api/groups/" + gid + "/appearance", "{\"name\":\"Friday Friends\"}", 200);
+
+        // Needs you: an item removed from the Dashboard stays in its chat; undo brings it back.
+        JsonNode home = call(milan, "GET", "/api/home", null, 200);
+        JsonNode item = null;
+        for (JsonNode a : home.get("attention")) if (a.get("groupId").asLong() == gid) item = a;
+        assertNotNull(item, home.toString());
+        String key = item.get("key").asText();
+        call(milan, "POST", "/api/home/dismiss", "{\"key\":\"" + key + "\"}", 200);
+        call(milan, "POST", "/api/home/dismiss", "{\"key\":\"" + key + "\"}", 200); // double tap
+        assertFalse(call(milan, "GET", "/api/home", null, 200).get("attention").toString().contains(key));
+        assertTrue(call(milan, "GET", "/api/groups/" + gid + "/needs-you", null, 200).get("attention").toString().contains(key));
+        call(milan, "POST", "/api/home/undismiss", "{\"key\":\"" + key + "\"}", 200);
+        assertTrue(call(milan, "GET", "/api/home", null, 200).get("attention").toString().contains(key));
+        call(login("9800000005"), "GET", "/api/groups/" + gid + "/needs-you", null, 404);
     }
 }

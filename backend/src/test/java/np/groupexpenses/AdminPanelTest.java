@@ -89,11 +89,13 @@ class AdminPanelTest {
         page(admin, "/admin/tickets/" + ticketId, 200);
 
         // Community moderation: hide a public post; its author still sees it, others don't.
-        long postId = call(token, "POST", "/api/posts", "{\"body\":\"Cheap flights to Pokhara\",\"visibility\":\"PUBLIC\"}").get("id").asLong();
+        String other = appLogin("9800000004");
+        long otherId = call(other, "GET", "/api/me", null).get("id").asLong();
+        long postId = call(token, "POST", "/api/posts", "{\"body\":\"Cheap flights to Pokhara\",\"visibility\":\"CONTACTS\",\"audienceIds\":[" + otherId + "]}").get("id").asLong();
+        assertEquals(200, mvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + other)).andReturn().getResponse().getStatus());
         page(admin, "/admin/community/" + postId, 200);
         mvc.perform(post("/admin/community/" + postId + "/hide").session(admin).with(csrf()).param("reason", "Spam link")).andReturn();
         assertTrue(call(token, "GET", "/api/posts/" + postId, null).get("hidden").asBoolean());
-        String other = appLogin("9800000052");
         assertEquals(404, mvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + other)).andReturn().getResponse().getStatus());
         long reportPost = call(other, "POST", "/api/reports", "{\"targetType\":\"POST\",\"targetId\":" + postId + ",\"reason\":\"x\"}").get("id").asLong();
         page(admin, "/admin/reports/" + reportPost, 200);
@@ -151,6 +153,31 @@ class AdminPanelTest {
         assertTrue(String.valueOf(sent.getFlashMap().get("ok")).startsWith("Sent to "), String.valueOf(sent.getFlashMap()));
         assertTrue(call(phoneUser, "GET", "/api/activity", null).toString().contains("Voice calls are here"));
         assertTrue(body(admin, "/admin/notifications").contains("Voice calls are here"));
+        // Official posts: published from the panel, everyone sees them from the verified Jhamgat account.
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/admin/community/official")
+                .file(new org.springframework.mock.web.MockMultipartFile("photo", "news.png", "image/png", new byte[]{(byte) 0x89, 'P', 'N', 'G', 1, 2, 3}))
+                .param("body", "Happy Tihar from Jhamgat").session(admin).with(csrf())).andReturn();
+        JsonNode feed = call(phoneUser, "GET", "/api/feed", null);
+        JsonNode official = feed.get("posts").get(0);
+        assertEquals("Happy Tihar from Jhamgat", official.get("body").asText(), feed.toString());
+        assertTrue(official.get("author").get("verified").asBoolean());
+        assertEquals("Jhamgat", official.get("author").get("name").asText());
+        assertFalse(official.get("imageFileId").isNull());
+        assertEquals(200, mvc.perform(get("/api/files/" + official.get("imageFileId").asLong()).header("Authorization", "Bearer " + phoneUser))
+                .andReturn().getResponse().getStatus());
+        // Nobody can open a chat with it.
+        assertEquals(400, mvc.perform(post("/api/chats/direct").header("Authorization", "Bearer " + phoneUser).contentType("application/json")
+                .content("{\"userId\":" + official.get("author").get("id").asLong() + "}")).andReturn().getResponse().getStatus());
+
+        // App versions: set in the panel, read by the app without signing in.
+        mvc.perform(post("/admin/system/app-version").session(admin).with(csrf()).param("minVersionCode", "15").param("latestVersionCode", "16")
+                .param("message", "New news feed")).andReturn();
+        String version = mvc.perform(get("/api/app/version")).andReturn().getResponse().getContentAsString();
+        assertTrue(version.contains("\"minVersionCode\":15") && version.contains("\"latestVersionCode\":16") && version.contains("New news feed"), version);
+        assertEquals(302, mvc.perform(post("/admin/system/app-version").session(support).with(csrf()).param("minVersionCode", "1").param("latestVersionCode", "1"))
+                .andReturn().getResponse().getStatus());
+        assertTrue(mvc.perform(get("/api/app/version")).andReturn().getResponse().getContentAsString().contains("\"minVersionCode\":15"));
+
         // My Money: the user page shows usage only, never names or amounts.
         long phoneUserId = users.findByPhone("+9779800000002").orElseThrow().getId();
         assertTrue(body(admin, "/admin/users/" + phoneUserId).contains("Not turned on."));

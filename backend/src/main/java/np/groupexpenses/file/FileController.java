@@ -65,8 +65,9 @@ public class FileController {
             case PROOF -> claims.findByProofFileId(f.getId()).stream()
                     .anyMatch(c -> userId.equals(c.getSenderId()) || userId.equals(c.getRecipientId()));
             case QR -> profiles.existsByQrFileId(f.getId()) && sharesGroup(userId, f.getOwnerId());
-            // Profile photos: anyone who shares a group (or a payment) with the person, like their name.
-            case AVATAR -> sharesGroup(userId, f.getOwnerId());
+            // Profile photos: anyone who shares a group (or a payment) with the person, like their name…
+            // …and anyone who sees their posts (contacts, and the verified Jhamgat account for everyone).
+            case AVATAR -> sharesGroup(userId, f.getOwnerId()) || community.seesPostsOf(userId, f.getOwnerId());
             // Community photos: whoever can see the post (public posts: everyone signed in).
             case POST_IMAGE -> community.canViewImage(userId, f.getId());
             case CHAT_IMAGE -> messages.findByImageFileId(f.getId()).stream()

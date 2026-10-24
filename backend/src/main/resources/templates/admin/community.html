@@ -2,8 +2,23 @@
 <html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Community', ~{::main}, 'community')}">
 <body>
 <main>
-  <div class="head"><div><h1>Community</h1>
-    <p class="muted">Posts people share: plan ideas, food spots, trips, money tips and questions. Hide anything that breaks the rules.</p></div></div>
+  <div class="head"><div><h1>News feed</h1>
+    <p class="muted">Posts people share with their contacts, and the official Jhamgat posts everyone sees. Hide anything that breaks the rules.</p></div></div>
+
+  <div class="card">
+    <h2>Post as Jhamgat <span class="badge teal">✓ Verified</span></h2>
+    <p class="muted">Everyone sees it at the top of their news feed, from the official Jhamgat account. It doesn't ring their phones;
+      to notify people too, also send a <a th:href="@{/admin/notifications}">notification</a>.</p>
+    <form method="post" th:action="@{/admin/community/official}" enctype="multipart/form-data"
+          data-confirm="Publish this post to everyone's news feed?">
+      <label for="op-body">Post</label>
+      <textarea id="op-body" name="body" maxlength="2000" placeholder="What's new at Jhamgat?"></textarea>
+      <label for="op-photo">Photo (optional, JPG or PNG)</label>
+      <input id="op-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
+      <p></p>
+      <button class="btn" type="submit">Publish to everyone</button>
+    </form>
+  </div>
   <div class="kpis">
     <div class="kpi"><div class="l">Posts</div><div class="v" th:text="${stats.posts}">0</div><div class="s" th:text="|+${stats.posts7d} in 7 days|">–</div></div>
     <div class="kpi"><div class="l">Comments, 7 days</div><div class="v" th:text="${stats.comments7d}">0</div></div>
@@ -14,9 +29,11 @@
   <form id="filters" class="filters" method="get" th:action="@{/admin/community}">
     <input type="search" name="q" th:value="${q}" placeholder="Text, place or #id" aria-label="Search">
     <select name="visibility" data-autosubmit aria-label="Visibility">
-      <option value="">Public and group</option>
-      <option value="PUBLIC" th:selected="${visibility == 'PUBLIC'}">Public</option>
-      <option value="GROUP" th:selected="${visibility == 'GROUP'}">Group only</option>
+      <option value="">Everyone can see</option>
+      <option value="PUBLIC" th:selected="${visibility == 'PUBLIC'}">Everyone (Jhamgat)</option>
+      <option value="CONTACTS" th:selected="${visibility == 'CONTACTS'}">Contacts</option>
+      <option value="SELECTED" th:selected="${visibility == 'SELECTED'}">Chosen people</option>
+      <option value="GROUP" th:selected="${visibility == 'GROUP'}">Group (older posts)</option>
     </select>
     <select name="status" data-autosubmit aria-label="Status">
       <option value="visible" th:selected="${status == 'visible'}">Visible</option>
@@ -29,21 +46,23 @@
   </form>
   <div class="card flush">
     <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Posted</th><th>By</th><th>Post</th><th>Who sees it</th><th class="num">Supports</th><th class="num">Comments</th><th>Status</th></tr></thead>
+      <thead><tr><th>#</th><th>Posted</th><th>By</th><th>Post</th><th>Who sees it</th><th class="num">Views</th><th class="num">Supports</th><th class="num">Comments</th><th>Status</th></tr></thead>
       <tbody>
       <tr th:each="p : ${page.items}">
         <td class="muted" th:text="${p.id}">1</td>
         <td class="nowrap" th:text="${@fmt.ago(p.createdAt)}">–</td>
         <td><a th:replace="~{admin/parts :: user(${users}, ${p.authorId})}">Name</a></td>
         <td><a th:href="@{/admin/community/{id}(id=${p.id})}" th:text="${p.body != null ? #strings.abbreviate(p.body, 90) : '(photo)'}">Post</a>
-          <div class="muted small" th:text="${@fmt.label(p.topic)} + (${p.place} != null ? ' · ' + ${p.place} : '')">Topic</div></td>
-        <td th:text="${p.visibility == 'PUBLIC' ? 'Everyone' : (groups.get(p.groupId) != null ? groups.get(p.groupId).name : 'Group')}">Everyone</td>
+          <div class="muted small" th:if="${p.place != null}" th:text="${p.place}">Place</div></td>
+        <td th:text="${p.visibility == 'PUBLIC' ? 'Everyone' : p.visibility == 'CONTACTS' ? 'Their contacts' : p.visibility == 'SELECTED' ? 'Chosen people'
+            : (groups.get(p.groupId) != null ? groups.get(p.groupId).name : 'Group')}">Everyone</td>
+        <td class="num" th:text="${p.viewCount}">0</td>
         <td class="num" th:text="${p.supportCount}">0</td>
         <td class="num" th:text="${p.commentCount}">0</td>
         <td><span class="badge bad" th:if="${p.hiddenAt != null}">Hidden</span><span class="badge" th:if="${p.deletedAt != null}">Deleted</span>
           <span class="badge ok" th:if="${p.hiddenAt == null and p.deletedAt == null}">Visible</span></td>
       </tr>
-      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No posts.</td></tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="9" class="empty">No posts.</td></tr>
       </tbody>
     </table></div>
     <div th:replace="~{admin/parts :: pager(${page})}"></div>

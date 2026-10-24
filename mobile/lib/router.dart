@@ -40,6 +40,7 @@ import 'features/payments/report.dart';
 import 'features/community/feed.dart';
 import 'features/community/new_post.dart';
 import 'features/community/post_detail.dart';
+import 'features/profile/avatar_picker.dart';
 import 'features/profile/profile.dart';
 import 'features/profile/receiving.dart';
 import 'features/profile/settings.dart';
@@ -64,6 +65,11 @@ GoRouter buildRouter(Session session) {
         return '/welcome';
       }
       if (session.needsProfile && !state.matchedLocation.startsWith('/setup')) return '/setup/profile';
+      // Everyone needs a photo or an avatar (new people after their name; existing people on their next open).
+      if (!session.needsProfile && session.me != null && session.me!['avatarFileId'] == null
+          && !state.matchedLocation.startsWith('/setup')) {
+        return '/setup/avatar';
+      }
       if (state.matchedLocation.startsWith('/welcome') || state.matchedLocation.startsWith('/login')) {
         final dest = session.pendingDestination;
         session.pendingDestination = null;
@@ -78,6 +84,8 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/recovery', builder: (c, s) => const RecoveryScreen()),
       GoRoute(path: '/setup/profile', builder: (c, s) => const ProfileSetupScreen()),
       GoRoute(path: '/setup/permissions', builder: (c, s) => const PermissionScreen()),
+      GoRoute(path: '/setup/avatar', builder: (c, s) => const AvatarPickerScreen(required: true)),
+      GoRoute(path: '/profile/avatar', builder: (c, s) => const AvatarPickerScreen()),
       GoRoute(path: '/join', builder: (c, s) => const JoinCodeScreen()),
       GoRoute(path: '/join/:code', builder: (c, s) => InvitePreviewScreen(code: s.pathParameters['code']!)),
       StatefulShellRoute.indexedStack(

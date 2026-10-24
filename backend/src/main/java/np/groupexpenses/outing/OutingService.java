@@ -103,7 +103,7 @@ public class OutingService {
         if (!changes.isEmpty() || (in.changeNote() != null && !in.changeNote().isBlank())) {
             String text = users.get(userId).firstName() + " updated " + o.getTitle() + (changes.isEmpty() ? "" : ": " + String.join(", ", changes))
                     + (in.changeNote() == null || in.changeNote().isBlank() ? "" : ". \"" + in.changeNote().trim() + "\"");
-            chat.system(o.getGroupId(), o.getId(), text);
+            chat.system(o.getGroupId(), o.getId(), text, userId);
             for (Rsvp r : rsvps.findByOutingId(o.getId())) {
                 if (r.getUserId().equals(userId) || r.getResponse() == Rsvp.Response.NOT_GOING) continue;
                 activity.notify(r.getUserId(), "PLANS", "PLAN_CHANGED", o.getTitle() + " was updated", text, o.getGroupId(), userId, "OUTING", o.getId(), false);
@@ -166,7 +166,7 @@ public class OutingService {
         boolean hasCosts = expenses.findByOutingIdOrderByExpenseDateAscIdAsc(o.getId()).stream().anyMatch(Expense::isLive);
         String text = users.get(userId).firstName() + " cancelled " + o.getTitle() + (reason == null || reason.isBlank() ? "" : ": \"" + reason.trim() + "\"")
                 + (hasCosts ? ". Bills already added can still be paid." : "");
-        chat.system(o.getGroupId(), o.getId(), text);
+        chat.system(o.getGroupId(), o.getId(), text, userId);
         for (Rsvp r : rsvps.findByOutingId(o.getId())) {
             if (!r.getUserId().equals(userId)) {
                 activity.notify(r.getUserId(), "PLANS", "PLAN_CANCELLED", o.getTitle() + " was cancelled", text, o.getGroupId(), userId, "OUTING", o.getId(), false);
@@ -188,7 +188,7 @@ public class OutingService {
         o.setStatus(Outing.Status.ARCHIVED);
         o.setStatusReason(outstanding > 0 ? "Archived with " + Money.format(outstanding) + " unpaid" : "Archived, all paid");
         outings.save(o);
-        chat.system(o.getGroupId(), o.getId(), users.get(userId).firstName() + " archived " + o.getTitle() + ". Bills and history stay available.");
+        chat.system(o.getGroupId(), o.getId(), users.get(userId).firstName() + " archived " + o.getTitle() + ". Bills and history stay available.", userId);
         return detail(userId, outingId);
     }
 
@@ -210,7 +210,7 @@ public class OutingService {
         o.setPinnedNote(blankToNull(note));
         o.setPinnedBy(userId);
         outings.save(o);
-        if (o.getPinnedNote() != null) chat.system(o.getGroupId(), o.getId(), users.get(userId).firstName() + " pinned: " + o.getPinnedNote());
+        if (o.getPinnedNote() != null) chat.system(o.getGroupId(), o.getId(), users.get(userId).firstName() + " pinned: " + o.getPinnedNote(), userId);
         return detail(userId, outingId);
     }
 

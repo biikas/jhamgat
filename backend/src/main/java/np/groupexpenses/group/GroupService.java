@@ -65,7 +65,7 @@ public class GroupService {
             if (m.isActive()) {
                 v.putAll(money.totals(userId, money.load(List.of(g.getId()))));
                 messages.findFirstByGroupIdOrderByIdDesc(g.getId()).filter(x -> !x.getCreatedAt().isBefore(m.getJoinedAt()))
-                        .ifPresent(msg -> v.put("lastMessage", preview(msg)));
+                        .ifPresent(msg -> v.put("lastMessage", preview(msg, userId, g.isDirect())));
                 long lastRead = chatReads.findByGroupIdAndUserId(g.getId(), userId).map(ChatRead::getLastReadId).orElse(0L);
                 v.put("unreadCount", messages.countByGroupIdAndIdGreaterThanAndSenderIdNotAndCreatedAtAfterAndDeletedAtIsNull(
                         g.getId(), lastRead, userId, m.getJoinedAt() == null ? java.time.Instant.EPOCH : m.getJoinedAt()));
@@ -104,15 +104,22 @@ public class GroupService {
         return v;
     }
 
-    private Map<String, Object> preview(Message msg) {
-        String who = msg.getSenderId() == null ? "" : users.get(msg.getSenderId()).firstName() + ": ";
+    /** The chat list line: "You: …" for my own messages; in a one-to-one chat their messages need no name. */
+    private Map<String, Object> preview(Message msg, Long viewerId, boolean direct) {
+        String who = msg.getSenderId() == null ? "" : viewerId.equals(msg.getSenderId()) ? "You: "
+                : direct ? "" : users.get(msg.getSenderId()).firstName() + ": ";
         String text = msg.getDeletedAt() != null ? "Message deleted" : switch (msg.getKind()) {
             case PLAN -> "Plan · " + msg.getBody();
             case EXPENSE -> "Bill · " + msg.getBody();
             case IMAGE -> "Photo";
+            case SYSTEM -> chat.systemText(msg, viewerId);
             default -> msg.getBody();
         };
-        return Map.of("text", who + text, "at", msg.getCreatedAt());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("text", who + text);
+        out.put("at", msg.getCreatedAt());
+        out.put("mine", viewerId.equals(msg.getSenderId()));
+        return out;
     }
 
     @Transactional
@@ -133,7 +140,7 @@ public class GroupService {
         memberships.save(m);
         newInvite(g, userId, null);
         String creator = users.get(userId).firstName();
-        chat.system(g.getId(), null, creator + " created " + name);
+        chat.system(g.getId(), null, creator + " created " + name, userId);
         if (in.memberIds() != null) addPeople(g, userId, in.memberIds());
         return detail(userId, g.getId());
     }
@@ -144,6 +151,7 @@ public class GroupService {
         if (otherId == null || otherId.equals(userId)) throw ApiException.bad("INVALID_PERSON", "Pick someone else to chat with.");
         User other = users.get(otherId);
         if (other.getDeletedAt() != null || other.getSuspendedAt() != null) throw ApiException.notFound("Person");
+        if (other.isOfficial()) throw ApiException.bad("OFFICIAL", "The Jhamgat account only posts news. For help, use Profile → Help & support.");
         String key = Math.min(userId, otherId) + ":" + Math.max(userId, otherId);
         Group g = groups.findByDirectKey(key).orElse(null);
         if (g == null) {
@@ -222,7 +230,7 @@ public class GroupService {
             activity.notify(id, "GROUP", "ADDED_TO_GROUP", adder + " added you to " + g.getName(), "Say hello, plan together and split bills.",
                     g.getId(), userId, "GROUP", g.getId(), false);
         }
-        if (!added.isEmpty()) chat.system(g.getId(), null, adder + " added " + String.join(", ", added));
+        if (!added.isEmpty()) chat.system(g.getId(), null, adder + " added " + String.join(", ", added), userId);
         if (memberships.findByGroupIdAndStatus(g.getId(), Membership.Status.PENDING).isEmpty()) activity.resolve("GROUP", g.getId(), "JOIN_REQUEST");
         return added;
     }
@@ -237,7 +245,7 @@ public class GroupService {
             String n = validateName(name);
             if (!n.equals(g.getName())) {
                 g.setName(n);
-                chat.system(groupId, null, who + " changed the group name to \"" + n + "\"");
+                chat.system(groupId, null, who + " changed the group name to \"" + n + "\"", userId);
             }
         }
         if (theme != null) {
@@ -245,7 +253,7 @@ public class GroupService {
             if (t != null && !THEMES.containsKey(t)) throw ApiException.bad("THEME", "That theme isn't available.");
             if (!Objects.equals(t, g.getTheme())) {
                 g.setTheme(t);
-                chat.system(groupId, null, t == null ? who + " switched the chat back to the classic look" : who + " changed the chat theme to " + THEMES.get(t));
+                chat.system(groupId, null, t == null ? who + " switched the chat back to the classic look" : who + " changed the chat theme to " + THEMES.get(t), userId);
             }
         }
         groups.save(g);
@@ -297,7 +305,7 @@ public class GroupService {
         Group g = access.group(groupId);
         if (in.name() != null) {
             String n = validateName(in.name());
-            if (!n.equals(g.getName())) chat.system(groupId, null, users.get(userId).firstName() + " changed the group name to \"" + n + "\"");
+            if (!n.equals(g.getName())) chat.system(groupId, null, users.get(userId).firstName() + " changed the group name to \"" + n + "\"", userId);
             g.setName(n);
         }
         if (in.description() != null) g.setDescription(blankToNull(in.description()));
@@ -313,7 +321,7 @@ public class GroupService {
         Group g = access.group(groupId);
         g.setArchivedAt(archive ? Instant.now() : null);
         groups.save(g);
-        chat.system(groupId, null, users.get(userId).firstName() + (archive ? " archived the group. Bills and history stay available." : " reopened the group."));
+        chat.system(groupId, null, users.get(userId).firstName() + (archive ? " archived the group. Bills and history stay available." : " reopened the group."), userId);
     }
 
     @Transactional
@@ -347,7 +355,7 @@ public class GroupService {
         me.setRole(Membership.Role.ADMIN);
         memberships.save(t);
         memberships.save(me);
-        chat.system(groupId, null, users.get(userId).firstName() + " made " + users.get(targetId).firstName() + " the group owner");
+        chat.system(groupId, null, users.get(userId).firstName() + " made " + users.get(targetId).firstName() + " the group owner", userId);
         activity.notify(targetId, "GROUP", "OWNERSHIP", "You now own " + access.group(groupId).getName(), null, groupId, userId, "GROUP", groupId, false);
     }
 
@@ -388,7 +396,7 @@ public class GroupService {
             g.setArchivedAt(Instant.now());
             groups.save(g);
         }
-        chat.system(groupId, null, users.get(userId).firstName() + " left the group");
+        chat.system(groupId, null, users.get(userId).firstName() + " left the group", userId);
         return Map.of("outstandingRecords", hasOutstanding(groupId, userId));
     }
 
@@ -436,7 +444,7 @@ public class GroupService {
         if (approve) {
             t.setStatus(Membership.Status.ACTIVE);
             t.setJoinedAt(Instant.now());
-            chat.system(groupId, null, users.get(targetId).firstName() + " joined");
+            chat.system(groupId, null, users.get(targetId).firstName() + " joined", targetId);
             activity.notify(targetId, "GROUP", "JOIN_APPROVED", "You're in " + g.getName(), "Say hello and see upcoming plans.", groupId, userId, "GROUP", groupId, false);
         } else {
             t.setStatus(Membership.Status.DENIED);
@@ -600,7 +608,7 @@ public class GroupService {
             rs.setUserId(userId);
             rsvps.save(rs);
         }
-        chat.system(g.getId(), null, name + " joined");
+        chat.system(g.getId(), null, name + " joined", userId);
         activity.notify(i.getCreatedBy(), "GROUP", "MEMBER_JOINED", name + " joined " + g.getName(), null, g.getId(), userId, "GROUP", g.getId(), false);
         r.put("result", "JOINED");
         return r;

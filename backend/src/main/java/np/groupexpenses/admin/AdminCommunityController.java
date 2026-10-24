@@ -30,6 +30,7 @@ public class AdminCommunityController {
     private final AdminAuditService audit;
     private final AdminAuditRepository auditLog;
     private final FileService files;
+    private final np.groupexpenses.community.CommunityService community;
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, @RequestParam(required = false) String visibility,
@@ -65,6 +66,23 @@ public class AdminCommunityController {
                 "reports", this.q.count("select count(r) from ContentReport r where r.targetType in ('POST','COMMENT') and r.status in :s",
                         Map.of("s", AdminReportsController.OPEN))));
         return "admin/community";
+    }
+
+    /** A post from the official Jhamgat account, for everyone's news feed. */
+    @PostMapping("/official")
+    public String official(@RequestParam(required = false) String body,
+                           @RequestParam(required = false) org.springframework.web.multipart.MultipartFile photo, RedirectAttributes flash) {
+        try {
+            var account = community.officialAccount();
+            Long imageId = photo == null || photo.isEmpty() ? null : files.store(account.getId(), StoredFile.Purpose.POST_IMAGE, photo).getId();
+            Post p = community.createOfficial(body, imageId);
+            audit.log("OFFICIAL_POST", "POST", p.getId(), p.getBody() == null ? "(photo)" : p.getBody().length() > 120 ? p.getBody().substring(0, 120) + "…" : p.getBody());
+            flash.addFlashAttribute("ok", "Published. It's in everyone's news feed now.");
+            return "redirect:/admin/community/" + p.getId();
+        } catch (np.groupexpenses.common.ApiException e) {
+            flash.addFlashAttribute("error", e.getMessage());
+            return "redirect:/admin/community";
+        }
     }
 
     @GetMapping("/{id}")

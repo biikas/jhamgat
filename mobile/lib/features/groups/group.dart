@@ -9,6 +9,7 @@ import '../../core/widgets.dart';
 import '../outings/outing.dart';
 import 'appearance.dart';
 import 'chat.dart';
+import '../../router.dart' show openRef;
 
 /// Group: Chat (G05) · Outings (G06) · Money (G07). Details, members and settings through the header.
 class GroupScreen extends StatefulWidget {
@@ -128,6 +129,7 @@ class _GroupScreenState extends State<GroupScreen> {
                   : null,
             ),
           ),
+        if (g['restricted'] != true) NeedsYouStrip(groupId: widget.groupId),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Seg<String>(
@@ -499,5 +501,130 @@ class _GroupScreenState extends State<GroupScreen> {
   String _initials(String n) {
     final p = n.split(' ').where((x) => x.isNotEmpty).toList();
     return p.length > 1 ? (p[0][0] + p[1][0]).toUpperCase() : n.substring(0, n.length >= 2 ? 2 : 1).toUpperCase();
+  }
+}
+
+/// What needs me in this chat (bills to pay, payments to confirm, RSVPs…), including items I removed from the
+/// Dashboard. Folded into one line; tap to see them.
+class NeedsYouStrip extends StatefulWidget {
+  const NeedsYouStrip({super.key, required this.groupId});
+  final int groupId;
+
+  @override
+  State<NeedsYouStrip> createState() => _NeedsYouStripState();
+}
+
+class _NeedsYouStripState extends State<NeedsYouStrip> {
+  List items = const [];
+  bool open = false;
+  dynamic _session;
+  int _tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = sessionOf(context);
+    if (!identical(s, _session)) {
+      _session?.removeListener(_onSession);
+      _session = s..addListener(_onSession);
+      _tick = s.changeTick;
+    }
+  }
+
+  void _onSession() {
+    if (_session.changeTick != _tick) {
+      _tick = _session.changeTick as int;
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _session?.removeListener(_onSession);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await apiOf(context).get('/api/groups/${widget.groupId}/needs-you') as Map;
+      if (mounted) setState(() => items = r['attention'] as List);
+    } catch (_) {
+      // Optional; the chat works without it.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: Container(
+          decoration: BoxDecoration(color: C.tint(C.activity, 0.1), borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() => open = !open),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+                child: Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: const BoxDecoration(color: C.activity, shape: BoxShape.circle),
+                    child: const Icon(Icons.bolt_rounded, size: 15, color: Colors.white),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(items.length == 1 ? '${items.first['title']}' : '${items.length} things need you here',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14, color: Color.lerp(C.activity, Colors.black, 0.45))),
+                  ),
+                  if (items.length == 1)
+                    TextButton(
+                      onPressed: () => openRef(context, items.first['refType'], items.first['refId']),
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: Color.lerp(C.activity, Colors.black, 0.35)),
+                      child: const Text('Open'),
+                    )
+                  else
+                    AnimatedRotation(
+                      turns: open ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 250),
+                      child: const Icon(Icons.expand_more_rounded, color: C.text2),
+                    ),
+                ]),
+              ),
+            ),
+            if (open && items.length > 1)
+              for (final it in items)
+                InkWell(
+                  onTap: () => openRef(context, it['refType'], it['refId']),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 12, 10),
+                    child: Row(children: [
+                      if (it['actor'] != null) Avatar.of(it['actor'], size: 30) else const IconBadge(Icons.priority_high_rounded, color: C.activity, size: 30),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${it['title']}', style: T.body.copyWith(fontWeight: FontWeight.w700, fontSize: 14)),
+                          if (it['body'] != null) Text('${it['body']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12)),
+                        ]),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: C.text2),
+                    ]),
+                  ),
+                ),
+          ]),
+        ),
+      ),
+    );
   }
 }

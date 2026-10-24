@@ -37,6 +37,25 @@ public class ChatService {
         return postCard(groupId, outingId, null, Message.Kind.SYSTEM, null, body);
     }
 
+    /** A system line that starts with the actor's first name ("Bikash created Trip"); the actor reads "You created Trip". */
+    public Message system(Long groupId, Long outingId, String body, Long actorId) {
+        Message m = new Message();
+        m.setGroupId(groupId);
+        m.setOutingId(outingId);
+        m.setKind(Message.Kind.SYSTEM);
+        m.setBody(body);
+        m.setActorId(actorId);
+        return messages.save(m);
+    }
+
+    /** The system line as [viewerId] should read it. */
+    public String systemText(Message m, Long viewerId) {
+        String b = m.getBody();
+        if (b == null || m.getActorId() == null || !m.getActorId().equals(viewerId)) return b;
+        String first = users.get(m.getActorId()).firstName();
+        return b.startsWith(first + " ") ? "You" + b.substring(first.length()) : b;
+    }
+
     /**
      * Collapses chat notifications: one unread item per group per person ("Asha messaged you · Friday Friends"),
      * with a count of new messages instead of their text. Reading the chat clears it. Muted members get none unless they're @mentioned.

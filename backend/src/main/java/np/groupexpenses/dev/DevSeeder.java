@@ -75,7 +75,7 @@ public class DevSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         // Only ever seeds an empty database, so restarting never duplicates or overwrites real data.
-        if (users.count() == 0) seedAll();
+        if (users.countByOfficialFalse() == 0) seedAll(); // the Jhamgat account alone doesn't count
     }
 
     /** Empties every application table (never Flyway's history) and re-seeds. Works on H2 and MySQL. */

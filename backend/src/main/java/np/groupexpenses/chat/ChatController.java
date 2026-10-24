@@ -227,7 +227,7 @@ public class ChatController {
             v.put("deleted", m.getDeletedAt() != null);
             boolean hidden = m.getSenderId() != null && blocked.contains(m.getSenderId()) && (m.getKind() == Message.Kind.TEXT || m.getKind() == Message.Kind.IMAGE);
             v.put("blockedSender", hidden);
-            v.put("body", m.getDeletedAt() != null || hidden ? null : m.getBody());
+            v.put("body", m.getDeletedAt() != null || hidden ? null : m.getKind() == Message.Kind.SYSTEM ? chat.systemText(m, viewerId) : m.getBody());
             v.put("imageFileId", hidden ? null : m.getImageFileId());
             v.put("edited", m.getEditedAt() != null);
             v.put("pinned", m.isPinned());
@@ -257,7 +257,7 @@ public class ChatController {
             }
             if (m.getReplyToId() != null) {
                 messages.findById(m.getReplyToId()).filter(r -> r.getGroupId().equals(m.getGroupId())).ifPresent(r -> v.put("replyTo", Map.of("id", r.getId(),
-                        "sender", r.getSenderId() == null ? "" : users.get(r.getSenderId()).firstName(),
+                        "sender", r.getSenderId() == null ? "" : viewerId.equals(r.getSenderId()) ? "You" : users.get(r.getSenderId()).firstName(),
                         "snippet", r.getDeletedAt() != null ? "Deleted message" : r.getBody() == null ? "Photo" : r.getBody().length() > 60 ? r.getBody().substring(0, 57) + "…" : r.getBody())));
             }
             Map<String, long[]> counts = new LinkedHashMap<>();

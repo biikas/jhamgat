@@ -7,6 +7,8 @@ import np.groupexpenses.common.ApiException;
 import np.groupexpenses.community.CommunityEntities.*;
 import static np.groupexpenses.community.CommunityEntities.GROUP;
 import static np.groupexpenses.community.CommunityEntities.PUBLIC;
+import static np.groupexpenses.community.CommunityEntities.CONTACTS;
+import static np.groupexpenses.community.CommunityEntities.SELECTED;
 import np.groupexpenses.file.FileService;
 import np.groupexpenses.file.StoredFile;
 import np.groupexpenses.group.Group;
@@ -15,7 +17,9 @@ import np.groupexpenses.group.Membership;
 import np.groupexpenses.group.MembershipRepository;
 import np.groupexpenses.support.SupportEntities.Block;
 import np.groupexpenses.support.SupportEntities.BlockRepository;
+import np.groupexpenses.user.User;
 import np.groupexpenses.user.UserLookup;
+import np.groupexpenses.user.UserRepository;
 import np.groupexpenses.user.UserSummary;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -26,9 +30,10 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Who can see what: PUBLIC posts are visible to every signed-in user; GROUP posts only to active members of
- * that group. People you've blocked don't appear in your feed or comments. Moderated (hidden) posts are only
- * visible to their author.
+ * Who can see what: PUBLIC posts (the official Jhamgat account, and older posts) are visible to every signed-in
+ * user; CONTACTS and SELECTED posts to the people on their audience list, picked from the author's phone contacts
+ * when posting; legacy GROUP posts to active members of that group. People you've blocked don't appear in your
+ * feed or comments. Moderated (hidden) posts are only visible to their author.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,12 +42,16 @@ public class CommunityService {
     static final int PAGE = 20;
     static final int MAX_POSTS_PER_HOUR = 10;
     static final int MAX_COMMENTS_PER_HOUR = 60;
+    static final int MAX_AUDIENCE = 3000;
     /** Supports notify the author at these counts only, so a popular post doesn't flood them. */
     static final Set<Integer> SUPPORT_MILESTONES = Set.of(1, 5, 10, 25, 50, 100, 250, 500, 1000);
 
     private final PostRepository posts;
     private final PostSupportRepository supports;
     private final PostCommentRepository comments;
+    private final PostAudienceRepository audiences;
+    private final PostViewRepository views;
+    private final UserRepository userRepo;
     private final MembershipRepository memberships;
     private final GroupAccess groups;
     private final BlockRepository blocks;
@@ -51,7 +60,8 @@ public class CommunityService {
     private final ActivityService activity;
     private final EntityManager em;
 
-    public record PostIn(String body, String visibility, Long groupId, String topic, String place, Long imageFileId) {}
+    /** audienceIds: for CONTACTS, the author's contacts on Jhamgat; for SELECTED, the ones they picked. */
+    public record PostIn(String body, String visibility, Long groupId, String topic, String place, Long imageFileId, List<Long> audienceIds) {}
 
     // ------------------------------------------------------------------ reading
 
@@ -78,12 +88,16 @@ public class CommunityService {
                 params.put("me", userId);
             }
             default -> {
-                where.append(" and p.hiddenAt is null and (p.visibility = 'PUBLIC'");
+                // The news feed: everyone's PUBLIC posts (the Jhamgat account), posts shared with me, my own, and
+                // older group posts from my groups.
+                where.append(" and (p.authorId = :me or (p.hiddenAt is null and (p.visibility = 'PUBLIC'"
+                        + " or p.id in (select a.postId from PostAudience a where a.userId = :me)");
+                params.put("me", userId);
                 if (!myGroups.isEmpty()) {
-                    where.append(" or p.groupId in :gs");
+                    where.append(" or (p.visibility = 'GROUP' and p.groupId in :gs)");
                     params.put("gs", myGroups);
                 }
-                where.append(")");
+                where.append(")))");
             }
         }
         if (!blocked.isEmpty() && !"MINE".equals(s)) {
@@ -138,14 +152,22 @@ public class CommunityService {
         if (body.isEmpty() && in.imageFileId() == null) throw ApiException.bad("BODY_REQUIRED", "Write something or add a photo.");
         if (body.length() > 2000) throw ApiException.bad("TOO_LONG", "Keep it under 2,000 characters.");
         String topic = in.topic() == null || in.topic().isBlank() ? "OTHER" : in.topic().toUpperCase();
-        if (!TOPICS.contains(topic)) throw ApiException.bad("TOPIC_INVALID", "Choose a topic.");
-        String vis = in.visibility() == null ? PUBLIC : in.visibility().toUpperCase();
+        if (!TOPICS.contains(topic)) topic = "OTHER";
+        String vis = in.visibility() == null ? "" : in.visibility().toUpperCase();
+        boolean official = users.isOfficial(userId);
         Post p = new Post();
-        if (GROUP.equals(vis)) {
-            if (in.groupId() == null) throw ApiException.bad("GROUP_REQUIRED", "Choose which group can see this.");
-            groups.requireActive(in.groupId(), userId);
-            p.setGroupId(in.groupId());
-        } else if (!PUBLIC.equals(vis)) {
+        List<Long> audience = List.of();
+        if (CONTACTS.equals(vis) || SELECTED.equals(vis)) {
+            audience = audienceOf(userId, in.audienceIds());
+            if (audience.isEmpty()) {
+                throw ApiException.bad("AUDIENCE_EMPTY", SELECTED.equals(vis) ? "Choose at least one person to share with."
+                        : "None of your contacts are on Jhamgat yet. Invite a few friends first.");
+            }
+        } else if (PUBLIC.equals(vis) && official) {
+            // The Jhamgat account posts for everyone.
+        } else if (GROUP.equals(vis) || PUBLIC.equals(vis)) {
+            throw ApiException.bad("UPDATE_APP", "Update Jhamgat to post. Posts are now shared with your contacts.");
+        } else {
             throw ApiException.bad("VISIBILITY_INVALID", "Choose who can see this.");
         }
         if (posts.countByAuthorIdAndCreatedAtAfter(userId, Instant.now().minus(Duration.ofHours(1))) >= MAX_POSTS_PER_HOUR) {
@@ -160,8 +182,8 @@ public class CommunityService {
         p.setVisibility(vis);
         p.setTopic(topic);
         p.setBody(body.isEmpty() ? null : body);
-        p.setPlace(in.place() == null || in.place().isBlank() ? null : in.place().trim().substring(0, Math.min(200, in.place().trim().length())));
         posts.save(p);
+        for (Long id : audience) audiences.save(new PostAudience(p.getId(), id));
         return views(userId, List.of(p)).get(0);
     }
 
@@ -237,7 +259,104 @@ public class CommunityService {
         posts.recountComments(p.getId());
     }
 
+    /** The app reports posts that were on screen; each person counts once per post, never the author. */
+    @Transactional
+    public Map<String, Object> recordViews(Long userId, List<Long> postIds) {
+        if (postIds == null || postIds.isEmpty()) return Map.of("recorded", 0);
+        Set<Long> ids = new LinkedHashSet<>(postIds.subList(0, Math.min(100, postIds.size())));
+        Set<Long> seen = new HashSet<>(views.seenAmong(userId, ids));
+        int n = 0;
+        for (Long id : ids) {
+            if (seen.contains(id)) continue;
+            Post p = posts.findById(id).orElse(null);
+            if (p == null || p.getAuthorId().equals(userId) || !canView(userId, p)) continue;
+            PostView v = new PostView();
+            v.setPostId(id);
+            v.setUserId(userId);
+            try {
+                views.saveAndFlush(v);
+            } catch (DataIntegrityViolationException dup) {
+                continue; // counted by a parallel request
+            }
+            posts.recountViews(id);
+            n++;
+        }
+        return Map.of("recorded", n);
+    }
+
+    /** Post insights for its author: who supported it, and how many people saw it. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> insights(Long userId, Long postId) {
+        Post p = posts.findById(postId).filter(x -> x.getDeletedAt() == null).orElseThrow(() -> ApiException.notFound("Post"));
+        if (!p.getAuthorId().equals(userId)) throw ApiException.notFound("Post");
+        List<PostSupport> list = supports.findByPostIdOrderByIdDesc(postId);
+        Map<Long, UserSummary> who = users.summaries(list.stream().map(PostSupport::getUserId).toList());
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("viewCount", p.getViewCount());
+        m.put("supportCount", p.getSupportCount());
+        m.put("commentCount", p.getCommentCount());
+        m.put("audienceCount", PUBLIC.equals(p.getVisibility()) ? null : audiences.countByPostId(postId));
+        m.put("supporters", list.stream().map(s -> Map.of("user", who.get(s.getUserId()), "at", s.getCreatedAt())).toList());
+        return m;
+    }
+
+    /** A post by the official Jhamgat account, for everyone (admin panel). */
+    @Transactional
+    public Post createOfficial(String body, Long imageFileId) {
+        User official = officialAccount();
+        String b = body == null ? "" : body.trim();
+        if (b.isEmpty() && imageFileId == null) throw ApiException.bad("BODY_REQUIRED", "Write something or add a photo.");
+        if (b.length() > 2000) throw ApiException.bad("TOO_LONG", "Keep it under 2,000 characters.");
+        Post p = new Post();
+        p.setAuthorId(official.getId());
+        p.setVisibility(PUBLIC);
+        p.setTopic("OTHER");
+        p.setBody(b.isEmpty() ? null : b);
+        p.setImageFileId(imageFileId);
+        return posts.save(p);
+    }
+
+    /** The official Jhamgat account, created on first use. */
+    @Transactional
+    public User officialAccount() {
+        return userRepo.findFirstByOfficialTrueOrderByIdAsc().orElseGet(() -> {
+            User u = new User();
+            u.setDisplayName("Jhamgat");
+            u.setVerified(true);
+            u.setOfficial(true);
+            u.setTermsAcceptedAt(Instant.now());
+            u.setNotifyPlans(false);
+            u.setNotifyMessages(false);
+            u.setNotifyExpenses(false);
+            u.setNotifyPayments(false);
+            u.setNotifyReminders(false);
+            return userRepo.save(u);
+        });
+    }
+
+    /** Does [viewer] see at least one post by [author]? Then they may see the author's profile photo. */
+    public boolean seesPostsOf(Long viewer, Long author) {
+        return posts.anyVisible(author, viewer);
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** The people a post is shared with: real, active accounts, never myself, minus anyone blocked either way. */
+    private List<Long> audienceOf(Long userId, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        if (ids.size() > MAX_AUDIENCE) throw ApiException.bad("TOO_MANY", "Too many people in one go.");
+        Set<Long> blocked = blockedBy(userId);
+        Set<Long> wanted = new LinkedHashSet<>(ids);
+        wanted.remove(userId);
+        wanted.removeAll(blocked);
+        List<Long> out = new ArrayList<>();
+        for (User u : userRepo.findAllById(wanted)) {
+            if (u.getDeletedAt() != null || u.getSuspendedAt() != null || u.getDisplayName() == null || u.isOfficial()) continue;
+            if (blockedBy(u.getId()).contains(userId)) continue;
+            out.add(u.getId());
+        }
+        return out;
+    }
 
     private Post requireVisible(Long userId, Long postId) {
         Post p = posts.findById(postId).orElseThrow(() -> ApiException.notFound("Post"));
@@ -250,7 +369,11 @@ public class CommunityService {
         if (p.getAuthorId().equals(userId)) return true;
         if (p.getHiddenAt() != null) return false;
         if (blockedBy(userId).contains(p.getAuthorId())) return false;
-        return PUBLIC.equals(p.getVisibility()) || (p.getGroupId() != null && groups.isActive(p.getGroupId(), userId));
+        return switch (p.getVisibility()) {
+            case PUBLIC -> true;
+            case CONTACTS, SELECTED -> audiences.existsByPostIdAndUserId(p.getId(), userId);
+            default -> p.getGroupId() != null && groups.isActive(p.getGroupId(), userId);
+        };
     }
 
     private List<Long> myGroupIds(Long userId) {
@@ -294,6 +417,8 @@ public class CommunityService {
             m.put("imageFileId", p.getImageFileId());
             m.put("supportCount", p.getSupportCount());
             m.put("commentCount", p.getCommentCount());
+            // Only the author sees how many people saw it.
+            if (p.getAuthorId().equals(userId)) m.put("viewCount", p.getViewCount());
             m.put("supported", supported.contains(p.getId()));
             m.put("mine", p.getAuthorId().equals(userId));
             m.put("hidden", p.getHiddenAt() != null);

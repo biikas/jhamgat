@@ -7,8 +7,8 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'post_card.dart';
 
-/// Home · Community: ideas for outings, food spots, trips and money tips from other Jhamgat users.
-/// "Everyone" posts are public; group posts only reach that group. No friends or follows.
+/// Home · News feed: posts your contacts shared with you, your own, and news from the verified Jhamgat
+/// account (everyone follows it). One feed, newest first.
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
 
@@ -17,7 +17,6 @@ class CommunityScreen extends StatefulWidget {
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
-  String scope = 'ALL';
   final List<Map> posts = [];
   Object? error;
   bool loading = true;
@@ -66,7 +65,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<void> _load({bool silent = false}) async {
     if (!silent) setState(() => loading = true);
     try {
-      final r = await apiOf(context).get('/api/feed', {'scope': scope});
+      final r = await apiOf(context).get('/api/feed');
       if (!mounted) return;
       setState(() {
         posts
@@ -88,7 +87,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (loadingMore || nextBefore == null) return;
     loadingMore = true;
     try {
-      final r = await apiOf(context).get('/api/feed', {'scope': scope, 'before': nextBefore});
+      final r = await apiOf(context).get('/api/feed', {'before': nextBefore});
       if (!mounted) return;
       setState(() {
         posts.addAll((r['posts'] as List).cast<Map>());
@@ -103,7 +102,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Future<void> _newPost() async {
     final created = await context.push('/posts/new');
     if (created != null && mounted) {
-      if (scope != 'ALL' && scope != 'MINE') setState(() => scope = 'ALL');
       _load(silent: true);
       scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
     }
@@ -159,26 +157,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: _header(),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Create post',
         onPressed: _newPost,
         backgroundColor: C.community,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.edit_rounded),
-        label: const Text('Post'),
+        child: const Icon(Icons.edit_rounded),
       ),
       body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Seg<String>(
-            options: const [('ALL', 'For you'), ('GROUPS', 'My groups'), ('MINE', 'My posts')],
-            value: scope,
-            color: C.community,
-            onChanged: (v) {
-              setState(() => scope = v);
-              _load();
-            },
-          ),
-        ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => _load(silent: true),
@@ -189,17 +175,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     : ListView.separated(
                         controller: scroll,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                        itemCount: posts.isEmpty ? 1 : posts.length + 1,
-                        separatorBuilder: (_, _) => const Gap(12),
+                        itemCount: posts.length + 2,
+                        separatorBuilder: (_, _) => const Gap(14),
                         itemBuilder: (context, i) {
+                          if (i == 0) return _Composer(onTap: _newPost);
+                          i -= 1;
                           if (posts.isEmpty) {
-                            return EmptyState(
-                              icon: Icons.forum_rounded,
+                            return const EmptyState(
+                              icon: Icons.dynamic_feed_rounded,
                               color: C.community,
-                              title: scope == 'MINE' ? 'You haven\'t posted yet' : 'Nothing here yet',
-                              body: 'Share a food spot, a trip idea or a money tip. Pick who sees it: everyone, or just one of your groups.',
-                              actionLabel: 'Write a post',
-                              onAction: _newPost,
+                              title: 'Your news feed',
+                              body: 'Posts from your contacts and news from Jhamgat show up here. Share something with your contacts to get it going.',
                             );
                           }
                           if (i == posts.length) {
@@ -220,6 +206,41 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// "What's on your mind?": the way into a new post, at the top of the feed.
+class _Composer extends StatelessWidget {
+  const _Composer({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = context.watch<Session>().me ?? {};
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+          child: Row(children: [
+            Avatar((me['initials'] ?? '?').toString(), size: 42, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt()),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(22), border: Border.all(color: C.border)),
+                child: Text('Share something with your contacts…', style: T.body.copyWith(color: C.text2, fontSize: 14.5), overflow: TextOverflow.ellipsis),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const IconBadge(Icons.photo_library_rounded, color: C.owed, size: 38),
+          ]),
+        ),
+      ),
     );
   }
 }

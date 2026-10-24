@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'core/app_update.dart';
 import 'core/calls.dart';
 import 'core/push.dart';
 import 'core/session.dart';
@@ -145,6 +146,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(),
             routerConfig: router,
+            builder: (context, child) => UpdateGate(api: widget.session.api, child: child ?? const SizedBox()),
           ),
         if (!_splashGone)
           SplashOverlay(

@@ -1,6 +1,7 @@
 package np.groupexpenses.activity;
 
 import lombok.RequiredArgsConstructor;
+import np.groupexpenses.common.ApiException;
 import np.groupexpenses.common.Auth;
 import np.groupexpenses.common.Money;
 import np.groupexpenses.expense.*;
@@ -41,6 +42,7 @@ public class HomeController {
     private final ActivityRepository activity;
     private final GroupAccess access;
     private final ExpenseAccess expenseAccess;
+    private final HomeDismissals dismissals;
 
     @GetMapping("/home")
     public Map<String, Object> home(@Auth Long userId) {
@@ -56,6 +58,31 @@ public class HomeController {
                 .map(m -> Map.of("id", m.getGroupId(), "name", access.group(m.getGroupId()).getName())).toList());
         out.putAll(money.totals(userId, snap));
 
+        Needs needs = needs(userId, snap, activeGroups);
+        Set<String> dismissed = new HashSet<>(dismissals.keysOf(userId));
+        out.put("attention", needs.attention().stream().filter(m -> !dismissed.contains((String) m.get("key"))).toList());
+        out.put("dismissedCount", needs.attention().stream().filter(m -> dismissed.contains((String) m.get("key"))).count());
+        out.put("info", needs.info());
+
+        List<Map<String, Object>> plans = new ArrayList<>();
+        Instant cutoff = Instant.now().minus(3, ChronoUnit.DAYS);
+        for (Long gid : activeGroups) {
+            for (Outing o : outings.findByGroupIdOrderByStartAtDesc(gid)) {
+                boolean relevant = o.getStatus() != Outing.Status.ARCHIVED && o.getStatus() != Outing.Status.CANCELLED
+                        && (o.getStartAt().isAfter(cutoff) || o.getStatus() == Outing.Status.SETTLING);
+                if (relevant) plans.add(outingService.card(userId, o));
+            }
+        }
+        plans.sort(Comparator.comparing(m -> (Instant) m.get("startAt")));
+        out.put("plans", plans);
+        out.put("unreadActivity", activity.countByUserIdAndUnreadTrue(userId));
+        return out;
+    }
+
+    record Needs(List<Map<String, Object>> attention, List<Map<String, Object>> info) {}
+
+    /** What needs me (and what I'm waiting on) across these groups, each item tagged with its group and a stable key. */
+    private Needs needs(Long userId, MoneyService.Snapshot snap, List<Long> activeGroups) {
         List<Map<String, Object>> attention = new ArrayList<>();
         List<Map<String, Object>> info = new ArrayList<>();
         for (Expense e : snap.expenses()) {
@@ -139,22 +166,53 @@ public class HomeController {
             }
         }
         attention.sort(Comparator.comparing(m -> (Integer) m.get("priority")));
-        out.put("attention", attention);
-        out.put("info", info);
-
-        List<Map<String, Object>> plans = new ArrayList<>();
-        Instant cutoff = Instant.now().minus(3, ChronoUnit.DAYS);
-        for (Long gid : activeGroups) {
-            for (Outing o : outings.findByGroupIdOrderByStartAtDesc(gid)) {
-                boolean relevant = o.getStatus() != Outing.Status.ARCHIVED && o.getStatus() != Outing.Status.CANCELLED
-                        && (o.getStartAt().isAfter(cutoff) || o.getStatus() == Outing.Status.SETTLING);
-                if (relevant) plans.add(outingService.card(userId, o));
+        Map<Long, Long> expenseGroup = new HashMap<>(), claimGroup = new HashMap<>();
+        for (Expense e : snap.expenses()) {
+            expenseGroup.put(e.getId(), e.getGroupId());
+            for (PaymentClaim c : snap.claimsOf(e)) claimGroup.put(c.getId(), e.getGroupId());
+        }
+        for (List<Map<String, Object>> list : List.of(attention, info)) {
+            for (Map<String, Object> m : list) {
+                Long ref = (Long) m.get("refId");
+                Long gid = switch ((String) m.get("refType")) {
+                    case "EXPENSE" -> expenseGroup.get(ref);
+                    case "CLAIM" -> claimGroup.get(ref);
+                    case "OUTING" -> outings.findById(ref).map(Outing::getGroupId).orElse(null);
+                    case "GROUP" -> ref;
+                    default -> null;
+                };
+                m.put("groupId", gid);
+                if (gid != null) m.put("groupName", access.group(gid).getName());
+                // Same thing to do → same key, so removing it from the Dashboard sticks until it changes.
+                m.put("key", m.get("refType") + ":" + ref + ":" + Integer.toHexString(String.valueOf(m.get("title")).hashCode()));
             }
         }
-        plans.sort(Comparator.comparing(m -> (Instant) m.get("startAt")));
-        out.put("plans", plans);
-        out.put("unreadActivity", activity.countByUserIdAndUnreadTrue(userId));
-        return out;
+        return new Needs(attention, info);
+    }
+
+    /** Everything that needs me in one chat, including items removed from the Dashboard. */
+    @GetMapping("/groups/{groupId}/needs-you")
+    public Map<String, Object> groupNeeds(@Auth Long userId, @PathVariable Long groupId) {
+        access.requireActive(groupId, userId);
+        Needs n = needs(userId, money.load(List.of(groupId)), List.of(groupId));
+        return Map.of("attention", n.attention(), "info", n.info());
+    }
+
+    public record DismissIn(String key) {}
+
+    /** Removes a "Needs you" item from the Dashboard; it stays in its chat. */
+    @PostMapping("/home/dismiss")
+    public Map<String, Object> dismiss(@Auth Long userId, @RequestBody DismissIn in) {
+        if (in.key() == null || in.key().isBlank() || in.key().length() > 120) throw ApiException.bad("KEY", "Nothing to remove.");
+        dismissals.add(userId, in.key());
+        return Map.of("dismissed", true);
+    }
+
+    /** Undo: back on the Dashboard. */
+    @PostMapping("/home/undismiss")
+    public Map<String, Object> undismiss(@Auth Long userId, @RequestBody DismissIn in) {
+        if (in.key() != null) dismissals.remove(userId, in.key());
+        return Map.of("dismissed", false);
     }
 
     @GetMapping("/search")

@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
-import '../expenses/receipt.dart' show pickAndCropImage;
 
 /// U01 · Profile and settings.
 class ProfileScreen extends StatelessWidget {
@@ -125,44 +124,9 @@ class _PhotoButton extends StatefulWidget {
 class _PhotoButtonState extends State<_PhotoButton> {
   double? progress;
 
+  /// Photo or avatar: one screen for both. Removing is replaced by choosing again, since everyone has one.
   Future<void> _change() async {
-    final hasPhoto = widget.me['avatarFileId'] != null;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      useRootNavigator: true, // above the bottom navigation bar
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Take a photo'), onTap: () => Navigator.pop(c, 'camera')),
-          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Choose from gallery'), onTap: () => Navigator.pop(c, 'gallery')),
-          if (hasPhoto)
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: C.errInk),
-              title: const Text('Remove photo', style: TextStyle(color: C.errInk)),
-              onTap: () => Navigator.pop(c, 'remove'),
-            ),
-        ]),
-      ),
-    );
-    if (choice == null || !mounted) return;
-    final s = sessionOf(context);
-    try {
-      if (choice == 'remove') {
-        s.setMe(Map<String, dynamic>.from(await s.api.delete('/api/me/avatar')));
-        if (mounted) toast(context, 'Photo removed');
-        return;
-      }
-      final path = await pickAndCropImage(context, camera: choice == 'camera', title: 'Your photo', square: true);
-      if (path == null || !mounted) return;
-      setState(() => progress = 0);
-      final f = await s.api.upload('/api/files', path, {'purpose': 'AVATAR'},
-          contentType: path.endsWith('.png') ? 'image/png' : 'image/jpeg', onProgress: (v) => setState(() => progress = v));
-      s.setMe(Map<String, dynamic>.from(await s.api.put('/api/me/avatar', {'fileId': f['id']})));
-      if (mounted) toast(context, 'Photo updated. Friends see it next to your name.');
-    } catch (e) {
-      if (mounted) showErr(context, e);
-    } finally {
-      if (mounted) setState(() => progress = null);
-    }
+    await context.push('/profile/avatar');
   }
 
   @override

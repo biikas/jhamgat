@@ -14,12 +14,17 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-/** Community: posts people share (outing ideas, spots, tips), supports and comments. No friends or follows. */
+/**
+ * News feed: posts, supports, comments and views. People post for their contacts (CONTACTS) or chosen contacts
+ * (SELECTED), like WhatsApp status; the official Jhamgat account posts for everyone (PUBLIC). GROUP is legacy.
+ */
 public final class CommunityEntities {
     private CommunityEntities() {}
 
     public static final String PUBLIC = "PUBLIC";
     public static final String GROUP = "GROUP";
+    public static final String CONTACTS = "CONTACTS";
+    public static final String SELECTED = "SELECTED";
 
     @Entity(name = "Post")
     @Table(name = "post")
@@ -28,7 +33,7 @@ public final class CommunityEntities {
         @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
         private Long id;
         private Long authorId;
-        /** PUBLIC: every signed-in user. GROUP: active members of {@link #groupId} only. */
+        /** PUBLIC: everyone (official account). CONTACTS / SELECTED: the {@link PostAudience} list. GROUP: legacy, one group. */
         @Column(length = 10, nullable = false)
         private String visibility = PUBLIC;
         private Long groupId;
@@ -42,6 +47,7 @@ public final class CommunityEntities {
         private Long imageFileId;
         private int supportCount;
         private int commentCount;
+        private int viewCount;
         @Column(nullable = false)
         private Instant createdAt = Instant.now();
         private Instant deletedAt;
@@ -79,6 +85,44 @@ public final class CommunityEntities {
         private Instant hiddenAt;
     }
 
+    @Entity(name = "PostAudience")
+    @Table(name = "post_audience", uniqueConstraints = @UniqueConstraint(name = "uk_post_audience_post_id_user_id", columnNames = {"postId", "userId"}))
+    @Getter @Setter @NoArgsConstructor
+    public static class PostAudience {
+        @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Long id;
+        private Long postId;
+        private Long userId;
+
+        public PostAudience(Long postId, Long userId) {
+            this.postId = postId;
+            this.userId = userId;
+        }
+    }
+
+    @Entity(name = "PostView")
+    @Table(name = "post_view", uniqueConstraints = @UniqueConstraint(name = "uk_post_view_post_id_user_id", columnNames = {"postId", "userId"}))
+    @Getter @Setter @NoArgsConstructor
+    public static class PostView {
+        @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Long id;
+        private Long postId;
+        private Long userId;
+        @Column(nullable = false)
+        private Instant createdAt = Instant.now();
+    }
+
+    public interface PostAudienceRepository extends JpaRepository<PostAudience, Long> {
+        boolean existsByPostIdAndUserId(Long postId, Long userId);
+
+        long countByPostId(Long postId);
+    }
+
+    public interface PostViewRepository extends JpaRepository<PostView, Long> {
+        @Query("select v.postId from PostView v where v.userId = :userId and v.postId in :postIds")
+        List<Long> seenAmong(@Param("userId") Long userId, @Param("postIds") Collection<Long> postIds);
+    }
+
     public interface PostRepository extends JpaRepository<Post, Long> {
         List<Post> findByImageFileId(Long fileId);
 
@@ -87,6 +131,15 @@ public final class CommunityEntities {
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("update Post p set p.supportCount = (select count(s) from PostSupport s where s.postId = :id) where p.id = :id")
         void recountSupports(@Param("id") Long id);
+
+        @Modifying(flushAutomatically = true, clearAutomatically = true)
+        @Query("update Post p set p.viewCount = (select count(v) from PostView v where v.postId = :id) where p.id = :id")
+        void recountViews(@Param("id") Long id);
+
+        /** Does [viewer] see any post by [author]? (Their profile photo is then visible too.) */
+        @Query("select count(p) > 0 from Post p where p.authorId = :author and p.deletedAt is null and p.hiddenAt is null and "
+                + "(p.visibility = 'PUBLIC' or p.id in (select a.postId from PostAudience a where a.userId = :viewer))")
+        boolean anyVisible(@Param("author") Long author, @Param("viewer") Long viewer);
 
         @Modifying(flushAutomatically = true, clearAutomatically = true)
         @Query("update Post p set p.commentCount = (select count(c) from PostComment c where c.postId = :id and c.deletedAt is null and c.hiddenAt is null) where p.id = :id")
@@ -98,6 +151,8 @@ public final class CommunityEntities {
 
         @Query("select s.postId from PostSupport s where s.userId = :userId and s.postId in :postIds")
         List<Long> supportedAmong(@Param("userId") Long userId, @Param("postIds") Collection<Long> postIds);
+
+        List<PostSupport> findByPostIdOrderByIdDesc(Long postId);
     }
 
     public interface PostCommentRepository extends JpaRepository<PostComment, Long> {

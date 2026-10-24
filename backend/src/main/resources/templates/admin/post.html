@@ -10,16 +10,18 @@
         <span class="badge" th:if="${post.deletedAt != null}">Deleted by author</span></h1>
       <p class="muted">By <a th:replace="~{admin/parts :: user(${users}, ${post.authorId})}">Name</a>
         · <span th:text="${@fmt.time(post.createdAt)}">–</span>
-        · <span th:text="${post.visibility == 'PUBLIC' ? 'Everyone can see it' : 'Only ' + (group != null ? group.name : 'the group') + ' can see it'}">Everyone</span></p>
+        · <span th:text="${post.visibility == 'PUBLIC' ? 'Everyone can see it' : post.visibility == 'CONTACTS' ? 'Shared with their contacts'
+          : post.visibility == 'SELECTED' ? 'Shared with chosen people' : 'Only ' + (group != null ? group.name : 'the group') + ' can see it'}">Everyone</span></p>
     </div>
   </div>
   <div class="notice bad" th:if="${post.hiddenAt != null}">Hidden <span th:text="${@fmt.time(post.hiddenAt)}">–</span>: <span th:text="${post.hiddenReason}">reason</span></div>
   <div class="grid g2">
     <div class="card">
-      <h2 th:text="${@fmt.label(post.topic)} + (${post.place} != null ? ' · ' + ${post.place} : '')">Topic</h2>
+      <h2>Post</h2>
+      <p class="muted small" th:if="${post.place != null}" th:text="${post.place}">Place</p>
       <p class="pre" th:text="${post.body ?: '(photo only)'}">Body</p>
       <img class="post-photo" th:if="${post.imageFileId != null}" th:src="@{/admin/community/{id}/image(id=${post.id})}" alt="Post photo">
-      <p class="muted small" th:text="|${post.supportCount} supports · ${post.commentCount} comments|">–</p>
+      <p class="muted small" th:text="|${post.viewCount} views · ${post.supportCount} supports · ${post.commentCount} comments|">–</p>
     </div>
     <div class="card">
       <h2>Moderate</h2>

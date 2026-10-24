@@ -46,7 +46,7 @@ public class AdminNotificationsController {
     }
 
     /** Signed-up, active accounts. */
-    static final String AUDIENCE = "u.deletedAt is null and u.suspendedAt is null and u.displayName is not null";
+    static final String AUDIENCE = "u.deletedAt is null and u.suspendedAt is null and u.displayName is not null and u.official = false";
 
     @PostMapping
     @Transactional

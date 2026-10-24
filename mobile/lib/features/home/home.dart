@@ -61,9 +61,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: staggered([
-              _balances(h),
-              const Gap(12),
               MyMoneyCard(key: moneyKey),
+              const Gap(12),
+              _balances(h),
               if (drafts.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -89,6 +89,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               const Gap(20),
               SectionLabel('Needs you', color: C.activity, trailing: attention.isEmpty ? null : _count(attention.length, C.activity)),
+              if (attention.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 2, top: 2),
+                  child: Text('Swipe or tap × to remove one from here. It stays in its chat.', style: T.cap.copyWith(fontSize: 12)),
+                ),
               const Gap(6),
               if (attention.isEmpty)
                 AppCard(children: [
@@ -99,12 +104,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ]),
                 ])
               else
-                AppCard(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), gap: 0, children: [
+                AppCard(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), gap: 0, children: [
                   for (var i = 0; i < attention.length; i++) ...[
-                    if (i > 0) const Hr(),
-                    _item(attention[i]),
+                    if (i > 0) const Padding(padding: EdgeInsets.only(left: 60), child: Hr()),
+                    _needsItem(attention[i]),
                   ],
                 ]),
+              if ((h['dismissedCount'] as num? ?? 0) > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 4),
+                  child: Text('${h['dismissedCount']} more removed from here · still shown in their chats', style: T.cap.copyWith(fontSize: 12)),
+                ),
               if (info.isNotEmpty) ...[
                 const Gap(8),
                 _waitingToggle(info.length),
@@ -167,53 +177,105 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       );
 
+  /// Group balances: what friends owe me and what I owe, across all chats. Quieter than My Money above it.
   Widget _balances(Map h) {
     final owe = h['owe'] as num, owed = h['owed'] as num;
     final owedPending = h['owedPending'] as num, owePending = h['owePending'] as num;
     final oweTo = (h['oweTo'] as List);
-    final amount = T.amt.copyWith(fontSize: 24, color: Colors.white, letterSpacing: -0.4);
-    Widget half(String label, num value, IconData icon, Color chip, String? sub) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(color: chip, shape: BoxShape.circle),
-                child: Icon(icon, size: 14, color: Colors.white),
-              ),
-              const SizedBox(width: 8),
-              Flexible(child: Text(label, style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w600))),
-            ]),
-            const SizedBox(height: 8),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: MoneyText(value, style: amount)),
-            if (sub != null) ...[
-              const SizedBox(height: 4),
-              Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12, color: Colors.white.withValues(alpha: 0.75))),
-            ],
+    Widget half(String label, num value, IconData icon, Color color, String? sub) => Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: C.tint(color, 0.14), shape: BoxShape.circle),
+              child: Icon(icon, size: 14, color: color),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: MoneyText(value, style: T.amt.copyWith(fontSize: 16.5, color: value > 0 ? Color.lerp(color, Colors.black, 0.25) : C.text)),
+                ),
+                if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 11.5)),
+              ]),
+            ),
           ]),
         );
-    return Container(
-      decoration: BoxDecoration(gradient: C.brandGradient, borderRadius: BorderRadius.circular(26), boxShadow: S.glow(C.accent)),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(children: [
-        // Soft brand circles in the background.
-        Positioned(right: -40, top: -50, child: _circle(150, C.mint.withValues(alpha: 0.18))),
-        Positioned(left: -30, bottom: -60, child: _circle(130, Colors.white.withValues(alpha: 0.07))),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-          child: IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              half('You\'ll get back', owed, Icons.south_west_rounded, C.owed, owedPending > 0 ? '${npr(owedPending)} to confirm' : null),
-              Container(width: 1, margin: const EdgeInsets.symmetric(horizontal: 14), color: Colors.white.withValues(alpha: 0.2)),
-              half('You need to pay', owe, Icons.north_east_rounded, C.owe,
-                  owe > 0 ? 'To ${oweTo.map((x) => firstName(x['user'])).join(', ')}${owePending > 0 ? ' · ${npr(owePending)} sent' : ''}' : null),
-            ]),
-          ),
-        ),
+    return AppCard(padding: const EdgeInsets.fromLTRB(14, 12, 14, 12), children: [
+      Row(children: [
+        Text('In your groups', style: T.lab.copyWith(fontSize: 11)),
+        const Spacer(),
+        if (owe > 0 || owed > 0) Text('Across all chats', style: T.cap.copyWith(fontSize: 11.5)),
       ]),
+      IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          half('You\'ll get back', owed, Icons.south_west_rounded, C.owed, owedPending > 0 ? '${npr(owedPending)} to confirm' : null),
+          const VerticalDivider(width: 20, color: C.border),
+          half('You need to pay', owe, Icons.north_east_rounded, C.owe,
+              owe > 0 ? 'To ${oweTo.map((x) => firstName(x['user'])).join(', ')}${owePending > 0 ? ' · ${npr(owePending)} sent' : ''}' : null),
+        ]),
+      ),
+    ]);
+  }
+
+  /// A "Needs you" row: swipe it away or tap × to remove it from the Dashboard (it stays in its chat).
+  Widget _needsItem(dynamic it) {
+    final key = it['key']?.toString();
+    final row = Row(children: [
+      Expanded(child: _item(it)),
+      if (key != null)
+        IconButton(
+          tooltip: 'Remove from Dashboard',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.close_rounded, size: 18, color: C.text2),
+          onPressed: () => _dismiss(it),
+        ),
+    ]);
+    if (key == null) return row;
+    return Dismissible(
+      key: ValueKey(key),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 18),
+        decoration: BoxDecoration(color: C.tint(C.text2, 0.1), borderRadius: BorderRadius.circular(14)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Remove', style: T.cap.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(width: 6),
+          const Icon(Icons.visibility_off_rounded, size: 18, color: C.text2),
+        ]),
+      ),
+      onDismissed: (_) => _dismiss(it, swiped: true),
+      child: row,
     );
   }
 
-  Widget _circle(double d, Color c) => Container(width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
+  Future<void> _dismiss(dynamic it, {bool swiped = false}) async {
+    final s = sessionOf(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final itemKey = it['key'];
+    try {
+      await s.api.post('/api/home/dismiss', {'key': itemKey});
+      await key.currentState?.reload(silent: true);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(it['groupName'] != null ? 'Removed. You\'ll still see it in ${it['groupName']}.' : 'Removed from your Dashboard.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await s.api.post('/api/home/undismiss', {'key': itemKey});
+            key.currentState?.reload(silent: true);
+          },
+        ),
+      ));
+    } catch (e) {
+      if (mounted) showErr(context, e);
+      if (swiped) key.currentState?.reload(silent: true);
+    }
+  }
 
   Widget _item(dynamic it) => RowTile(
         leading: it['actor'] != null ? Avatar.of(it['actor'], size: 40) : IconBadge(_refIcon(it['refType']), color: _refColor(it['refType']), size: 40),

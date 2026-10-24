@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import np.groupexpenses.common.Auth;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -13,6 +14,7 @@ public class CommunityController {
     private final CommunityService community;
 
     public record CommentIn(String body) {}
+    public record ViewsIn(List<Long> ids) {}
 
     /** scope: ALL (public + my groups), PUBLIC, GROUPS, MINE. Or groupId for one group. Paged with {@code before}. */
     @GetMapping("/feed")
@@ -34,6 +36,18 @@ public class CommunityController {
     @DeleteMapping("/posts/{id}")
     public void delete(@Auth Long userId, @PathVariable Long id) {
         community.delete(userId, id);
+    }
+
+    /** Posts that were on screen in the feed. */
+    @PostMapping("/posts/views")
+    public Map<String, Object> views(@Auth Long userId, @RequestBody ViewsIn in) {
+        return community.recordViews(userId, in.ids());
+    }
+
+    /** For the author: views, supports and who supported. */
+    @GetMapping("/posts/{id}/insights")
+    public Map<String, Object> insights(@Auth Long userId, @PathVariable Long id) {
+        return community.insights(userId, id);
     }
 
     @PostMapping("/posts/{id}/support")
