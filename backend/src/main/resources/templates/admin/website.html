@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Website', ~{::main}, 'website')}">
+<body>
+<main>
+  <div class="head"><div><h1>Website</h1>
+    <p class="muted">The words on <a href="https://jhamgat.com" target="_blank" rel="noopener">jhamgat.com</a>. Save a section and it's live within a minute.
+      News on the site comes from the official Jhamgat posts (<a th:href="@{/admin/community}">Community → Post as Jhamgat</a>).</p></div></div>
+  <details class="card" th:each="b : ${blocks}" th:id="${b.key}" th:open="${open == b.key}">
+    <summary><b th:text="${b.label}">Hero</b>
+      <span class="muted small" th:if="${b.updatedAt != null}" th:text="| · changed ${@fmt.ago(b.updatedAt)} by ${b.updatedBy}|">–</span></summary>
+    <p class="muted small" th:text="${b.help}">Help</p>
+    <form method="post" th:action="@{/admin/website/{k}(k=${b.key})}">
+      <th:block th:each="f : ${b.fields}">
+        <label th:if="${f.type != 'BOOL'}" th:for="|${b.key}-${f.name}|" th:text="${f.label}">Label</label>
+        <input th:if="${f.type == 'TEXT'}" class="wide" type="text" th:id="|${b.key}-${f.name}|" th:name="${f.name}" th:value="${f.value}" maxlength="500">
+        <textarea th:if="${f.type == 'TEXTAREA'}" th:id="|${b.key}-${f.name}|" th:name="${f.name}" th:text="${f.value}" maxlength="2000"></textarea>
+        <th:block th:if="${f.type == 'LIST'}">
+          <p class="muted small" th:text="${f.help}">One per line</p>
+          <textarea class="mono" rows="7" th:id="|${b.key}-${f.name}|" th:name="${f.name}" th:text="${f.value}" maxlength="20000"></textarea>
+        </th:block>
+        <label th:if="${f.type == 'BOOL'}" class="check"><input type="checkbox" th:name="${f.name}" th:checked="${f.value}"> <span th:text="${f.label}">Show</span></label>
+      </th:block>
+      <p></p>
+      <button class="btn" type="submit">Save section</button>
+    </form>
+  </details>
+</main>
+</body>
+</html>

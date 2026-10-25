@@ -33,6 +33,7 @@ class AdminPanelTest {
     static final String NEW_PASSWORD = "Teal-dashboard-77";
 
     @Autowired MockMvc mvc;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @Autowired UserRepository users;
     @Autowired GroupRepository groups;
@@ -180,6 +181,15 @@ class AdminPanelTest {
         assertEquals(302, mvc.perform(post("/admin/system/app-version").session(support).with(csrf()).param("minVersionCode", "1").param("latestVersionCode", "1"))
                 .andReturn().getResponse().getStatus());
         assertTrue(mvc.perform(get("/api/app/version")).andReturn().getResponse().getContentAsString().contains("\"minVersionCode\":15"));
+
+        // Website: sections are editable; lists come from "a | b" lines.
+        assertTrue(body(admin, "/admin/website").contains("Hero (top of the page)"));
+        mvc.perform(post("/admin/website/faq").session(admin).with(csrf()).param("title", "FAQ")
+                .param("items", "Is it free? | Yes, always.\nOn iPhone? | Soon.")).andReturn();
+        String faq = jdbc.queryForObject("select content from site_block where block_key = 'faq'", String.class);
+        assertTrue(faq.contains("\"q\":\"Is it free?\"") && faq.contains("\"a\":\"Soon.\""), faq);
+        assertEquals(302, mvc.perform(post("/admin/website/faq").session(support).with(csrf()).param("title", "x")).andReturn().getResponse().getStatus());
+        assertTrue(jdbc.queryForObject("select content from site_block where block_key = 'faq'", String.class).contains("Is it free?"));
 
         // My Money: the user page shows usage only, never names or amounts.
         long phoneUserId = users.findByPhone("+9779800000002").orElseThrow().getId();

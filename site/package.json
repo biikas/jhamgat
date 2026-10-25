@@ -1,0 +1,25 @@
+{
+  "name": "jhamgat-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "jhamgat.com: the official Jhamgat website. Content comes from the Jhamgat database (edited in the admin panel).",
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100"
+  },
+  "dependencies": {
+    "motion": "^14.6.0",
+    "mysql2": "^3.24.6",
+    "next": "^15.5.28",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.0",
+    "typescript": "^5.9.3"
+  }
+}

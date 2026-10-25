@@ -26,6 +26,7 @@
       <a th:href="@{/admin/payments}" th:classappend="${active == 'payments'} ? 'on'">Payments</a>
       <a th:href="@{/admin/community}" th:classappend="${active == 'community'} ? 'on'">Community</a>
       <a th:href="@{/admin/notifications}" th:classappend="${active == 'notifications'} ? 'on'">Notifications</a>
+      <a th:href="@{/admin/website}" th:classappend="${active == 'website'} ? 'on'">Website</a>
       <div class="sep">Problems</div>
       <a th:href="@{/admin/reports}" th:classappend="${active == 'reports'} ? 'on'">Reports
         <span class="count" th:if="${badgeReports != null and badgeReports > 0}" th:text="${badgeReports}">0</span></a>
