@@ -1,10 +1,9 @@
 import QRCode from 'qrcode';
-import Icon, { tones } from '../components/Icon';
-import { Counter, Reveal, ScrollProgress, Spotlight, Tilt } from '../components/Fx';
-import { Faq, HeroSection, HowStory, MoneyVisual, Nav, NewsPhoto, SplitPlayground } from '../components/Sections';
+import { AvatarWall, CountUp, DownloadPhone, Faq, FeatureShow, Gallery, HeroSection, MoneyVisual, Nav, NewsPhoto, Rise, ScrollWords, SplitPlayground } from '../components/Sections';
 import { avatarKeys, getContent, getNews, type Block } from '../lib/content';
 
-export const revalidate = 30; // admin edits are live within half a minute
+// Rendered per request from the database (cached 15 s in lib/content), so a fresh deploy never shows an empty page.
+export const dynamic = 'force-dynamic';
 
 const PLAY = 'https://play.google.com/store/apps/details?id=np.jhamgat.app';
 
@@ -14,14 +13,12 @@ export default async function Home() {
   const playUrl = hero.playUrl || PLAY;
   const newsCfg: Block = c.news ?? { enabled: true, title: 'Latest from Jhamgat', count: '3' };
   const news = newsCfg.enabled === false ? [] : await getNews(Number(newsCfg.count) || 3);
-  const qrSvg = await QRCode.toString(playUrl, { type: 'svg', margin: 0, color: { dark: '#03110e', light: '#ffffff' } });
-  const avatars = avatarKeys();
-  const half = Math.ceil(avatars.length / 2);
-  const features: Block[] = c.features?.items ?? [];
-  const steps: Block[] = c.how?.steps ?? [];
-  const faq: Block[] = c.faq?.items ?? [];
+  const qrSvg = await QRCode.toString(playUrl, { type: 'svg', margin: 0, color: { dark: '#000000', light: '#ffffff' } });
+  const features = (c.features?.items ?? []) as { icon: string; title: string; text: string }[];
+  const faq = (c.faq?.items ?? []) as { q: string; a: string }[];
   const stats: Block[] = c.stats?.enabled === false ? [] : c.stats?.items ?? [];
   const quotes: Block[] = c.testimonials?.enabled ? c.testimonials.items ?? [] : [];
+  const nepal: Block[] = c.nepal?.items ?? [];
   const money = c.money ?? {};
   const dl = c.download ?? {};
   const foot = c.footer ?? {};
@@ -29,179 +26,152 @@ export default async function Home() {
 
   return (
     <>
-      <ScrollProgress />
-      <Spotlight />
-      {ann?.enabled && ann.text && (
-        <div className="announce">{ann.link ? <a href={ann.link}>{ann.text}</a> : ann.text}</div>
-      )}
-      <Nav cta={hero.cta} playUrl={playUrl} />
+      {ann?.enabled && ann.text && <div className="announce">{ann.text} {ann.link && <a href={ann.link} className="chev">Learn more</a>}</div>}
+      <Nav playUrl={playUrl} />
       <main>
-        <HeroSection h={{ ...hero, playUrl }} qrSvg={qrSvg} />
+        <HeroSection h={{ ...hero, playUrl }} />
 
-        {/* Avatars, two rows drifting in opposite directions */}
-        <section aria-label="Nepali avatars" style={{ padding: '20px 0 40px' }}>
-          <Reveal><p className="np" style={{ textAlign: 'center', color: 'var(--ink2)', margin: '0 0 18px', fontWeight: 700 }}>६६ नेपाली अवतार · 66 Nepali avatars, from Dhaka topi dai to red panda</p></Reveal>
-          <div className="marquee"><div className="track">{[...avatars.slice(0, half), ...avatars.slice(0, half)].map((k, i) => <img key={i} src={`/avatars/${k}.png`} alt="" loading="lazy" />)}</div></div>
-          <div className="marquee"><div className="track rev">{[...avatars.slice(half), ...avatars.slice(half)].map((k, i) => <img key={i} src={`/avatars/${k}.png`} alt="" loading="lazy" />)}</div></div>
-        </section>
-
-        {features.length > 0 && (
-          <section className="section" id="features">
-            <div className="wrap">
-              <Reveal><span className="eyebrow">Features</span></Reveal>
-              <Reveal delay={0.05}><h2 className="h2 display">{c.features?.title}</h2></Reveal>
-              <Reveal delay={0.1}><p className="lead">{c.features?.subtitle}</p></Reveal>
-              <div className="bento">
-                {features.map((f, i) => (
-                  <Reveal key={i} delay={0.05 * (i % 4)} className={[0, 3, 6, 7].includes(i) ? 'tile wide' : 'tile'}>
-                    <Tilt max={6}>
-                      <div className="ticon" style={{ background: `${tones[f.icon] ?? '#8beac4'}22`, boxShadow: `0 0 40px -6px ${tones[f.icon] ?? '#8beac4'}66` }}>
-                        <Icon name={f.icon} color={tones[f.icon]} />
-                      </div>
-                      <h3 className="display">{f.title}</h3>
-                      <p>{f.text}</p>
-                      <TileArt icon={f.icon} />
-                    </Tilt>
-                  </Reveal>
-                ))}
-              </div>
-            </div>
+        {c.statement?.text && (
+          <section className="dark statement">
+            <div className="wrap"><ScrollWords text={c.statement.text} /></div>
           </section>
         )}
 
-        {steps.length > 0 && (
-          <section className="section" id="how">
-            <div className="wrap">
-              <Reveal><span className="eyebrow">How it works</span></Reveal>
-              <Reveal delay={0.05}><h2 className="h2 display">{c.how?.title}</h2></Reveal>
-              <HowStory steps={steps as { title: string; text: string }[]} qr={qrSvg} />
-            </div>
-          </section>
-        )}
+        {features.length > 0 && <FeatureShow items={features} qr={qrSvg} />}
 
-        <section className="section" id="split">
+        <section className="light" id="split">
           <div className="wrap">
-            <Reveal><span className="eyebrow">Split playground</span></Reveal>
-            <Reveal delay={0.05}><h2 className="h2 display">No more “kasle kati tirne?”</h2></Reveal>
-            <Reveal delay={0.1}><p className="lead">Drag the bill, tap who was there, and watch Jhamgat do the maths, to the paisa.</p></Reveal>
+            <Rise className="center">
+              <p className="kicker">Split</p>
+              <h2 className="title">No more “kasle kati tirne?”</h2>
+              <p className="sub">Drag the bill. Tap who was there. Done, to the paisa.</p>
+            </Rise>
             <SplitPlayground />
           </div>
         </section>
 
-        <section className="section" id="money">
+        <section className="dark" id="money">
           <div className="wrap">
-            <Reveal>
-              <div className="moneyCard">
-                <div>
-                  <span className="eyebrow" style={{ color: '#bac8ff' }}>My Money · Private</span>
-                  <h2 className="h2 display">{money.title}</h2>
-                  <p className="lead" style={{ color: 'rgba(255,255,255,.8)' }}>{money.text}</p>
-                  <ul className="pts">{(money.points ?? []).map((p: Block, i: number) => <li key={i}>{p.text}</li>)}</ul>
-                </div>
-                <MoneyVisual />
-              </div>
-            </Reveal>
+            <Rise className="center">
+              <p className="kicker">My Money</p>
+              <h2 className="title">{money.title}</h2>
+              <p className="sub" style={{ maxWidth: 760, marginLeft: 'auto', marginRight: 'auto' }}>{money.text}</p>
+            </Rise>
+            <div className="moneyGrid">
+              <Rise>
+                <div style={{ fontSize: 17, color: '#86868b' }}>Money in your accounts</div>
+                <div className="bigNum"><CountUp prefix="NPR " to={48250} /></div>
+                <div className="facts">{(money.points ?? []).map((p: Block, i: number) => <div key={i}>{p.text}</div>)}</div>
+              </Rise>
+              <Rise delay={0.1}><MoneyVisual /></Rise>
+            </div>
           </div>
         </section>
 
-        {stats.length > 0 && (
-          <section className="section" style={{ paddingTop: 40 }}>
-            <div className="wrap stats">
-              {stats.map((s, i) => (
-                <Reveal key={i} delay={0.08 * i} className="stat">
-                  <div className="v display grad"><Counter to={Number(s.value) || 0} suffix={s.suffix} /></div>
-                  <div className="l">{s.label}</div>
-                </Reveal>
+        {nepal.length > 0 && (
+          <section className="light" id="nepal" style={{ paddingBottom: 90 }}>
+            <div className="wrap"><Rise><h2 className="title" style={{ maxWidth: 760 }}>{c.nepal?.title}</h2></Rise></div>
+            <Gallery>
+              {nepal.map((n, i) => (
+                <Rise key={i} delay={0.06 * i} className="gCard">
+                  <div className="lab">{n.label}</div>
+                  <h3 className={n.art === 'language' ? 'np' : undefined}>{n.title}</h3>
+                  <div className="art"><Art kind={n.art} /></div>
+                </Rise>
               ))}
-            </div>
+            </Gallery>
           </section>
         )}
 
-        {news.length > 0 && (
-          <section className="section" id="news">
-            <div className="wrap">
-              <Reveal><span className="eyebrow">News</span></Reveal>
-              <Reveal delay={0.05}><h2 className="h2 display">{newsCfg.title}</h2></Reveal>
-              <div className="news">
-                {news.map((p, i) => (
-                  <Reveal key={p.id} delay={0.08 * i}>
-                    <article className="post">
-                      <div className="head">
-                        <img src="/brand/app-icon.png" alt="" />
-                        <div><b>Jhamgat <span className="tick">✔</span></b><div style={{ fontSize: 12.5, color: '#6b7280' }}>{new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} · Everyone</div></div>
-                      </div>
-                      {p.body && <div className="body np">{p.body}</div>}
-                      {p.image && <NewsPhoto id={p.id} />}
-                      <div className="foot"><span>♥ {p.supports}</span><span>💬 {p.comments}</span><span style={{ marginLeft: 'auto', color: '#0a8f78' }}>See it in the app →</span></div>
-                    </article>
-                  </Reveal>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
+        <section className="dark" id="avatars" style={{ overflow: 'hidden' }}>
+          <div className="wrap center">
+            <Rise>
+              <p className="kicker">Avatars</p>
+              <h2 className="title">66 ways to be you.</h2>
+              <p className="sub">Drawn for Nepal: people, animals, food and places. Or use your own photo.</p>
+            </Rise>
+          </div>
+          <AvatarWall keys={avatarKeys()} />
+        </section>
 
-        {quotes.length > 0 && (
-          <section className="section">
+        {(stats.length > 0 || news.length > 0) && (
+          <section className="light" id="news">
             <div className="wrap">
-              <Reveal><span className="eyebrow">People love it</span></Reveal>
-              <div className="news">
-                {quotes.map((q, i) => (
-                  <Reveal key={i} delay={0.08 * i} className="panel">
-                    <p style={{ fontSize: 19, margin: 0 }}>“{q.quote}”</p>
-                    <p style={{ color: 'var(--ink2)', marginBottom: 0 }}><b style={{ color: 'var(--ink)' }}>{q.name}</b> · {q.place}</p>
-                  </Reveal>
-                ))}
-              </div>
+              {stats.length > 0 && (
+                <>
+                  <Rise className="center"><h2 className="title">The numbers.</h2></Rise>
+                  <div className="tiles">
+                    {stats.slice(0, 6).map((s, i) => (
+                      <Rise key={i} delay={0.06 * i} className={`tile ${i === 1 ? 'ink' : ''}`}>
+                        <div className="lab">{s.label}</div>
+                        <div className="big"><CountUp to={Number(s.value) || 0} suffix={s.suffix} /></div>
+                      </Rise>
+                    ))}
+                  </div>
+                </>
+              )}
+              {news.length > 0 && (
+                <>
+                  <Rise className="center" style={{ marginTop: stats.length ? 130 : 0 }}><h2 className="title">{newsCfg.title}</h2></Rise>
+                  <div className="news">
+                    {news.map((p, i) => (
+                      <Rise key={p.id} delay={0.08 * i} className="post">
+                        <div className="head">
+                          <img src="/brand/app-icon.png" alt="" />
+                          <div><b>Jhamgat <span className="tick">✔</span></b><small>{new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</small></div>
+                        </div>
+                        {p.body && <div className="txt np">{p.body}</div>}
+                        {p.image && <NewsPhoto id={p.id} />}
+                        <div className="pf"><span>{p.supports} supports</span><span>{p.comments} comments</span></div>
+                      </Rise>
+                    ))}
+                  </div>
+                </>
+              )}
+              {quotes.length > 0 && (
+                <div className="news" style={{ marginTop: 100 }}>
+                  {quotes.map((q, i) => (
+                    <Rise key={i} delay={0.06 * i} className="tile">
+                      <p style={{ color: 'var(--ink)', fontSize: 21, fontWeight: 600, letterSpacing: '-.02em', margin: 0 }}>“{q.quote}”</p>
+                      <p style={{ marginTop: 'auto' }}>{q.name} · {q.place}</p>
+                    </Rise>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         )}
 
         {faq.length > 0 && (
-          <section className="section" id="faq">
-            <div className="wrap" style={{ textAlign: 'center' }}>
-              <Reveal><span className="eyebrow">FAQ</span></Reveal>
-              <Reveal delay={0.05}><h2 className="h2 display">{c.faq?.title}</h2></Reveal>
-              <div style={{ textAlign: 'left' }}><Faq items={faq as { q: string; a: string }[]} /></div>
+          <section className="light" id="faq" style={{ background: '#fff' }}>
+            <div className="wrap">
+              <Rise className="center"><h2 className="title">{c.faq?.title}</h2></Rise>
+              <Faq items={faq} />
             </div>
           </section>
         )}
 
-        <section className="section" id="download">
+        <section className="dark dl" id="download">
           <div className="wrap">
-            <Reveal>
-              <div className="download">
-                <span className="ring" /><span className="ring" style={{ animationDelay: '2s' }} /><span className="ring" style={{ animationDelay: '4s' }} />
-                <img src="/brand/symbol.png" alt="" style={{ width: 84, margin: '0 auto 18px', position: 'relative' }} />
-                <h2 className="h2 display" style={{ position: 'relative' }}>{dl.title}</h2>
-                <p style={{ position: 'relative' }}>{dl.text}</p>
-                <div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}>
-                  <a className="btn primary" href={playUrl} target="_blank" rel="noopener" style={{ background: '#fff', color: '#02130f' }}>{hero.cta}</a>
-                </div>
-              </div>
-            </Reveal>
+            <Rise>
+              <h2 className="headline" style={{ maxWidth: 900, margin: '0 auto' }}>{dl.title}</h2>
+              <p className="sub" style={{ maxWidth: 640, margin: '18px auto 0' }}>{dl.text}</p>
+              <div className="links"><a className="pill" href={playUrl} target="_blank" rel="noopener" style={{ color: '#fff', textDecoration: 'none' }}>Download free</a></div>
+              <div className="qr" aria-label="QR code for Google Play" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              <p style={{ color: '#86868b', fontSize: 14, marginTop: 12 }}>Scan with your phone camera</p>
+            </Rise>
           </div>
+          <DownloadPhone />
         </section>
       </main>
 
       <footer className="footer">
         <div className="wrap">
+          <div className="note">Jhamgat never moves money and never asks for your bank login. Payments happen in your own banking or wallet app; Jhamgat records them and asks the other person to confirm. My Money is visible only to you.</div>
           <div className="cols">
-            <div style={{ maxWidth: 340 }}>
-              <a href="#top" className="brand display" style={{ marginBottom: 12 }}><img src="/brand/symbol.png" alt="" />Jhamgat</a>
-              <p>{foot.tagline}</p>
-              <p className="np">साथीसँगको हिसाब, अब झमेला बिना। <span className="flag" aria-label="Nepal" /></p>
-            </div>
-            <div>
-              <h4>App</h4>
-              <a href="#features">Features</a><a href="#how">How it works</a><a href="#money">My Money</a><a href={playUrl} target="_blank" rel="noopener">Google Play</a>
-            </div>
-            <div>
-              <h4>Legal</h4>
-              {foot.privacyUrl && <a href={foot.privacyUrl}>Privacy policy</a>}
-              {foot.termsUrl && <a href={foot.termsUrl}>Terms of use</a>}
-              {foot.deleteUrl && <a href={foot.deleteUrl}>Delete your account</a>}
-            </div>
+            <div><h4>Explore</h4><a href="#features">Features</a><a href="#split">Split a bill</a><a href="#money">My Money</a><a href="#nepal">Made for Nepal</a></div>
+            <div><h4>Get Jhamgat</h4><a href={playUrl} target="_blank" rel="noopener">Google Play</a><a href="#faq">Questions</a></div>
+            <div><h4>Legal</h4>{foot.privacyUrl && <a href={foot.privacyUrl}>Privacy policy</a>}{foot.termsUrl && <a href={foot.termsUrl}>Terms of use</a>}{foot.deleteUrl && <a href={foot.deleteUrl}>Delete your account</a>}</div>
             <div>
               <h4>Contact</h4>
               {foot.email && <a href={`mailto:${foot.email}`}>{foot.email}</a>}
@@ -210,7 +180,7 @@ export default async function Home() {
               {foot.tiktok && <a href={foot.tiktok} target="_blank" rel="noopener">TikTok</a>}
             </div>
           </div>
-          <p style={{ marginTop: 40, fontSize: 14, color: 'var(--ink3)' }}>© {new Date().getFullYear()} Jhamgat. Made in Nepal. Jhamgat never moves money or asks for your bank login.</p>
+          <div className="bottom"><span>Copyright © {new Date().getFullYear()} Jhamgat. {foot.tagline}</span><span className="np">साथीसँगको हिसाब, अब झमेला बिना।</span></div>
         </div>
       </footer>
     </>
@@ -218,44 +188,67 @@ export default async function Home() {
 }
 
 const DEFAULT_HERO = {
-  badge: 'Made in Nepal 🇳🇵 · Free',
   title: 'Plan together. Split fairly.',
   highlight: 'Know your money.',
-  subtitle: 'Jhamgat is the social money app for friends and family: chat, plan, split every bill and keep your own money private.',
+  subtitle: 'The social money app for friends and family.',
   nepali: 'साथीसँगको हिसाब, अब झमेला बिना।',
   cta: 'Get it on Google Play',
   playUrl: PLAY,
   note: 'Android · Nepali calendar · No bank login, ever',
 };
 
-/** A small moving illustration in the corner of some feature cards. */
-function TileArt({ icon }: { icon: string }) {
-  const box: React.CSSProperties = { position: 'absolute', right: 22, top: 22, opacity: 0.95, pointerEvents: 'none' };
-  if (icon === 'chat') {
+/** Illustrations for the "Made for Nepal" cards. */
+function Art({ kind }: { kind: string }) {
+  if (kind === 'calendar') {
     return (
-      <div className="tileArt" style={{ ...box, display: 'grid', gap: 6, justifyItems: 'end' }} aria-hidden>
-        <span style={{ padding: '6px 12px', borderRadius: 14, background: '#d5f6ec', color: '#05584a', fontSize: 13, fontWeight: 700, animation: 'drift 6s ease-in-out infinite alternate' }}>Momo tonight? 🥟</span>
-        <span style={{ padding: '6px 12px', borderRadius: 14, background: '#fff', color: '#111', fontSize: 13, fontWeight: 700 }}>I'm in! <span style={{ color: '#7360f2' }}>✓✓</span></span>
-      </div>
-    );
-  }
-  if (icon === 'money') {
-    return (
-      <svg className="tileArt" style={box} width="90" height="90" viewBox="0 0 42 42" aria-hidden>
-        <circle cx="21" cy="21" r="15.9" fill="none" stroke="#ff8a3d" strokeWidth="6" strokeDasharray="40 60" />
-        <circle cx="21" cy="21" r="15.9" fill="none" stroke="#5c7cfa" strokeWidth="6" strokeDasharray="35 65" strokeDashoffset="-40" />
-        <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e6399b" strokeWidth="6" strokeDasharray="25 75" strokeDashoffset="-75" />
-      </svg>
-    );
-  }
-  if (icon === 'avatar') {
-    return (
-      <div className="tileArt" style={{ ...box, display: 'flex' }} aria-hidden>
-        {['red-panda', 'momo', 'teej-didi', 'sherpa-dai'].map((k, i) => (
-          <img key={k} src={`/avatars/${k}.png`} alt="" style={{ width: 44, height: 44, borderRadius: '50%', marginLeft: i ? -12 : 0, border: '2px solid #061c17' }} />
+      <div style={{ width: 280, marginBottom: 30, display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 6 }}>
+        {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+          <div key={d} style={{ aspectRatio: '1', borderRadius: 9, display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600, background: d === 8 ? '#0a8f78' : '#f5f5f7', color: d === 8 ? '#fff' : '#1d1d1f' }}>{d}</div>
         ))}
       </div>
     );
   }
-  return null;
+  if (kind === 'wallets') {
+    return (
+      <div style={{ display: 'grid', gap: 12, marginBottom: 40, width: 260 }}>
+        {[['eSewa', '#60bb46'], ['Khalti', '#5c2d91'], ['Fonepay', '#d6232a'], ['Bank QR', '#1d1d1f']].map(([n, c], i) => (
+          <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 16, background: '#f5f5f7', transform: `translateX(${(i % 2) * 18}px)` }}>
+            <span style={{ width: 28, height: 28, borderRadius: 8, background: c }} /><b style={{ fontWeight: 600 }}>{n}</b><span style={{ marginLeft: 'auto', color: '#0a8f78' }}>✓</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (kind === 'avatars') {
+    const ks = ['dhaka-topi-dai', 'red-panda', 'momo', 'teej-didi', 'lakhe', 'sherpa-dai', 'chiya', 'kumari', 'rhino'];
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 84px)', gap: 12, marginBottom: 30 }}>
+        {ks.map((k) => <img key={k} src={`/avatars/${k}.png`} alt="" style={{ width: 84, height: 84, borderRadius: '50%' }} />)}
+      </div>
+    );
+  }
+  if (kind === 'themes') {
+    return (
+      <div style={{ display: 'flex', gap: 10, marginBottom: 40 }}>
+        {[['#f5a300', '#e5174b'], ['#7a2e0e', '#f5a300'], ['#e6399b', '#3b5bdb'], ['#0ea5e9', '#f8fafc']].map(([a, b], i) => (
+          <div key={i} style={{ width: 70, height: 140, borderRadius: 18, background: `linear-gradient(160deg, ${a}, ${b})`, transform: `translateY(${i % 2 ? -14 : 0}px)` }} />
+        ))}
+      </div>
+    );
+  }
+  if (kind === 'stickers') {
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginBottom: 40, maxWidth: 300 }}>
+        {['हजुर 🙏', 'बबाल! 🔥', 'राम्रो छ 👌', 'खाना खाऊँ? 🍛', 'जय होस् 🎉', 'माफ गर्नुस् 🙇'].map((t) => (
+          <span key={t} className="np" style={{ padding: '10px 16px', borderRadius: 22, background: '#f5f5f7', fontSize: 18, fontWeight: 600 }}>{t}</span>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginBottom: 50, textAlign: 'center' }}>
+      <div className="np" style={{ fontSize: 64, fontWeight: 700, letterSpacing: 0 }}>नमस्ते</div>
+      <div style={{ fontSize: 34, fontWeight: 700, color: '#86868b', letterSpacing: '-.03em' }}>Hello</div>
+    </div>
+  );
 }

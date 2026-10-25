@@ -21,9 +21,13 @@ TS=$(date +%Y%m%d-%H%M%S)
 mkdir -p releases/$TS && tar -C releases/$TS -xzf /tmp/jhamgat-site.tgz && rm /tmp/jhamgat-site.tgz
 ln -sfn releases/$TS current
 ls -1dt releases/* | tail -n +4 | xargs -r rm -rf   # keep the last 3
-pm2 startOrReload current/ecosystem.config.cjs --update-env >/dev/null
+# A plain reload would keep running the previous release's folder: start the new one fresh.
+pm2 delete jhamgat-site >/dev/null 2>&1 || true
+pm2 start current/ecosystem.config.cjs >/dev/null
 pm2 save >/dev/null
 sleep 3
+curl -s -o /dev/null http://127.0.0.1:3100/; sleep 4   # first hit refreshes the pre-built page from the database
 curl -s -o /dev/null -w "jhamgat.com on the server: HTTP %{http_code}\n" http://127.0.0.1:3100/
+pm2 describe jhamgat-site | grep -E "exec cwd" || true
 REMOTE
 rm -rf .deploy /tmp/jhamgat-site.tgz

@@ -8,8 +8,23 @@ export type Content = Record<string, Block>;
 
 export type NewsPost = { id: number; body: string | null; image: boolean; createdAt: string; supports: number; comments: number };
 
+/** Small time-limited cache: admin edits show within 15 s and visits don't each hit the database. */
+const TTL = 15_000;
+const cache = new Map<string, { at: number; value: unknown }>();
+async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL) return hit.value as T;
+  const value = await load();
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 /** Every block, keyed by name. Empty when the database can't be reached (the page then hides those sections). */
-export async function getContent(): Promise<Content> {
+export function getContent(): Promise<Content> {
+  return cached('content', loadContent);
+}
+
+async function loadContent(): Promise<Content> {
   const pool = db();
   if (!pool) return {};
   try {
@@ -30,7 +45,11 @@ export async function getContent(): Promise<Content> {
 }
 
 /** The latest public posts of the official Jhamgat account (never anyone else's). */
-export async function getNews(limit: number): Promise<NewsPost[]> {
+export function getNews(limit: number): Promise<NewsPost[]> {
+  return cached('news:' + limit, () => loadNews(limit));
+}
+
+async function loadNews(limit: number): Promise<NewsPost[]> {
   const pool = db();
   if (!pool) return [];
   try {

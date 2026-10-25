@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import { Fredoka, Plus_Jakarta_Sans, Mukta } from 'next/font/google';
+import { Inter, Mukta } from 'next/font/google';
 import { getContent } from '../lib/content';
 import './globals.css';
 
-const display = Fredoka({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-display' });
-const body = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], variable: '--font-body' });
-const np = Mukta({ subsets: ['devanagari', 'latin'], weight: ['500', '700'], variable: '--font-np' });
+const sans = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
+const np = Mukta({ subsets: ['devanagari', 'latin'], weight: ['500', '600', '700'], variable: '--font-np' });
 
-export const revalidate = 30;
+// Rendered per request from the database (cached 15 s in lib/content), so a fresh deploy never shows an empty page.
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = (await getContent()).seo ?? {};
@@ -25,20 +25,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { themeColor: '#03110e', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#000000', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} ${np.variable}`}>
-      <body>
-        <div className="sky" aria-hidden>
-          <div className="blob a" />
-          <div className="blob b" />
-          <div className="blob c" />
-        </div>
-        <div className="grain" aria-hidden />
-        {children}
-      </body>
+    <html lang="en" className={`${sans.variable} ${np.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }
