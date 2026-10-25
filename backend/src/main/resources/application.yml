@@ -4,6 +4,11 @@ server:
   shutdown: graceful
   # Trust X-Forwarded-* from the reverse proxy (nginx) so client IPs and https scheme are correct.
   forward-headers-strategy: native
+  servlet:
+    # Static pages (privacy, terms) are UTF-8; without this Tomcat labels them ISO-8859-1 and quotes turn into junk.
+    encoding:
+      charset: UTF-8
+      force: true
 spring:
   # No default profile here: the WAR in Tomcat defaults to "prod" (ServletInitializer), while the
   # developer launcher (main) defaults to "dev". SPRING_PROFILES_ACTIVE overrides both.
