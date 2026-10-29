@@ -20,3 +20,7 @@ brand/launch-film/**/raw/
 brand/launch-film/**/clips/
 backend/deploy/server-*.txt
 mobile/android/key.properties
+
+# Local tooling
+node_modules/
+*.tsbuildinfo

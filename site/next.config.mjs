@@ -17,6 +17,10 @@ export default {
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
       ],
-    }];
+    }, ...['/avatars/:file*', '/brand/:file*'].map((source) => ({
+      // Images rarely change: phones keep them a week and refresh them quietly after that.
+      source,
+      headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }],
+    }))];
   },
 };

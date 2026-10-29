@@ -12,6 +12,10 @@ cp -R .next/static .deploy/.next/static
 cp -R public .deploy/public
 cp lib/avatars.txt .deploy/lib/
 cp deploy/ecosystem.config.cjs .deploy/
+# The server is Linux x64: ship sharp's Linux build (news photos are resized with it) instead of this Mac's.
+SHARP=$(grep -m1 '"version"' node_modules/sharp/package.json | cut -d'"' -f4)
+rm -rf /tmp/sharp-linux && npm install --silent --no-save --no-package-lock --prefix /tmp/sharp-linux --os=linux --cpu=x64 --libc=glibc "sharp@$SHARP" >/dev/null
+mkdir -p .deploy/node_modules/@img && cp -R /tmp/sharp-linux/node_modules/@img/. .deploy/node_modules/@img/ && rm -rf /tmp/sharp-linux
 COPYFILE_DISABLE=1 tar --no-xattrs -C .deploy -czf /tmp/jhamgat-site.tgz .
 scp -q /tmp/jhamgat-site.tgz "$SERVER":/tmp/
 ssh "$SERVER" 'bash -s' <<'REMOTE'

@@ -15,7 +15,7 @@ export function Nav({ playUrl }: { playUrl: string }) {
     <>
       <nav className="nav">
         <div className="wrap">
-          <a href="#top" className="logo"><img src="/brand/symbol.png" alt="" />Jhamgat</a>
+          <a href="#top" className="logo"><img src="/brand/symbol.webp" alt="" />Jhamgat</a>
           <div className="menu">{links.map(([h, l]) => <a key={h} href={h}>{l}</a>)}</div>
           <a className="pill small" href={playUrl} target="_blank" rel="noopener">Download</a>
           <button className="burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -203,7 +203,7 @@ export function SplitPlayground() {
         <div className="people">
           {FRIENDS.map((f, i) => (
             <motion.button key={f.k} whileTap={{ scale: 0.88 }} className={`person ${inIds.has(i) ? 'on' : 'off'}`} onClick={() => toggle(i)} aria-pressed={inIds.has(i)}>
-              <img src={`/avatars/${f.k}.png`} alt="" />{f.n}
+              <img loading="lazy" decoding="async" src={`/avatars/${f.k}.webp`} alt="" />{f.n}
             </motion.button>
           ))}
         </div>
@@ -215,7 +215,7 @@ export function SplitPlayground() {
           <AnimatePresence initial={false}>
             {people.map((p, i) => (
               <motion.div layout key={p.k} className="share" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.35, ease }}>
-                <img src={`/avatars/${p.k}.png`} alt="" />
+                <img loading="lazy" decoding="async" src={`/avatars/${p.k}.webp`} alt="" />
                 <span style={{ fontWeight: 500 }}>{p.n}</span>
                 <b><Num v={shares[i] ?? 0} /></b>
               </motion.div>
@@ -285,7 +285,7 @@ function WallRow({ row, p, dir }: { row: string[]; p: MotionValue<number>; dir: 
   const x = useTransform(p, [0, 1], [`${-6 * dir}%`, `${6 * dir}%`]);
   return (
     <motion.div className="wall" style={{ x, marginTop: 0 }}>
-      {row.map((k, i) => <img key={k} src={`/avatars/${k}.png`} alt="" loading="lazy" className={i > 5 ? 'hideSm' : ''} />)}
+      {row.map((k, i) => <img key={k} src={`/avatars/${k}.webp`} alt="" loading="lazy" decoding="async" className={i > 5 ? 'hideSm' : ''} />)}
     </motion.div>
   );
 }
@@ -385,5 +385,5 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
 export function NewsPhoto({ id }: { id: number }) {
   const [ok, setOk] = useState(true);
   if (!ok) return null;
-  return <img className="photo" src={`/news-image/${id}`} alt="" loading="lazy" onError={() => setOk(false)} />;
+  return <img className="photo" src={`/news-image/${id}.webp`} alt="" loading="lazy" decoding="async" onError={() => setOk(false)} />;
 }

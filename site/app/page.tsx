@@ -117,7 +117,7 @@ export default async function Home() {
                     {news.map((p, i) => (
                       <Rise key={p.id} delay={0.08 * i} className="post">
                         <div className="head">
-                          <img src="/brand/app-icon.png" alt="" />
+                          <img loading="lazy" decoding="async" src="/brand/app-icon.webp" alt="" />
                           <div><b>Jhamgat <span className="tick">✔</span></b><small>{new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</small></div>
                         </div>
                         {p.body && <div className="txt np">{p.body}</div>}
@@ -223,7 +223,7 @@ function Art({ kind }: { kind: string }) {
     const ks = ['dhaka-topi-dai', 'red-panda', 'momo', 'teej-didi', 'lakhe', 'sherpa-dai', 'chiya', 'kumari', 'rhino'];
     return (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 84px)', gap: 12, marginBottom: 30 }}>
-        {ks.map((k) => <img key={k} src={`/avatars/${k}.png`} alt="" style={{ width: 84, height: 84, borderRadius: '50%' }} />)}
+        {ks.map((k) => <img loading="lazy" decoding="async" key={k} src={`/avatars/${k}.webp`} alt="" style={{ width: 84, height: 84, borderRadius: '50%' }} />)}
       </div>
     );
   }

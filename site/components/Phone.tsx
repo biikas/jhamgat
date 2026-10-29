@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
 
-const av = (k: string) => `/avatars/${k}.png`;
+const av = (k: string) => `/avatars/${k}.webp`;
 const C = { teal: '#0a8f78', ink: '#111827', grey: '#6b7280', line: '#eef0f5' };
 
 /** The device. Screens inside are drawn from the app's real layouts. */
@@ -19,7 +19,7 @@ function AppBar({ title, sub, avatar }: { title: string; sub?: string; avatar?: 
   return (
     <div className="appbar">
       <span style={{ fontSize: 18 }}>‹</span>
-      {avatar && <img className="av" src={avatar} alt="" />}
+      {avatar && <img loading="lazy" decoding="async" className="av" src={avatar} alt="" />}
       <div>
         <b>{title}</b>
         {sub && <small>{sub}</small>}
@@ -150,7 +150,7 @@ export function ScreenPlan() {
         </div>
         <div style={{ display: 'flex', padding: '4px 6px' }}>
           {['teej-didi', 'trekker', 'kite-kid', 'dhaka-topi-dai'].map((k, i) => (
-            <img key={k} src={av(k)} alt="" style={{ width: 30, height: 30, borderRadius: '50%', marginLeft: i ? -8 : 0, border: '2px solid #eef3f1' }} />
+            <img loading="lazy" decoding="async" key={k} src={av(k)} alt="" style={{ width: 30, height: 30, borderRadius: '50%', marginLeft: i ? -8 : 0, border: '2px solid #eef3f1' }} />
           ))}
           <span style={{ marginLeft: 8, fontSize: 11.5, color: C.grey, alignSelf: 'center' }}>Asha, Milan, Riya and you</span>
         </div>
@@ -175,7 +175,7 @@ export function ScreenBill() {
         </div>
         {[['dhaka-topi-dai', 'You'], ['teej-didi', 'Asha'], ['trekker', 'Milan'], ['kite-kid', 'Riya']].map(([k, n]) => (
           <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 2px', borderBottom: `1px solid ${C.line}` }}>
-            <img src={av(k)} alt="" style={{ width: 32, height: 32, borderRadius: '50%' }} />
+            <img loading="lazy" decoding="async" src={av(k)} alt="" style={{ width: 32, height: 32, borderRadius: '50%' }} />
             <b style={{ fontSize: 13 }}>{n}</b>
             <span style={{ marginLeft: 'auto', fontWeight: 700 }}>NPR 1,200</span>
           </div>
@@ -239,15 +239,15 @@ export function ScreenMoney() {
 export function ScreenFeed() {
   return (
     <>
-      <div className="appbar"><img className="av" src={av('dhaka-topi-dai')} alt="" /><div><small style={{ color: C.grey }}>Good evening</small><b>Bikash</b></div></div>
+      <div className="appbar"><img loading="lazy" decoding="async" className="av" src={av('dhaka-topi-dai')} alt="" /><div><small style={{ color: C.grey }}>Good evening</small><b>Bikash</b></div></div>
       <div style={{ padding: 10, display: 'grid', gap: 10, alignContent: 'start', background: '#eef3f1', height: 'calc(100% - 96px)' }}>
         <div style={{ background: '#fff', borderRadius: 18, padding: 12, border: '1px solid #c9eee2' }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><img src="/brand/app-icon.png" alt="" style={{ width: 30, height: 30, borderRadius: '50%' }} /><b>Jhamgat</b><span style={{ color: '#1d9bf0' }}>✔</span><span style={{ fontSize: 10.5, color: C.grey, marginLeft: 'auto' }}>Everyone</span></div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><img loading="lazy" decoding="async" src="/brand/app-icon.webp" alt="" style={{ width: 30, height: 30, borderRadius: '50%' }} /><b>Jhamgat</b><span style={{ color: '#1d9bf0' }}>✔</span><span style={{ fontSize: 10.5, color: C.grey, marginLeft: 'auto' }}>Everyone</span></div>
           <div style={{ marginTop: 8, fontWeight: 700, fontSize: 15 }}>Hello World! New Beginnings</div>
           <div style={{ marginTop: 8, display: 'flex', gap: 16, fontSize: 11.5, color: C.grey }}><span>♥ 12</span><span>Comment</span></div>
         </div>
         <div style={{ background: '#fff', borderRadius: 18, padding: 12 }}>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><img src={av('teej-didi')} alt="" style={{ width: 30, height: 30, borderRadius: '50%' }} /><b>Asha Rai</b><span style={{ fontSize: 10.5, color: C.grey, marginLeft: 'auto' }}>Contacts</span></div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><img loading="lazy" decoding="async" src={av('teej-didi')} alt="" style={{ width: 30, height: 30, borderRadius: '50%' }} /><b>Asha Rai</b><span style={{ fontSize: 10.5, color: C.grey, marginLeft: 'auto' }}>Contacts</span></div>
           <div style={{ marginTop: 8 }}>Best sekuwa near Boudha. Who's in for Saturday?</div>
           <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 12, background: '#fdf0f7', fontSize: 11.5, display: 'flex', gap: 14 }}><b style={{ color: '#7360f2' }}>23 views</b><b style={{ color: '#e6399b' }}>♥ 8 supports</b></div>
         </div>
@@ -263,7 +263,7 @@ export function ScreenCall() {
       <div style={{ position: 'relative', width: 140, height: 140, margin: '60px auto 22px' }}>
         <span style={{ position: 'absolute', inset: -18, borderRadius: '50%', border: '1px solid rgba(255,255,255,.25)' }} />
         <span style={{ position: 'absolute', inset: -36, borderRadius: '50%', border: '1px solid rgba(255,255,255,.12)' }} />
-        <img src={av('teej-didi')} alt="" style={{ width: 140, height: 140, borderRadius: '50%' }} />
+        <img loading="lazy" decoding="async" src={av('teej-didi')} alt="" style={{ width: 140, height: 140, borderRadius: '50%' }} />
       </div>
       <div style={{ fontSize: 26, fontWeight: 800 }}>Asha Rai</div>
       <div style={{ opacity: 0.8, marginTop: 4 }}>02:14</div>
@@ -312,10 +312,10 @@ export function ScreenAvatars() {
     <>
       <div className="appbar"><b>Your profile picture</b></div>
       <div style={{ padding: 14, textAlign: 'center' }}>
-        <img src={av('dhaka-topi-dai')} alt="" style={{ width: 96, height: 96, borderRadius: '50%', margin: '4px auto 10px', boxShadow: '0 0 0 4px #fff, 0 0 0 7px #0a8f78' }} />
+        <img loading="lazy" decoding="async" src={av('dhaka-topi-dai')} alt="" style={{ width: 96, height: 96, borderRadius: '50%', margin: '4px auto 10px', boxShadow: '0 0 0 4px #fff, 0 0 0 7px #0a8f78' }} />
         <b>Pick a photo or an avatar</b>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginTop: 16 }}>
-          {keys.map((k, i) => <img key={k} src={av(k)} alt="" style={{ width: '100%', borderRadius: '50%', outline: i === 0 ? '3px solid #e6399b' : 'none', outlineOffset: 2 }} />)}
+          {keys.map((k, i) => <img loading="lazy" decoding="async" key={k} src={av(k)} alt="" style={{ width: '100%', borderRadius: '50%', outline: i === 0 ? '3px solid #e6399b' : 'none', outlineOffset: 2 }} />)}
         </div>
       </div>
     </>
