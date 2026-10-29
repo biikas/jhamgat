@@ -145,6 +145,17 @@ void main() {
     expect(s, {1: 9000, 2: 18000});
   });
 
+  test('My Money: only my items, with my part of the charges', () {
+    final b = parseRows(['Cafe', 'Coffee  200', 'Cake  300', 'VAT  65', 'Grand Total  565']);
+    for (final i in b.items) {
+      i.people.add(1);
+    }
+    expect(personalShare(b), 56500);
+    b.items[1].people.clear(); // the cake was a friend's
+    expect(personalShare(b), 22600);
+    expect(guessCategory(b), 'FOOD');
+  });
+
   test('allocate keeps every paisa', () {
     expect(allocate(100, [1, 1, 1]), [34, 33, 33]);
     expect(allocate(-10, [1, 3]), [-3, -7]);

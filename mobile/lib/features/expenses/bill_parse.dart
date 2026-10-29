@@ -220,6 +220,26 @@ Map<int, int> splitScanned(List<ScanItem> items, int total, List<int> order) {
   return {for (var i = 0; i < ids.length; i++) ids[i]: base[ids[i]]! + extra[i]};
 }
 
+/// My Money: what I spent when only the ticked items ([ScanItem.people] not empty) were mine, with my part of the
+/// charges. Everything ticked → the bill total.
+int personalShare(ScannedBill b) {
+  final all = b.itemsTotal;
+  final mine = b.items.where((i) => i.people.isNotEmpty).fold(0, (a, i) => a + i.amount);
+  if (all <= 0 || mine <= 0) return 0;
+  if (mine == all) return b.grandTotal;
+  return mine + allocate(b.grandTotal - all, [mine, all - mine])[0];
+}
+
+/// A spending category from the shop name and items, or null when unsure.
+String? guessCategory(ScannedBill b) {
+  final text = '${b.merchant ?? ''} ${b.items.map((i) => i.name).join(' ')}'.toLowerCase();
+  if (RegExp(r'restro|restaurant|cafe|café|coffee|momo|khaja|bakery|kitchen|bar\b|pizza|burger|tea|chiya|food|dining|sekuwa').hasMatch(text)) return 'FOOD';
+  if (RegExp(r'pharma|medic|clinic|hospital|drug').hasMatch(text)) return 'HEALTH';
+  if (RegExp(r'petrol|fuel|diesel|taxi|parking').hasMatch(text)) return 'TRANSPORT';
+  if (RegExp(r'mart|store|supermarket|bhat-?bhateni|shop|traders|suppliers|kirana').hasMatch(text)) return 'SHOPPING';
+  return null;
+}
+
 /// Splits [amount] paisa in proportion to [weights]; leftover paisa go to the largest remainders.
 List<int> allocate(int amount, List<int> weights) {
   if (amount < 0) return allocate(-amount, weights).map((v) => -v).toList();

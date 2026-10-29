@@ -7,6 +7,8 @@ import '../../core/api.dart';
 import '../../core/money_vault.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../expenses/bill_parse.dart';
+import '../expenses/bill_scan.dart';
 import 'money_common.dart';
 
 /// Add an expense, income or a transfer between your own accounts; also refund an expense or correct a
@@ -290,6 +292,14 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           ),
           const Gap(16),
         ],
+        if (!correcting && !refund && kind == 'EXPENSE') ...[
+          Row(children: [
+            Expanded(child: Btn('Scan a bill', icon: Icons.document_scanner_outlined, kind: BtnKind.secondary, onPressed: () => _scan(true))),
+            const SizedBox(width: 8),
+            Expanded(child: Btn('From gallery', icon: Icons.photo_library_outlined, kind: BtnKind.secondary, onPressed: () => _scan(false))),
+          ]),
+          const Gap(14),
+        ],
         if (refund && original != null) ...[
           Note(icon: Icons.undo_rounded, tone: Tone.ok,
               text: 'Refund of ${original!['payee'] ?? 'an expense'} (${money(original!['amount'])}). Up to ${money(original!['refundable'] ?? original!['amount'])} can be refunded. It lowers your spending; it isn\'t income.'),
@@ -490,6 +500,20 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           ]),
       ]),
     );
+  }
+
+  /// Scan a shop or restaurant bill: the amount (only what was yours), the place, a category and the items fill in.
+  Future<void> _scan(bool camera) async {
+    final r = await Navigator.push<ScanResult>(context, MaterialPageRoute(builder: (_) => BillScanScreen(camera: camera, personal: true)));
+    if (r == null || !mounted) return;
+    final mine = r.shares[me] ?? r.total;
+    amount.text = _rupees(mine);
+    if (payee.text.trim().isEmpty && r.merchant != null) payee.text = r.merchant!.length > 120 ? r.merchant!.substring(0, 120) : r.merchant!;
+    category ??= guessCategory(r.bill);
+    final items = r.itemsNote;
+    if (note.text.trim().isEmpty && items.isNotEmpty) note.text = items.length > 300 ? '${items.substring(0, 297)}…' : items;
+    _changed();
+    toast(context, 'Filled in from the bill. Check it, then Save.');
   }
 
   /// A just-created account joins the list and is selected.
