@@ -20,7 +20,9 @@
       <h2>Post</h2>
       <p class="muted small" th:if="${post.place != null}" th:text="${post.place}">Place</p>
       <p class="pre" th:text="${post.body ?: '(photo only)'}">Body</p>
-      <img class="post-photo" th:if="${post.imageFileId != null}" th:src="@{/admin/community/{id}/image(id=${post.id})}" alt="Post photo">
+      <video class="post-photo" th:if="${post.videoFileId != null}" controls preload="metadata"
+             th:src="@{/admin/community/{id}/video(id=${post.id})}" th:poster="${post.imageFileId != null} ? @{/admin/community/{id}/image(id=${post.id})}"></video>
+      <img class="post-photo" th:if="${post.imageFileId != null and post.videoFileId == null}" th:src="@{/admin/community/{id}/image(id=${post.id})}" alt="Post photo">
       <p class="muted small" th:text="|${post.viewCount} views · ${post.supportCount} supports · ${post.commentCount} comments|">–</p>
     </div>
     <div class="card">

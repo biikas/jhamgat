@@ -144,6 +144,10 @@ public class CommunityService {
         return posts.findByImageFileId(fileId).stream().anyMatch(p -> canView(userId, p));
     }
 
+    public boolean canViewVideo(Long userId, Long fileId) {
+        return posts.findByVideoFileId(fileId).stream().anyMatch(p -> canView(userId, p));
+    }
+
     // ------------------------------------------------------------------ writing
 
     @Transactional
@@ -302,10 +306,14 @@ public class CommunityService {
 
     /** A post by the official Jhamgat account, for everyone (admin panel). */
     @Transactional
-    public Post createOfficial(String body, Long imageFileId) {
+    public Post createOfficial(String body, Long imageFileId) { return createOfficial(body, imageFileId, null); }
+
+    /** videoFileId: an MP4 for everyone's feed; the photo, if given, shows before it plays. */
+    @Transactional
+    public Post createOfficial(String body, Long imageFileId, Long videoFileId) {
         User official = officialAccount();
         String b = body == null ? "" : body.trim();
-        if (b.isEmpty() && imageFileId == null) throw ApiException.bad("BODY_REQUIRED", "Write something or add a photo.");
+        if (b.isEmpty() && imageFileId == null && videoFileId == null) throw ApiException.bad("BODY_REQUIRED", "Write something or add a photo or video.");
         if (b.length() > 2000) throw ApiException.bad("TOO_LONG", "Keep it under 2,000 characters.");
         Post p = new Post();
         p.setAuthorId(official.getId());
@@ -313,6 +321,7 @@ public class CommunityService {
         p.setTopic("OTHER");
         p.setBody(b.isEmpty() ? null : b);
         p.setImageFileId(imageFileId);
+        p.setVideoFileId(videoFileId);
         return posts.save(p);
     }
 
@@ -415,10 +424,11 @@ public class CommunityService {
             m.put("body", p.getBody());
             m.put("place", p.getPlace());
             m.put("imageFileId", p.getImageFileId());
+            m.put("videoFileId", p.getVideoFileId());
             m.put("supportCount", p.getSupportCount());
             m.put("commentCount", p.getCommentCount());
-            // Only the author sees how many people saw it.
-            if (p.getAuthorId().equals(userId)) m.put("viewCount", p.getViewCount());
+            // Only the author sees how many people saw a post; a video's views are shown to everyone.
+            if (p.getAuthorId().equals(userId) || p.getVideoFileId() != null) m.put("viewCount", p.getViewCount());
             m.put("supported", supported.contains(p.getId()));
             m.put("mine", p.getAuthorId().equals(userId));
             m.put("hidden", p.getHiddenAt() != null);

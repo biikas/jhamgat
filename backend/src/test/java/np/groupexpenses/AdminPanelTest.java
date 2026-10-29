@@ -169,6 +169,24 @@ class AdminPanelTest {
         assertFalse(official.get("imageFileId").isNull());
         assertEquals(200, mvc.perform(get("/api/files/" + official.get("imageFileId").asLong()).header("Authorization", "Bearer " + phoneUser))
                 .andReturn().getResponse().getStatus());
+        // A video post: MP4 only, streamed in byte ranges, and everyone sees its view count.
+        byte[] mp4 = new byte[4096];
+        for (int i = 0; i < mp4.length; i++) mp4[i] = (byte) i;
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/admin/community/official")
+                .file(new org.springframework.mock.web.MockMultipartFile("video", "ad.mp4", "video/mp4", mp4))
+                .param("body", "Scan the bill").session(admin).with(csrf())).andReturn();
+        JsonNode vpost = call(phoneUser, "GET", "/api/feed", null).get("posts").get(0);
+        assertEquals("Scan the bill", vpost.get("body").asText());
+        assertFalse(vpost.get("videoFileId").isNull());
+        assertTrue(vpost.has("viewCount"), vpost.toString());
+        MvcResult part = mvc.perform(get("/api/files/" + vpost.get("videoFileId").asLong()).header("Authorization", "Bearer " + phoneUser)
+                .header("Range", "bytes=0-99")).andReturn();
+        assertEquals(206, part.getResponse().getStatus());
+        assertEquals(100, part.getResponse().getContentAsByteArray().length);
+        MvcResult notVideo = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/admin/community/official")
+                .file(new org.springframework.mock.web.MockMultipartFile("video", "x.mov", "video/quicktime", mp4))
+                .param("body", "wrong type").session(admin).with(csrf())).andReturn();
+        assertNotNull(notVideo.getFlashMap().get("error"));
         // Nobody can open a chat with it.
         assertEquals(400, mvc.perform(post("/api/chats/direct").header("Authorization", "Bearer " + phoneUser).contentType("application/json")
                 .content("{\"userId\":" + official.get("author").get("id").asLong() + "}")).andReturn().getResponse().getStatus());

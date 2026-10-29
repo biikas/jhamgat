@@ -8,6 +8,7 @@ import '../../core/formats.dart';
 import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'post_video.dart';
 
 /// Who can see a post, as an icon and a short label.
 (IconData, String) audienceOf(Map p) => switch (p['visibility']) {
@@ -247,7 +248,27 @@ class _PostCardState extends State<PostCard> {
                     ),
                 ]),
               ),
-            if (p['imageFileId'] != null)
+            if (p['videoFileId'] != null) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: PostVideo(
+                  api: api,
+                  videoFileId: (p['videoFileId'] as num).toInt(),
+                  posterFileId: (p['imageFileId'] as num?)?.toInt(),
+                  maxHeight: widget.full ? 560 : 420,
+                ),
+              ),
+              // A video's views are public (my own posts show them in Insights below).
+              if (!mine && p['viewCount'] != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(children: [
+                    const Icon(Icons.visibility_rounded, size: 16, color: C.chat),
+                    const SizedBox(width: 5),
+                    Text(fmtViews((p['viewCount'] as num).toInt()), style: T.cap.copyWith(fontWeight: FontWeight.w700, color: C.text3)),
+                  ]),
+                ),
+            ] else if (p['imageFileId'] != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                 child: Semantics(
@@ -491,4 +512,10 @@ Future<void> planFromPost(BuildContext context, Map p) async {
     'notes': 'From a post by ${firstName(p['author'])}: $body',
     'type': 'OTHER',
   }).toString());
+}
+
+/// "1 view", "245 views", "1.2K views".
+String fmtViews(int n) {
+  final s = n >= 1000000 ? '${(n / 1000000).toStringAsFixed(n < 10000000 ? 1 : 0)}M' : n >= 1000 ? '${(n / 1000).toStringAsFixed(n < 10000 ? 1 : 0)}K' : '$n';
+  return '${s.replaceAll('.0', '')} ${n == 1 ? 'view' : 'views'}';
 }

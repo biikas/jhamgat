@@ -26,6 +26,9 @@ public class FileService {
     private long maxBytes;
     @Value("${app.upload.allowed-types:image/jpeg,image/png,image/webp,application/pdf}")
     private List<String> allowedTypes;
+    /** Videos (official posts from the admin panel only) are MP4 and may be bigger than photos. */
+    @Value("${app.upload.video-max-bytes:83886080}")
+    private long videoMaxBytes;
 
     public Map<String, Object> limits() {
         return Map.of("maxBytes", maxBytes, "allowedTypes", allowedTypes);
@@ -33,6 +36,14 @@ public class FileService {
 
     public StoredFile store(Long ownerId, StoredFile.Purpose purpose, MultipartFile file) {
         if (file == null || file.isEmpty()) throw ApiException.bad("FILE_INVALID", "That file is empty or couldn't be read.");
+        if (purpose == StoredFile.Purpose.POST_VIDEO) {
+            String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+            if (!type.equals("video/mp4")) throw ApiException.bad("FILE_TYPE", "Upload the video as an MP4.");
+            if (file.getSize() > videoMaxBytes) {
+                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Videos can be up to " + (videoMaxBytes / 1024 / 1024) + " MB.");
+            }
+            return save(ownerId, purpose, type, file);
+        }
         if (file.getSize() > maxBytes) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
                     "That file is larger than " + (maxBytes / 1024 / 1024) + " MB. Crop it or choose a smaller one.");
@@ -47,6 +58,10 @@ public class FileService {
         if ((purpose == StoredFile.Purpose.AVATAR || purpose == StoredFile.Purpose.POST_IMAGE) && !type.startsWith("image/")) {
             throw ApiException.bad("FILE_TYPE", "Choose a photo (JPG or PNG).");
         }
+        return save(ownerId, purpose, type, file);
+    }
+
+    private StoredFile save(Long ownerId, StoredFile.Purpose purpose, String type, MultipartFile file) {
         try {
             String key = Hashing.randomToken();
             Path root = Path.of(dir);
@@ -67,6 +82,13 @@ public class FileService {
 
     public StoredFile get(Long id) {
         return repo.findById(id).orElseThrow(() -> ApiException.notFound("File"));
+    }
+
+    /** The file on disk, so videos can be sent in parts (HTTP Range) instead of all at once. */
+    public org.springframework.core.io.Resource resource(StoredFile f) {
+        org.springframework.core.io.FileSystemResource r = new org.springframework.core.io.FileSystemResource(Path.of(dir).resolve(f.getStorageKey()));
+        if (!r.exists()) throw ApiException.notFound("File");
+        return r;
     }
 
     public byte[] read(StoredFile f) {

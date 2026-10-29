@@ -45,6 +45,8 @@ public final class CommunityEntities {
         @Column(length = 200)
         private String place;
         private Long imageFileId;
+        /** Official Jhamgat posts only: an MP4 shown in the feed (the photo is its poster). */
+        private Long videoFileId;
         private int supportCount;
         private int commentCount;
         private int viewCount;
@@ -125,6 +127,7 @@ public final class CommunityEntities {
 
     public interface PostRepository extends JpaRepository<Post, Long> {
         List<Post> findByImageFileId(Long fileId);
+        List<Post> findByVideoFileId(Long fileId);
 
         long countByAuthorIdAndCreatedAtAfter(Long authorId, Instant after);
 

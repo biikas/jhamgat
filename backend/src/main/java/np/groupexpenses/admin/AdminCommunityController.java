@@ -71,12 +71,15 @@ public class AdminCommunityController {
     /** A post from the official Jhamgat account, for everyone's news feed. */
     @PostMapping("/official")
     public String official(@RequestParam(required = false) String body,
-                           @RequestParam(required = false) org.springframework.web.multipart.MultipartFile photo, RedirectAttributes flash) {
+                           @RequestParam(required = false) org.springframework.web.multipart.MultipartFile photo,
+                           @RequestParam(required = false) org.springframework.web.multipart.MultipartFile video, RedirectAttributes flash) {
         try {
             var account = community.officialAccount();
             Long imageId = photo == null || photo.isEmpty() ? null : files.store(account.getId(), StoredFile.Purpose.POST_IMAGE, photo).getId();
-            Post p = community.createOfficial(body, imageId);
-            audit.log("OFFICIAL_POST", "POST", p.getId(), p.getBody() == null ? "(photo)" : p.getBody().length() > 120 ? p.getBody().substring(0, 120) + "…" : p.getBody());
+            Long videoId = video == null || video.isEmpty() ? null : files.store(account.getId(), StoredFile.Purpose.POST_VIDEO, video).getId();
+            Post p = community.createOfficial(body, imageId, videoId);
+            String what = p.getBody() == null ? (videoId != null ? "(video)" : "(photo)") : p.getBody().length() > 120 ? p.getBody().substring(0, 120) + "…" : p.getBody();
+            audit.log("OFFICIAL_POST", "POST", p.getId(), (videoId != null ? "[video] " : "") + what);
             flash.addFlashAttribute("ok", "Published. It's in everyone's news feed now.");
             return "redirect:/admin/community/" + p.getId();
         } catch (np.groupexpenses.common.ApiException e) {
@@ -108,6 +111,15 @@ public class AdminCommunityController {
         if (p.getImageFileId() == null) throw new AdminNotFound("Photo");
         StoredFile f = files.get(p.getImageFileId());
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType())).cacheControl(CacheControl.noStore()).body(files.read(f));
+    }
+
+    /** The video of an official post, for the admin page's player (ranges, so it can seek). */
+    @GetMapping("/{id}/video")
+    public ResponseEntity<org.springframework.core.io.Resource> video(@PathVariable Long id) {
+        Post p = posts.findById(id).orElseThrow(() -> new AdminNotFound("Post #" + id));
+        if (p.getVideoFileId() == null) throw new AdminNotFound("Video");
+        StoredFile f = files.get(p.getVideoFileId());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType())).cacheControl(CacheControl.noStore()).body(files.resource(f));
     }
 
     @PostMapping("/{id}/hide")

@@ -15,6 +15,9 @@
       <textarea id="op-body" name="body" maxlength="2000" placeholder="What's new at Jhamgat?"></textarea>
       <label for="op-photo">Photo (optional, JPG or PNG)</label>
       <input id="op-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp">
+      <label for="op-video">Video (optional, MP4 up to 80 MB)</label>
+      <input id="op-video" type="file" name="video" accept="video/mp4">
+      <p class="muted small">With a video, the photo is shown before it plays (use a frame from the video). Everyone sees how many people viewed it.</p>
       <p></p>
       <button class="btn" type="submit">Publish to everyone</button>
     </form>
@@ -52,7 +55,7 @@
         <td class="muted" th:text="${p.id}">1</td>
         <td class="nowrap" th:text="${@fmt.ago(p.createdAt)}">–</td>
         <td><a th:replace="~{admin/parts :: user(${users}, ${p.authorId})}">Name</a></td>
-        <td><a th:href="@{/admin/community/{id}(id=${p.id})}" th:text="${p.body != null ? #strings.abbreviate(p.body, 90) : '(photo)'}">Post</a>
+        <td><a th:href="@{/admin/community/{id}(id=${p.id})}" th:text="${(p.videoFileId != null ? '▶ ' : '') + (p.body != null ? #strings.abbreviate(p.body, 90) : (p.videoFileId != null ? '(video)' : '(photo)'))}">Post</a>
           <div class="muted small" th:if="${p.place != null}" th:text="${p.place}">Place</div></td>
         <td th:text="${p.visibility == 'PUBLIC' ? 'Everyone' : p.visibility == 'CONTACTS' ? 'Their contacts' : p.visibility == 'SELECTED' ? 'Chosen people'
             : (groups.get(p.groupId) != null ? groups.get(p.groupId).name : 'Group')}">Everyone</td>

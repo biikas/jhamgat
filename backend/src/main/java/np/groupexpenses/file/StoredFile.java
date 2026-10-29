@@ -10,7 +10,7 @@ import java.time.Instant;
 @Entity
 @Getter @Setter @NoArgsConstructor
 public class StoredFile {
-    public enum Purpose { RECEIPT, PROOF, QR, CHAT_IMAGE, AVATAR, POST_IMAGE }
+    public enum Purpose { RECEIPT, PROOF, QR, CHAT_IMAGE, AVATAR, POST_IMAGE, POST_VIDEO }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
