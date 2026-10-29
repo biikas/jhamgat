@@ -1,0 +1,110 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:group_expenses/features/expenses/bill_parse.dart';
+
+void main() {
+  test('typical Kathmandu restaurant bill', () {
+    final b = parseRows([
+      'HIMALAYAN JAVA RESTRO',
+      'Thamel-26, Kathmandu',
+      'Ph: 01-4412345',
+      'PAN No: 601234567',
+      'Bill No: 1045  Date: 2083/07/12',
+      'Table: 5  Pax: 3',
+      'S.N  Particulars  Qty  Rate  Amount',
+      '1  Buff Momo  2  180  360.00',
+      '2  Chicken Chowmein  1  220  220.00',
+      '3  Coke 500ml  2  90  180.00',
+      '4  Masala Tea  3  60  180.00',
+      'Sub Total  940.00',
+      'Service Charge 10%  94.00',
+      'VAT 13%  134.42',
+      'Grand Total  1,168.42',
+      'Cash  1,200.00',
+      'Change  31.58',
+      'Thank you! Visit again',
+    ]);
+    expect(b.merchant, 'HIMALAYAN JAVA RESTRO');
+    expect(b.items.map((i) => i.name), ['Buff Momo', 'Chicken Chowmein', 'Coke 500ml', 'Masala Tea']);
+    expect(b.items.map((i) => i.amount), [36000, 22000, 18000, 18000]);
+    expect(b.items.map((i) => i.qty), [2, 1, 2, 3]);
+    expect(b.subtotal, 94000);
+    expect(b.serviceCharge, 9400);
+    expect(b.vat, 13442);
+    expect(b.total, 116842);
+    expect(b.mismatch, 0);
+  });
+
+  test('bill with discount, round off and plain Total', () {
+    final b = parseRows([
+      'Cafe Mitra',
+      'Item  Qty  Amount',
+      'Americano x1  250',
+      'Croissant  2  400',
+      'Total  650',
+      'Discount  65',
+      'VAT  76.05',
+      'Round off  -0.05',
+      'Net Amount  661',
+    ]);
+    expect(b.items.length, 2);
+    expect(b.items[0].name, 'Americano');
+    expect(b.subtotal, 65000);
+    expect(b.discount, 6500);
+    expect(b.roundOff, -5);
+    expect(b.total, 66100);
+    expect(b.mismatch, 0);
+  });
+
+  test('without a header, address numbers are not items when there is no price', () {
+    final b = parseRows(['Momo Hut', 'Veg Momo  150', 'Jhol Momo  200', 'Total  350']);
+    expect(b.merchant, 'Momo Hut');
+    expect(b.items.map((i) => i.amount), [15000, 20000]);
+    expect(b.grandTotal, 35000);
+  });
+
+  test('rows are rebuilt from columns read separately', () {
+    final rows = rowsOf(const [
+      OcrLine('Buff Momo', 10, 100, 120, 120),
+      OcrLine('360', 300, 102, 340, 121),
+      OcrLine('Coke', 10, 130, 60, 150),
+      OcrLine('90', 300, 131, 330, 149),
+    ]);
+    expect(rows, ['Buff Momo  360', 'Coke  90']);
+  });
+
+  test('a tilted photo still pairs each label with its amount', () {
+    // Bill turned 1.5°: the right column sits ~14 px higher than its label, about a line height.
+    const k = -0.026;
+    OcrLine at(String t, double x, double y, double w) => OcrLine(t, x, y + k * (x + w / 2), x + w, y + k * (x + w / 2) + 22, slope: k);
+    final rows = rowsOf([
+      at('Sub Total', 50, 900, 140), at('940.00', 700, 900, 90),
+      at('Service Charge 10%', 50, 945, 300), at('94.00', 715, 945, 75),
+      at('VAT 13%', 50, 990, 120), at('134.42', 700, 990, 90),
+    ]);
+    expect(rows, ['Sub Total  940.00', 'Service Charge 10%  94.00', 'VAT 13%  134.42']);
+  });
+
+  test('split: shared items, charges in proportion, adds up exactly', () {
+    final items = [
+      ScanItem('Buff Momo', 36000, people: {1, 2}),
+      ScanItem('Chowmein', 22000, people: {3}),
+      ScanItem('Coke', 18000, people: {1, 2, 3}),
+    ];
+    final s = splitScanned(items, 85987, [1, 2, 3]);
+    expect(s.values.reduce((a, b) => a + b), 85987);
+    // Items: 1 → 180+60, 2 → 180+60, 3 → 220+60.
+    expect(s[1], s[2]);
+    expect(s[3]! > s[1]!, true);
+  });
+
+  test('split with a discount bigger than the charges', () {
+    final s = splitScanned([ScanItem('A', 10000, people: {1}), ScanItem('B', 20000, people: {2})], 27000, [1, 2]);
+    expect(s, {1: 9000, 2: 18000});
+  });
+
+  test('allocate keeps every paisa', () {
+    expect(allocate(100, [1, 1, 1]), [34, 33, 33]);
+    expect(allocate(-10, [1, 3]), [-3, -7]);
+    expect(allocate(0, [5, 5]), [0, 0]);
+  });
+}

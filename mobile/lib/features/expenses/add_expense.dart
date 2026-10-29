@@ -10,6 +10,7 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../money/money_common.dart';
+import 'bill_scan.dart';
 import 'receipt.dart';
 
 const categories = [('FOOD', 'Food & drink'), ('TICKETS', 'Tickets'), ('TRANSPORT', 'Transport'), ('STAY', 'Stay'), ('SHOPPING', 'Shopping'), ('OTHER', 'Other')];
@@ -217,6 +218,36 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
+  /// Scan the bill: items are read on the phone and split by who had what; the photo becomes the receipt.
+  Future<void> _scan(bool camera) async {
+    final r = await Navigator.push<ScanResult>(context, MaterialPageRoute(builder: (_) => BillScanScreen(members: members, camera: camera)));
+    if (r == null || !mounted) return;
+    setState(() {
+      total.text = rupeesInput(r.total);
+      if (title.text.trim().isEmpty) title.text = r.merchant ?? 'Restaurant bill';
+      if (merchant.text.trim().isEmpty && r.merchant != null) merchant.text = r.merchant!;
+      d!.splitMode = 'EXACT';
+      d!.participants = orderedIds(r.shares.keys);
+      d!.participantsReviewed = true;
+      for (final c in exactCtrls.values) {
+        c.text = '';
+      }
+      for (final e in r.shares.entries) {
+        exactCtrls.putIfAbsent(e.key, () => TextEditingController()).text = rupeesInput(e.value);
+      }
+      d!.receiptLocalPath = r.photoPath;
+      d!.receiptFileId = null;
+    });
+    await _persist();
+    await _upload();
+    if (mounted) toast(context, 'Split filled in from the bill. Check it, then tap Next.');
+  }
+
+  List<int> orderedIds(Iterable<int> ids) {
+    final order = members.map<int>((m) => m['user']['id'] as int).toList();
+    return [...ids]..sort((a, b) => order.indexOf(a).compareTo(order.indexOf(b)));
+  }
+
   // ---------------------------------------------------------------- publish
 
   Future<void> _publish() async {
@@ -374,6 +405,21 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Widget _bill() {
     final payer = d!.payerId!;
     return ListView(padding: const EdgeInsets.all(16), children: [
+      AppCard(gap: 8, accent: C.accent, children: [
+        Row(children: [
+          const Icon(Icons.document_scanner_outlined, color: C.accent),
+          const SizedBox(width: 10),
+          Expanded(child: Text('Scan the bill', style: T.body.copyWith(fontWeight: FontWeight.w700))),
+          const Tag('New', tone: Tone.ok),
+        ]),
+        Text('Take a photo of the restaurant bill. We read the items, you tap who had what, and VAT and service charge are shared fairly.', style: T.cap),
+        Row(children: [
+          Expanded(child: Btn('Scan', icon: Icons.photo_camera_outlined, onPressed: () => _scan(true))),
+          const SizedBox(width: 8),
+          Expanded(child: Btn('From gallery', icon: Icons.photo_library_outlined, kind: BtnKind.secondary, onPressed: () => _scan(false))),
+        ]),
+      ]),
+      const Gap(14),
       TextField(
         controller: title,
         maxLength: 80,
