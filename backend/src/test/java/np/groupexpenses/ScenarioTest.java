@@ -499,4 +499,40 @@ class ScenarioTest {
                     np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION}) settings.set(k, null);
         }
     }
+
+    @Test
+    void deleteForMeAndDeleteChatInOneToOne() throws Exception {
+        String a = login("9811000021"), b = login("9811000022");
+        long bId = call(b, "GET", "/api/me", null, 200).get("id").asLong();
+        long gid = call(a, "POST", "/api/chats/direct", "{\"userId\":" + bId + "}", 200).get("id").asLong();
+        long m1 = call(a, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"hello\"}", 200).get("id").asLong();
+        long m2 = call(b, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"hi back\"}", 200).get("id").asLong();
+
+        // Delete for me: works on someone else's message, and only for me.
+        call(a, "POST", "/api/messages/" + m2 + "/hide", null, 200);
+        assertEquals(1, call(a, "GET", "/api/groups/" + gid + "/messages", null, 200).size());
+        assertEquals(2, call(b, "GET", "/api/groups/" + gid + "/messages", null, 200).size());
+
+        // Delete chat: gone from my list and history; the other person keeps everything.
+        call(a, "POST", "/api/groups/" + gid + "/clear", null, 200);
+        assertEquals(0, call(a, "GET", "/api/groups/" + gid + "/messages", null, 200).size());
+        boolean listed = false;
+        for (JsonNode g : call(a, "GET", "/api/groups", null, 200)) listed |= g.get("id").asLong() == gid;
+        assertFalse(listed);
+        assertEquals(2, call(b, "GET", "/api/groups/" + gid + "/messages", null, 200).size());
+
+        // A new message brings the chat back, starting empty.
+        call(b, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"you there?\"}", 200);
+        JsonNode mine = call(a, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        assertEquals(1, mine.size());
+        assertEquals("you there?", mine.get(0).get("body").asText());
+        listed = false;
+        for (JsonNode g : call(a, "GET", "/api/groups", null, 200)) listed |= g.get("id").asLong() == gid;
+        assertTrue(listed);
+        assertTrue(m1 > 0);
+
+        // Groups can't be "deleted" this way.
+        long group = call(a, "POST", "/api/groups", "{\"name\":\"Trip\"}", 200).get("id").asLong();
+        call(a, "POST", "/api/groups/" + group + "/clear", null, 400);
+    }
 }

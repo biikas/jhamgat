@@ -45,6 +45,7 @@ public class GroupService {
     private final RsvpRepository rsvps;
     private final ExpenseAccess expenseAccess;
     private final np.groupexpenses.chat.ChatRead.Repo chatReads;
+    private final np.groupexpenses.chat.MessageHidden.Repo hiddenMessages;
 
     /** Shared chat themes; the app draws them, the server only names them for the chat notice. */
     static final Map<String, String> THEMES = Map.of(
@@ -64,10 +65,20 @@ public class GroupService {
             Group g = access.group(m.getGroupId());
             Map<String, Object> v = summary(g, m);
             if (m.isActive()) {
+                Optional<ChatRead> read = chatReads.findByGroupIdAndUserId(g.getId(), userId);
+                long cleared = read.map(ChatRead::getClearedUpTo).orElse(0L);
+                // The newest message I still see (after my "Delete chat" point, not deleted for me).
+                List<Message> recent = messages.findTop20ByGroupIdAndIdGreaterThanOrderByIdDesc(g.getId(), cleared);
+                Set<Long> gone = new HashSet<>();
+                if (!recent.isEmpty()) hiddenMessages.findByUserIdAndMessageIdIn(userId, recent.stream().map(Message::getId).toList())
+                        .forEach(h -> gone.add(h.getMessageId()));
+                Optional<Message> last = recent.stream().filter(x -> !gone.contains(x.getId())).findFirst();
+                // A deleted one-to-one chat leaves the list until someone writes again.
+                if (g.isDirect() && cleared > 0 && recent.isEmpty()) continue;
                 v.putAll(money.totals(userId, money.load(List.of(g.getId()))));
-                messages.findFirstByGroupIdOrderByIdDesc(g.getId()).filter(x -> !x.getCreatedAt().isBefore(m.getJoinedAt()))
+                last.filter(x -> !x.getCreatedAt().isBefore(m.getJoinedAt()))
                         .ifPresent(msg -> v.put("lastMessage", preview(msg, userId, g.isDirect())));
-                long lastRead = chatReads.findByGroupIdAndUserId(g.getId(), userId).map(ChatRead::getLastReadId).orElse(0L);
+                long lastRead = Math.max(read.map(ChatRead::getLastReadId).orElse(0L), cleared);
                 v.put("unreadCount", messages.countByGroupIdAndIdGreaterThanAndSenderIdNotAndCreatedAtAfterAndDeletedAtIsNull(
                         g.getId(), lastRead, userId, m.getJoinedAt() == null ? java.time.Instant.EPOCH : m.getJoinedAt()));
             }

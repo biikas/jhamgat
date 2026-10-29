@@ -1,3 +1,4 @@
+import 'core/chat_lock.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -23,6 +24,7 @@ Future<void> main() async {
   // Decode the splash symbol while the native splash is still showing, so Flutter's first frame already has it.
   final symbol = await Brand.loadSymbol();
   FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessage);
+  await ChatLock.load();
   final session = Session();
   final push = Push(session);
   unawaited(push.init()); // phone notifications; quietly off without Firebase config

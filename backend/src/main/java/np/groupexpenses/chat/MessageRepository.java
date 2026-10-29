@@ -13,6 +13,7 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     List<Message> findTop100ByGroupIdAndCreatedAtAfterOrderByIdDesc(Long groupId, Instant after);
     List<Message> findTop100ByOutingIdAndCreatedAtAfterOrderByIdDesc(Long outingId, Instant after);
     Optional<Message> findFirstByGroupIdOrderByIdDesc(Long groupId);
+    List<Message> findTop20ByGroupIdAndIdGreaterThanOrderByIdDesc(Long groupId, Long afterId);
     Optional<Message> findBySenderIdAndClientId(Long senderId, String clientId);
     List<Message> findByImageFileId(Long fileId);
     long countByOutingIdAndDeletedAtIsNull(Long outingId);

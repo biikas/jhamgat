@@ -23,6 +23,9 @@ public class ChatRead {
     private Long groupId;
     private Long userId;
     private long lastReadId;
+
+    /** "Delete chat": messages up to this id are gone for this member only (one-to-one chats). */
+    private long clearedUpTo;
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
 

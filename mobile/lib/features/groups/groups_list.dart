@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/chat_lock.dart';
 import '../../core/formats.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
@@ -341,7 +342,9 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   /// money owed shows as a small tag. Unread chats get a coloured ring and bold text.
   Widget _row(dynamic g) {
     final direct = g['kind'] == 'DIRECT';
-    final last = g['lastMessage'];
+    final locked = direct && ChatLock.isLocked(g['id']);
+    // A locked chat never shows its messages here.
+    final last = locked && g['lastMessage'] != null ? {...(g['lastMessage'] as Map), 'text': '🔒 Locked chat', 'mine': false} : g['lastMessage'];
     final unread = (g['unreadCount'] as num?)?.toInt() ?? 0;
     final owed = (g['owed'] as num?) ?? 0;
     final owe = (g['owe'] as num?) ?? 0;

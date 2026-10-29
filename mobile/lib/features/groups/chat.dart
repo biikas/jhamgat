@@ -22,7 +22,8 @@ const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥'
 /// Group chat (G05) and outing discussion (O04). Plans and bills appear as structured cards that
 /// open the real record; deleting a card never deletes the record. Payment proofs never appear here.
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.visible = true, this.members, this.theme, this.onLive});
+  const ChatView(
+      {super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.visible = true, this.members, this.theme, this.onLive, this.direct = false});
   final int groupId;
   final int? outingId;
   final String groupName;
@@ -33,6 +34,9 @@ class ChatView extends StatefulWidget {
 
   /// Shared chat theme key; null = classic.
   final String? theme;
+
+  /// A one-to-one chat: any message can be deleted for me.
+  final bool direct;
 
   /// False while another tab of the group is showing: messages only count as seen when the chat is on screen.
   final bool visible;
@@ -614,9 +618,25 @@ class _ChatViewState extends State<ChatView> {
                 if (mounted) showErr(context, e);
               }
             }),
+          if (widget.direct)
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined, color: C.errInk),
+              title: const Text('Delete for me', style: TextStyle(color: C.errInk)),
+              subtitle: const Text('Only you stop seeing it.'),
+              onTap: () async {
+                Navigator.pop(c);
+                try {
+                  await api.post('/api/messages/${m['id']}/hide');
+                  setState(() => messages.removeWhere((x) => x['id'] == m['id']));
+                } catch (e) {
+                  if (mounted) showErr(context, e);
+                }
+              },
+            ),
+          if (!widget.direct || mine)
           ListTile(
             leading: const Icon(Icons.delete_outline, color: C.errInk),
-            title: Text(m['kind'] == 'EXPENSE' || m['kind'] == 'PLAN' ? 'Remove card from chat' : 'Delete', style: const TextStyle(color: C.errInk)),
+            title: Text(m['kind'] == 'EXPENSE' || m['kind'] == 'PLAN' ? 'Remove card from chat' : widget.direct ? 'Delete for everyone' : 'Delete', style: const TextStyle(color: C.errInk)),
             subtitle: m['kind'] == 'EXPENSE' ? const Text('The bill and its payments stay in Money.') : m['kind'] == 'PLAN' ? const Text('The plan stays in Outings.') : null,
             onTap: () async {
               Navigator.pop(c);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/chat_lock.dart';
 import '../../core/drafts.dart';
 import '../../core/formats.dart';
 import '../../core/money.dart';
@@ -21,7 +22,7 @@ class GroupScreen extends StatefulWidget {
   State<GroupScreen> createState() => _GroupScreenState();
 }
 
-class _GroupScreenState extends State<GroupScreen> {
+class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   late String tab = widget.initialTab == 'outings' || widget.initialTab == 'money' ? widget.initialTab! : 'chat';
   Map<String, dynamic>? group;
   Object? error;
@@ -32,10 +33,52 @@ class _GroupScreenState extends State<GroupScreen> {
   final outingsKey = GlobalKey<LoaderState<List>>();
   final moneyKey = GlobalKey<LoaderState<(Map, List<ExpenseDraft>)>>();
 
+  /// False while a locked chat waits for its PIN.
+  bool unlocked = false;
+  bool asking = false;
+
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    _gate();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// A locked chat locks again when the app goes to the background.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && unlocked && ChatLock.needsPin(widget.groupId)) {
+      setState(() => unlocked = false);
+      _gate();
+    }
+  }
+
+  Future<void> _gate() async {
+    if (!ChatLock.needsPin(widget.groupId)) {
+      unlocked = true;
+      if (group == null) _load();
+      return;
+    }
+    if (asking) return;
+    asking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final ok = await ChatLock.askPin(context);
+      asking = false;
+      if (!mounted) return;
+      if (!ok) {
+        context.canPop() ? context.pop() : context.go('/home');
+        return;
+      }
+      ChatLock.opened(widget.groupId);
+      setState(() => unlocked = true);
+      if (group == null) _load();
+    });
   }
 
   Future<void> _load() async {
@@ -54,6 +97,9 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   Widget build(BuildContext context) {
     final g = group;
+    if (!unlocked) {
+      return Scaffold(appBar: AppBar(), body: const Center(child: Icon(Icons.lock_rounded, size: 48, color: C.text2)));
+    }
     if (g == null) {
       return Scaffold(appBar: AppBar(), body: error != null ? ErrorPanel(error: error!, onRetry: _load) : const Center(child: CircularProgressIndicator()));
     }
@@ -102,6 +148,11 @@ class _GroupScreenState extends State<GroupScreen> {
               _item('theme', Icons.palette_outlined, 'Chat theme'),
               if (!direct && !archived) _item('rename', Icons.edit_outlined, 'Change group name'),
               if (direct) _item('mute', g['muted'] == true ? Icons.volume_up_rounded : Icons.volume_off_rounded, g['muted'] == true ? 'Unmute' : 'Mute'),
+              if (direct)
+                ChatLock.isLocked(widget.groupId)
+                    ? _item('unlock', Icons.lock_open_rounded, 'Remove chat lock')
+                    : _item('lock', Icons.lock_outline_rounded, 'Lock chat with PIN'),
+              if (direct) _item('delete', Icons.delete_outline_rounded, 'Delete chat'),
               if (!direct) _item('settings', Icons.settings_outlined, 'Group settings'),
             ],
           ),
@@ -199,6 +250,36 @@ class _GroupScreenState extends State<GroupScreen> {
         }
       case 'settings':
         context.push('/groups/${widget.groupId}/settings').then((_) => _load());
+      case 'lock':
+        if (await ChatLock.lockWithPin(context, widget.groupId) && mounted) {
+          setState(() {});
+          toast(context, 'Locked. You\'ll need your PIN to open this chat, and its messages are hidden in the chat list and notifications.');
+        }
+      case 'unlock':
+        if (await ChatLock.askPin(context, title: 'Enter your PIN to remove the lock')) {
+          await ChatLock.unlock(widget.groupId);
+          if (mounted) {
+            setState(() {});
+            toast(context, 'Chat lock removed.');
+          }
+        }
+      case 'delete':
+        final sure = await confirmDialog(context,
+            title: 'Delete this chat?',
+            body: 'All messages in this chat are deleted for you. ${firstName(g['peer'])} still has their copy. Bills and payments stay in Money.',
+            confirm: 'Delete chat',
+            destructive: true);
+        if (!sure || !mounted) return;
+        try {
+          await apiOf(context).post('/api/groups/${widget.groupId}/clear');
+          await ChatLock.unlock(widget.groupId);
+          if (!mounted) return;
+          sessionOf(context).dataChanged();
+          toast(context, 'Chat deleted.');
+          context.canPop() ? context.pop() : context.go('/home');
+        } catch (e) {
+          if (mounted) showErr(context, e);
+        }
     }
   }
 
@@ -224,6 +305,7 @@ class _GroupScreenState extends State<GroupScreen> {
             visible: tab == 'chat',
             members: g['members'] as List?,
             theme: g['theme'],
+            direct: g['kind'] == 'DIRECT',
             onLive: (t, p) {
               if (mounted) setState(() {
                 typing = t;

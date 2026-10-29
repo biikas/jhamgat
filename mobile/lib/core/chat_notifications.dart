@@ -58,6 +58,10 @@ class ChatNotifications {
     await ensureReady();
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload(); // another isolate may have written since
+    // A locked chat (chat_lock.dart) shows no name or text, on the lock screen or anywhere else.
+    if ((prefs.getStringList('chatlock.chats') ?? const []).contains('$gid')) {
+      d = {...d, 'senderName': 'Jhamgat', 'text': 'New message', 'groupName': 'Locked chat'};
+    }
     final list = _load(prefs, gid)
       ..add({'s': d['senderName'] ?? '', 'k': d['senderId'] ?? '', 't': d['text'] ?? '', 'ts': DateTime.now().millisecondsSinceEpoch});
     while (list.length > _keep) {

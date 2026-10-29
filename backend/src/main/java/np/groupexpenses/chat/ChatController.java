@@ -41,6 +41,7 @@ public class ChatController {
     private final np.groupexpenses.activity.ActivityRepository activity;
     private final ChatSignals signals;
     private final np.groupexpenses.user.Presence presence;
+    private final MessageHidden.Repo hidden;
 
     public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds) {}
     public record Edit(String body) {}
@@ -135,6 +136,7 @@ public class ChatController {
         List<Message> ordered = new ArrayList<>(list);
         Collections.reverse(ordered);
         if (afterId != null) ordered = ordered.stream().filter(x -> x.getId() > afterId).toList();
+        ordered = visible(userId, gid, ordered);
         // The newest message someone else sent has reached this phone.
         ordered.stream().filter(x -> x.getSenderId() != null && !x.getSenderId().equals(userId)).reduce((a, b) -> b)
                 .ifPresent(x -> signals.delivered(gid, userId, x.getId()));
@@ -208,6 +210,53 @@ public class ChatController {
         m.setImageFileId(null);
         signals.changed(m.getGroupId());
         return render(userId, List.of(messages.save(m))).get(0);
+    }
+
+    /** "Delete for me": hides any message in a chat I'm in, only for me. */
+    @PostMapping("/messages/{id}/hide")
+    @Transactional
+    public Map<String, Object> hide(@Auth Long userId, @PathVariable Long id) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        access.requireActive(m.getGroupId(), userId);
+        if (!hidden.existsByMessageIdAndUserId(id, userId)) {
+            MessageHidden h = new MessageHidden();
+            h.setMessageId(id);
+            h.setUserId(userId);
+            hidden.save(h);
+        }
+        return Map.of("ok", true);
+    }
+
+    /**
+     * "Delete chat" (one-to-one only): the whole conversation so far is gone for me and the chat leaves my list.
+     * The other person keeps theirs; a new message starts it again, empty.
+     */
+    @PostMapping("/groups/{gid}/clear")
+    @Transactional
+    public Map<String, Object> clear(@Auth Long userId, @PathVariable Long gid) {
+        access.requireActive(gid, userId);
+        if (!access.group(gid).isDirect()) throw ApiException.bad("NOT_DIRECT", "Only one-to-one chats can be deleted. Leave the group instead.");
+        long upTo = messages.findFirstByGroupIdOrderByIdDesc(gid).map(Message::getId).orElse(0L);
+        ChatRead r = reads.findByGroupIdAndUserId(gid, userId).orElseGet(() -> {
+            ChatRead n = new ChatRead();
+            n.setGroupId(gid);
+            n.setUserId(userId);
+            return n;
+        });
+        r.setClearedUpTo(Math.max(r.getClearedUpTo(), upTo));
+        r.setLastReadId(Math.max(r.getLastReadId(), upTo));
+        r.setUpdatedAt(Instant.now());
+        reads.save(r);
+        return Map.of("ok", true, "clearedUpTo", upTo);
+    }
+
+    /** What this person still sees: after their "Delete chat" point and not deleted for them. */
+    private List<Message> visible(Long userId, Long gid, List<Message> list) {
+        if (list.isEmpty()) return list;
+        long cleared = reads.findByGroupIdAndUserId(gid, userId).map(ChatRead::getClearedUpTo).orElse(0L);
+        Set<Long> gone = new HashSet<>();
+        hidden.findByUserIdAndMessageIdIn(userId, list.stream().map(Message::getId).toList()).forEach(h -> gone.add(h.getMessageId()));
+        return list.stream().filter(x -> x.getId() > cleared && !gone.contains(x.getId())).toList();
     }
 
     @PostMapping("/messages/{id}/reactions")
