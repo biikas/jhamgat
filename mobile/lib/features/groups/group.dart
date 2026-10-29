@@ -274,9 +274,10 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           await apiOf(context).post('/api/groups/${widget.groupId}/clear');
           await ChatLock.unlock(widget.groupId);
           if (!mounted) return;
-          sessionOf(context).dataChanged();
+          final session = sessionOf(context);
           toast(context, 'Chat deleted.');
-          context.canPop() ? context.pop() : context.go('/home');
+          context.go('/groups'); // back to the chat list, where it's gone now
+          session.dataChanged();
         } catch (e) {
           if (mounted) showErr(context, e);
         }
