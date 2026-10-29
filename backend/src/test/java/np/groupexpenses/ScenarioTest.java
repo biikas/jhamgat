@@ -478,4 +478,25 @@ class ScenarioTest {
         }
         call(login("9800000005"), "GET", "/api/groups/" + gid + "/events", null, 404);
     }
+
+    @Autowired np.groupexpenses.common.AppSettings settings;
+
+    @Test
+    void earlyAccessVersionsOnlyApplyToListedPhones() throws Exception {
+        settings.set(np.groupexpenses.common.AppSettings.MIN_VERSION, "16");
+        settings.set(np.groupexpenses.common.AppSettings.LATEST_VERSION, "16");
+        settings.set(np.groupexpenses.common.AppSettings.EARLY_PHONES, "+977 9800000004, 9811111111");
+        settings.set(np.groupexpenses.common.AppSettings.EARLY_MIN_VERSION, "17");
+        settings.set(np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION, "17");
+        try {
+            assertEquals(17, call(login("9800000004"), "GET", "/api/app/version", null, 200).get("minVersionCode").asInt());
+            assertEquals(16, call(login("9800000003"), "GET", "/api/app/version", null, 200).get("minVersionCode").asInt());
+            assertEquals(16, call(null, "GET", "/api/app/version", null, 200).get("minVersionCode").asInt());
+            assertEquals(16, call("not-a-token", "GET", "/api/app/version", null, 200).get("minVersionCode").asInt());
+        } finally {
+            for (String k : new String[] {np.groupexpenses.common.AppSettings.MIN_VERSION, np.groupexpenses.common.AppSettings.LATEST_VERSION,
+                    np.groupexpenses.common.AppSettings.EARLY_PHONES, np.groupexpenses.common.AppSettings.EARLY_MIN_VERSION,
+                    np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION}) settings.set(k, null);
+        }
+    }
 }

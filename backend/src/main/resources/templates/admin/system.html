@@ -23,6 +23,25 @@
     </form>
   </div>
 
+  <div class="card">
+    <h2>Early access</h2>
+    <p class="muted">For a build only these people can get yet (Google Play internal testing). Their app uses these versions when
+      they're stricter than the ones above; everyone else is unaffected. Signed-out apps use the versions above.</p>
+    <form method="post" th:action="@{/admin/system/early-version}"
+          data-confirm="Save early access? These phones below the minimum will have to update.">
+      <label for="ephones">Mobile numbers (comma separated)</label>
+      <input id="ephones" type="text" name="phones" maxlength="500" placeholder="9814301921" th:value="${early.phones}">
+      <div class="grid g2">
+        <div><label for="eminv">Minimum version code (must update)</label>
+          <input id="eminv" type="number" name="minVersionCode" min="0" required th:value="${early.min}"></div>
+        <div><label for="elatv">Latest version code (offered)</label>
+          <input id="elatv" type="number" name="latestVersionCode" min="0" required th:value="${early.latest}"></div>
+      </div>
+      <p></p>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+
   <div class="grid g2">
     <div class="card">
       <h2>Server</h2>

@@ -18,12 +18,15 @@ import java.util.Map;
 /**
  * Small settings changed from the admin panel. Today: which app versions are allowed. The app checks
  * /api/app/version at start and when it comes back to the front; below the minimum it must update, below the
- * latest it's offered the update.
+ * latest it's offered the update. Early-access people (listed by phone) can be held to a newer build that only
+ * they can get on Google Play yet (the internal test track), without blocking everyone else.
  */
 @Component
 @RequiredArgsConstructor
 public class AppSettings {
     public static final String MIN_VERSION = "app.minVersionCode", LATEST_VERSION = "app.latestVersionCode", UPDATE_MESSAGE = "app.updateMessage";
+    public static final String EARLY_PHONES = "app.early.phones", EARLY_MIN_VERSION = "app.early.minVersionCode",
+            EARLY_LATEST_VERSION = "app.early.latestVersionCode";
     public static final String STORE_URL = "https://play.google.com/store/apps/details?id=np.jhamgat.app";
 
     private final Repo repo;
@@ -53,9 +56,16 @@ public class AppSettings {
         repo.save(s);
     }
 
-    public Map<String, Object> version() {
+    public Map<String, Object> version() { return version(null); }
+
+    /** Versions for this phone (null when signed out): early-access people get the stricter of both settings. */
+    public Map<String, Object> version(String phone) {
         Map<String, Object> m = new LinkedHashMap<>();
         int min = getInt(MIN_VERSION), latest = Math.max(min, getInt(LATEST_VERSION));
+        if (isEarly(phone)) {
+            min = Math.max(min, getInt(EARLY_MIN_VERSION));
+            latest = Math.max(Math.max(latest, min), getInt(EARLY_LATEST_VERSION));
+        }
         m.put("minVersionCode", min);
         m.put("latestVersionCode", latest);
         m.put("message", get(UPDATE_MESSAGE));
@@ -63,14 +73,37 @@ public class AppSettings {
         return m;
     }
 
+    /** Phones match on their last 10 digits, so "+977 9814301921" and "9814301921" are the same person. */
+    public boolean isEarly(String phone) {
+        String list = get(EARLY_PHONES);
+        if (phone == null || list == null) return false;
+        String mine = last10(phone);
+        return !mine.isEmpty() && java.util.Arrays.stream(list.split("[,\\s]+")).map(AppSettings::last10).anyMatch(mine::equals);
+    }
+
+    static String last10(String phone) {
+        String d = phone.replaceAll("\\D", "");
+        return d.length() > 10 ? d.substring(d.length() - 10) : d;
+    }
+
     @RestController
     @RequiredArgsConstructor
     public static class VersionController {
         private final AppSettings settings;
+        private final np.groupexpenses.auth.AuthSessionRepository sessions;
+        private final np.groupexpenses.user.UserRepository users;
 
-        /** No sign-in needed: an outdated app must be told to update even before it can sign in. */
+        /**
+         * No sign-in needed: an outdated app must be told to update even before it can sign in. A signed-in app
+         * sends its token, so early-access people get their own versions.
+         */
         @GetMapping("/api/app/version")
-        public Map<String, Object> version() { return settings.version(); }
+        public Map<String, Object> version(@org.springframework.web.bind.annotation.RequestHeader(value = "Authorization", required = false) String auth) {
+            String phone = auth == null || !auth.startsWith("Bearer ") ? null
+                    : sessions.findByTokenHash(Hashing.sha256(auth.substring(7))).filter(s -> s.getRevokedAt() == null)
+                            .flatMap(s -> users.findById(s.getUserId())).map(np.groupexpenses.user.User::getPhone).orElse(null);
+            return settings.version(phone);
+        }
     }
 
     @Entity(name = "AppSetting")

@@ -168,6 +168,10 @@ public class AdminController {
         }
         model.addAttribute("tables", tables);
         model.addAttribute("version", settings.version());
+        model.addAttribute("early", Map.of(
+                "phones", Objects.toString(settings.get(np.groupexpenses.common.AppSettings.EARLY_PHONES), ""),
+                "min", settings.getInt(np.groupexpenses.common.AppSettings.EARLY_MIN_VERSION),
+                "latest", settings.getInt(np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION)));
         return "admin/system";
     }
 
@@ -196,6 +200,34 @@ public class AdminController {
         settings.set(np.groupexpenses.common.AppSettings.UPDATE_MESSAGE, msg);
         audit.log("APP_VERSION", null, null, "minimum " + min + " · latest " + latest + (msg.isEmpty() ? "" : " · " + msg));
         flash.addFlashAttribute("ok", "Saved. Apps older than version " + min + " must update; older than " + latest + " are offered the update.");
+        return "redirect:/admin/system";
+    }
+
+    /** Early access: people on the internal test track can be made to update to a build only they have. */
+    @PostMapping("/system/early-version")
+    public String earlyVersion(@RequestParam(required = false) String phones, @RequestParam(required = false) String minVersionCode,
+                               @RequestParam(required = false) String latestVersionCode, org.springframework.security.core.Authentication auth,
+                               org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        boolean superAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + AdminUser.SUPER_ADMIN));
+        if (!superAdmin) {
+            flash.addFlashAttribute("error", "Only super admins can change app versions.");
+            return "redirect:/admin/system";
+        }
+        Long min = AdminQueries.asLong(minVersionCode), latest = AdminQueries.asLong(latestVersionCode);
+        if (min == null || latest == null || min < 0 || latest < min || latest > 100000) {
+            flash.addFlashAttribute("error", "Enter version codes as whole numbers, with the latest at least the minimum.");
+            return "redirect:/admin/system";
+        }
+        String list = phones == null ? "" : String.join(", ", java.util.Arrays.stream(phones.split("[,\\s]+")).filter(p -> !p.isBlank()).toList());
+        if (list.length() > 500) {
+            flash.addFlashAttribute("error", "That list is too long. Keep early access to a few people.");
+            return "redirect:/admin/system";
+        }
+        settings.set(np.groupexpenses.common.AppSettings.EARLY_PHONES, list);
+        settings.set(np.groupexpenses.common.AppSettings.EARLY_MIN_VERSION, String.valueOf(min));
+        settings.set(np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION, String.valueOf(latest));
+        audit.log("APP_VERSION_EARLY", null, null, "minimum " + min + " · latest " + latest + " · " + (list.isEmpty() ? "nobody" : list));
+        flash.addFlashAttribute("ok", list.isEmpty() ? "Early access cleared." : "Saved. Early-access phones older than version " + min + " must update.");
         return "redirect:/admin/system";
     }
 
