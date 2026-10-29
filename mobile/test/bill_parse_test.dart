@@ -34,6 +34,49 @@ void main() {
     expect(b.mismatch, 0);
   });
 
+  test('supermarket bill: "1)." numbering, names on two lines, HS codes', () {
+    final b = parseRows([
+      'BIG MART',
+      '** MEGA MART PVT. LTD. **',
+      'Taulung, Kathmandu, PH: 9802373090',
+      'www.bigmart.com.np',
+      'VAT NO. : 303408110',
+      '** Abbreviated Tax Invoice **',
+      'Bill Date :  29/Oct/2026',
+      'Bill No: 585/CM/00002506/Oct/26',
+      'Customer: Mr. Bikash shah',
+      'CRM No.: BM_KD_10512',
+      'PANNO.:',
+      'Particulars  Qty  Rate  Amount',
+      '1). DORITOS SWEET  1.00 100.00  100.00',
+      'CHILLI 758,', // the camera reads 75G as 758
+      'HSCODE:19.05',
+      '2). SAMYANG HOT  1.00 245.00  245.00',
+      'CHICKEN CHEES,',
+      'HSCODE:19.02',
+      '3). WAI WAI QUICK  5.00  20.00  100.00',
+      'MASALA CURR,',
+      'HSCODE:',
+      'Gross Total:  7.00  445.00',
+      'GrossAmt  :  445.00',
+      'Grand Total :  445.00',
+      'Rs. Four Hundred Forty-Five Only',
+      'Fone Pay  445.00',
+      'Customer Paid:  445.00Refund:  0.00',
+      'E.& O.E  TIME: 7:40 pm  Kal Bohora',
+      'CONDITIONS APPLY',
+      '1. Return/Exchange within 7 days with',
+      'Receipt except Saturday.',
+      'No of Print: 1',
+    ]);
+    expect(b.merchant, 'BIG MART');
+    expect(b.items.map((i) => i.name), ['DORITOS SWEET CHILLI 758', 'SAMYANG HOT CHICKEN CHEES', 'WAI WAI QUICK MASALA CURR']);
+    expect(b.items.map((i) => i.amount), [10000, 24500, 10000]);
+    expect(b.items.map((i) => i.qty), [1, 1, 5]);
+    expect(b.total, 44500);
+    expect(b.mismatch, 0);
+  });
+
   test('bill with discount, round off and plain Total', () {
     final b = parseRows([
       'Cafe Mitra',

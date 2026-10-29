@@ -47,12 +47,14 @@ class ScannedBill {
 // Amounts: 360, 1,200, 1,20,000, 64.35. Not part of a word or percentage (500ml, 7UP, 13%).
 final _amount = RegExp(r'(?<![\w.,])(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?(?![\w%]|[.,]\d)');
 final _letters = RegExp(r'[A-Za-z]{2,}');
-final _serial = RegExp(r'^\s*\d{1,2}[.)]?\s+(?=[A-Za-z])');
+// Line numbers before an item: "1 Momo", "1. Momo", "1). DORITOS".
+final _serial = RegExp(r'^\s*\d{1,3}(?:\s*[.)\]:-]{1,3}\s*|\s+)(?=[A-Za-z])');
 
 final _ignore = RegExp(
     r'\b(pan|vat\s*(no|reg|number)|reg(d|istration)?\.?\s*no|bill\s*(no|number|#)|invoice|inv\.?\s*no|date|time|'
     r'table|tbl|phone|ph\.?|tel|mobile|mob|cashier|waiter|steward|guest|pax|covers?|thank|visit|again|tender(ed)?|cash|change|'
-    r'card|balance|in\s*words|rupees|only|counter|order\s*no|kot|bot|user|terminal|abbreviated|customer|address|e-?mail|www)\b',
+    r'card|balance|in\s*words|rupees|only|counter|order\s*no|kot|bot|user|terminal|abbreviated|customer|address|e-?mail|www|'
+    r'hs\s*code|hsn|barcode|sku|crm)\b',
     caseSensitive: false);
 final _header = RegExp(r'\b(qty|quantity|rate|price|particulars?|description|items?|s\.?\s*n\.?)\b', caseSensitive: false);
 final _discount = RegExp(r'\b(disc(ount)?|less)\b', caseSensitive: false);
@@ -90,6 +92,9 @@ List<String> rowsOf(List<OcrLine> lines) {
   ];
 }
 
+bool _summary(String row) =>
+    _discount.hasMatch(row) || _service.hasMatch(row) || _round.hasMatch(row) || _subtotal.hasMatch(row) || _grand.hasMatch(row) || _vat.hasMatch(row) || _total.hasMatch(row);
+
 int _paisa(RegExpMatch m) => (parsePaisa(m.group(0)!) ?? 0);
 
 ScannedBill parseBill(List<OcrLine> lines) => parseRows(rowsOf(lines));
@@ -100,6 +105,9 @@ ScannedBill parseRows(List<String> rows) {
   var summaryStarted = false;
   // Lines above a "Qty / Rate / Amount" header are the address and phone, not items.
   final headerRow = rows.indexWhere((r) => _header.hasMatch(r) && !_amount.hasMatch(r));
+  // With Qty / Rate columns every real item line has at least a quantity and an amount, so a line with one number
+  // is the rest of a name that the camera misread ("CHILLI 75G," read as "CHILLI 758,").
+  final columns = headerRow >= 0 && RegExp(r'\b(qty|quantity|rate)\b', caseSensitive: false).hasMatch(rows[headerRow]);
   for (var i = 0; i < rows.length; i++) {
     final raw = rows[i];
     final row = raw
@@ -111,7 +119,14 @@ ScannedBill parseRows(List<String> rows) {
       bill.merchant = row.replaceAll(RegExp(r'\s{2,}'), ' ');
       continue;
     }
-    if (nums.isEmpty) continue;
+    if (nums.isEmpty || (columns && nums.length == 1 && !summaryStarted && i > headerRow && !_summary(row))) {
+      // A long item name wraps onto the next line ("DORITOS SWEET" / "CHILLI 75G,").
+      if (items.isNotEmpty && !summaryStarted && i > headerRow && _letters.hasMatch(row) && !_ignore.hasMatch(row) && !_header.hasMatch(row)) {
+        final last = items.last;
+        if (last.name.length < 40) last.name = '${last.name} ${row.replaceAll(RegExp(r'[\s,.;:]+$'), '').trim()}';
+      }
+      continue;
+    }
     final last = _paisa(nums.last);
     final negative = row.substring(0, nums.last.start).trimRight().endsWith('-');
 
