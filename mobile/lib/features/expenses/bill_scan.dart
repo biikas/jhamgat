@@ -225,7 +225,7 @@ class _BillScanScreenState extends State<BillScanScreen> {
       AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), children: [
         _chargeRow('Items', b.itemsTotal),
         _chargeRow('Service charge', b.serviceCharge, onTap: () => _editCharge('Service charge', b.serviceCharge, (v) => b.serviceCharge = v)),
-        _chargeRow('VAT', b.vat, onTap: () => _editCharge('VAT', b.vat, (v) => b.vat = v)),
+        _chargeRow(b.chargesIncluded ? 'VAT (already in the prices)' : 'VAT', b.vat, onTap: () => _editCharge('VAT', b.vat, (v) => b.vat = v)),
         if (b.discount != 0 || b.roundOff != 0) _chargeRow('Discount', -b.discount, onTap: () => _editCharge('Discount', b.discount, (v) => b.discount = v)),
         if (b.roundOff != 0) _chargeRow('Rounding', b.roundOff),
         const Divider(),

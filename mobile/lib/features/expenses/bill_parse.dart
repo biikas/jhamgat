@@ -35,7 +35,16 @@ class ScannedBill {
   String? merchant;
 
   int get itemsTotal => items.fold(0, (a, i) => a + i.amount);
-  int get extras => serviceCharge + vat - discount + roundOff;
+
+  /// The VAT and service charge printed are already inside the prices (common on Nepali shop bills): the items
+  /// less any discount make the total, and adding the charges again would not.
+  bool get chargesIncluded {
+    final t = total;
+    if (t == null || serviceCharge + vat == 0) return false;
+    return (itemsTotal - discount + roundOff - t).abs() <= 100 && (itemsTotal + serviceCharge + vat - discount + roundOff - t).abs() > 100;
+  }
+
+  int get extras => (chargesIncluded ? 0 : serviceCharge + vat) - discount + roundOff;
 
   /// The bill total: as printed, else worked out from the parts.
   int get grandTotal => total ?? (subtotal ?? itemsTotal) + extras;
@@ -99,7 +108,19 @@ int _paisa(RegExpMatch m) => (parsePaisa(m.group(0)!) ?? 0);
 
 ScannedBill parseBill(List<OcrLine> lines) => parseRows(rowsOf(lines));
 
-ScannedBill parseRows(List<String> rows) {
+const _nepaliDigits = '०१२३४५६७८९';
+
+/// "३ १५०" → "3 150".
+String _westernDigits(String s) => s.split('').map((c) {
+      final i = _nepaliDigits.indexOf(c);
+      return i < 0 ? c : '$i';
+    }).join();
+
+// Not charges: "Non Taxable Amount", "Tax Free", "Total Qty: 3.500", "Total Items 4".
+final _notCharge = RegExp(r'\b(non[\s-]*taxable|tax[\s-]*free|exempt(ed)?|total\s*(qty|quantity|items?|item\s*count|pcs))\b', caseSensitive: false);
+
+ScannedBill parseRows(List<String> input) {
+  final rows = input.map(_westernDigits).toList();
   final bill = ScannedBill();
   final items = <ScanItem>[];
   var summaryStarted = false;
@@ -111,7 +132,7 @@ ScannedBill parseRows(List<String> rows) {
   for (var i = 0; i < rows.length; i++) {
     final raw = rows[i];
     final row = raw
-        .replaceAll(RegExp(r'\b(rs|npr)\.?\s*', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\b(rs|nrs|npr)\.?\s*', caseSensitive: false), '')
         .replaceAllMapped(RegExp(r'(?<=\s)[x×*]\s*(\d{1,2})\b', caseSensitive: false), (m) => ' ${m[1]}') // "Momo x2"
         .trim();
     final nums = _amount.allMatches(row).toList();
@@ -132,6 +153,10 @@ ScannedBill parseRows(List<String> rows) {
 
     // Totals and charges, checked before the ignore list ("VAT 13%" is a charge, "VAT No" is not).
     final isVatNumber = RegExp(r'\b(pan|vat\s*(no|reg|number))\b', caseSensitive: false).hasMatch(row);
+    if (_notCharge.hasMatch(row)) {
+      summaryStarted = summaryStarted || items.isNotEmpty;
+      continue;
+    }
     if (!isVatNumber) {
       if (_discount.hasMatch(row)) {
         bill.discount += last;
@@ -149,7 +174,8 @@ ScannedBill parseRows(List<String> rows) {
         continue;
       }
       if (_subtotal.hasMatch(row)) {
-        bill.subtotal = last;
+        // "Gross Amount" first; a later "Taxable Amount" is the same bill after discount and service charge.
+        bill.subtotal ??= last;
         summaryStarted = true;
         continue;
       }

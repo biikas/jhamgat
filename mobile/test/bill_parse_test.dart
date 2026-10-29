@@ -77,6 +77,68 @@ void main() {
     expect(b.mismatch, 0);
   });
 
+  test('Bhatbhateni-style bill: taxable and non-taxable, discount, total qty, tender', () {
+    final b = parseRows([
+      'BHAT-BHATENI SUPER MARKET',
+      'Maharajgunj, Kathmandu  Tel: 01-4721234',
+      'VAT No: 300045678',
+      'TAX INVOICE',
+      'Invoice No: BB-1-2083-45678  Date: 2083/07/12 18:22',
+      'S.N  Item Description  Qty  Rate  Amount',
+      '1  Rice Jeera Masino 5kg  1  950.00  950.00',
+      '2  Sunflower Oil 1L  2  285.00  570.00',
+      '3  Tomato  0.500  120.00  60.00',
+      'Total Qty: 3.500',
+      'Gross Amount  1,580.00',
+      'Discount  80.00',
+      'Non Taxable Amount  60.00',
+      'Taxable Amount  1,327.43',
+      'VAT 13%  172.57',
+      'Net Amount  1,500.00',
+      'Tender Cash  2,000.00',
+      'Change  500.00',
+    ]);
+    expect(b.merchant, 'BHAT-BHATENI SUPER MARKET');
+    expect(b.items.map((i) => i.amount), [95000, 57000, 6000]);
+    expect(b.items[1].qty, 2);
+    expect(b.subtotal, 158000);
+    expect(b.discount, 8000);
+    expect(b.total, 150000);
+    expect(b.chargesIncluded, true); // VAT 172.57 is inside the prices
+    expect(b.mismatch, 0);
+    expect(guessCategory(b), 'SHOPPING');
+  });
+
+  test('pharmacy bill: batch, expiry dates and MRP columns', () {
+    final b = parseRows([
+      'Sagarmatha Pharmacy',
+      'Baneshwor, Kathmandu  PAN: 609876543',
+      'Particulars  Batch  Exp  Qty  Rate  Amount',
+      'Paracetamol 500mg  B2341  12/27  10  2.50  25.00',
+      'Cetirizine 10mg  CT88  03/26  10  4.00  40.00',
+      'Total  65.00',
+    ]);
+    expect(b.items.map((i) => i.amount), [2500, 4000]);
+    expect(b.items.map((i) => i.qty), [10, 10]);
+    expect(b.grandTotal, 6500);
+    expect(guessCategory(b), 'HEALTH');
+  });
+
+  test('Nepali digits and NRs', () {
+    final b = parseRows(['Khaja Ghar', 'Chowmein  ३  १५०  ४५०', 'Jeri  २  ५०  १००', 'Grand Total  NRs ५५०']);
+    expect(b.items.map((i) => i.amount), [45000, 10000]);
+    expect(b.items[0].qty, 3);
+    expect(b.total, 55000);
+  });
+
+  test('restaurant with VAT already in the menu price', () {
+    final b = parseRows(['Thakali Bhanchha Ghar', 'Particulars  Qty  Rate  Amount', 'Thakali Set Chicken  2  650  1300', 'Lassi  2  150  300', 'Total  1,600', 'Rupees Sixteen Hundred Only']);
+    expect(b.items.length, 2);
+    expect(b.vat, 0);
+    expect(b.grandTotal, 160000);
+    expect(b.mismatch, 0);
+  });
+
   test('bill with discount, round off and plain Total', () {
     final b = parseRows([
       'Cafe Mitra',
