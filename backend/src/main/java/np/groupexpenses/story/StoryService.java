@@ -83,6 +83,7 @@ public class StoryService {
         if (s.getDeletedAt() != null) return false;
         if (s.getAuthorId().equals(userId)) return true;
         if (!s.getExpiresAt().isAfter(Instant.now())) return false;
+        if (PUBLIC.equals(s.getAudience())) return enabled(userId);
         if (blockedEitherWay(userId, s.getAuthorId())) return false;
         return audiences.existsByStoryIdAndUserId(s.getId(), userId) && enabled(userId);
     }
@@ -299,6 +300,38 @@ public class StoryService {
         v.setVotedAt(Instant.now());
         views.save(v);
         return Map.of("myVote", choice, "poll", pollResults(s, views.findByStoryId(storyId)));
+    }
+
+    // ------------------------------------------------------------------ the Jhamgat account (admin panel)
+
+    /** A story from the official Jhamgat account for everyone with Stories. It can stay up longer than a day. */
+    @Transactional
+    public Story createOfficial(Long officialId, StoredFile file, int hours, String caption) {
+        boolean video = file.getPurpose() == StoredFile.Purpose.STORY_VIDEO;
+        if (!video && file.getPurpose() != StoredFile.Purpose.STORY_IMAGE) throw ApiException.bad("MEDIA_INVALID", "Add a photo or video.");
+        Instant now = Instant.now();
+        Story s = new Story();
+        s.setAuthorId(officialId);
+        s.setMediaType(video ? VIDEO : PHOTO);
+        s.setFileId(file.getId());
+        s.setDurationMs(video ? MAX_VIDEO_MS : 6000);
+        s.setStyle(video ? "{\"f\":\"original\"}" : null);
+        s.setCaption(trim(caption, 300));
+        s.setAudience(PUBLIC);
+        // Nobody can message the Jhamgat account, so no replies or reactions.
+        s.setAllowReplies(false);
+        s.setCreatedAt(now);
+        s.setExpiresAt(now.plus(Duration.ofHours(Math.max(1, Math.min(hours, 24 * 30)))));
+        return stories.save(s);
+    }
+
+    public List<Story> liveOfficial(Long officialId) {
+        return stories.findByAuthorIdAndDeletedAtIsNullAndExpiresAtAfterOrderByIdAsc(officialId, Instant.now());
+    }
+
+    @Transactional
+    public void deleteOfficial(Long officialId, Long storyId) {
+        delete(officialId, storyId);
     }
 
     // ------------------------------------------------------------------ close friends, mute

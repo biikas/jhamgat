@@ -19,6 +19,8 @@ public final class StoryEntities {
 
     public static final String PHOTO = "PHOTO", VIDEO = "VIDEO";
     public static final String CONTACTS = "CONTACTS", SELECTED = "SELECTED", CLOSE = "CLOSE";
+    /** The official Jhamgat account only: everyone who has Stories. */
+    public static final String PUBLIC = "PUBLIC";
 
     @Entity(name = "Story")
     @Table(name = "story")
@@ -114,9 +116,9 @@ public final class StoryEntities {
         @Query("select s from Story s where s.authorId = :author and s.deletedAt is null and s.expiresAt > :now order by s.id asc")
         List<Story> liveBy(@Param("author") Long author, @Param("now") Instant now);
 
-        /** Live stories shared with [viewer], oldest first. */
+        /** Live stories shared with [viewer] (and the Jhamgat account's stories for everyone), oldest first. */
         @Query("select s from Story s where s.deletedAt is null and s.expiresAt > :now and s.authorId <> :viewer and "
-                + "s.id in (select a.storyId from StoryAudience a where a.userId = :viewer) order by s.id asc")
+                + "(s.audience = 'PUBLIC' or s.id in (select a.storyId from StoryAudience a where a.userId = :viewer)) order by s.id asc")
         List<Story> liveFor(@Param("viewer") Long viewer, @Param("now") Instant now);
 
         @Query("select s from Story s where s.fileId = :f or s.overlayFileId = :f")
@@ -127,6 +129,8 @@ public final class StoryEntities {
         List<Story> gone(@Param("now") Instant now);
 
         long countByAuthorIdAndCreatedAtAfter(Long authorId, Instant after);
+
+        List<Story> findByAuthorIdAndDeletedAtIsNullAndExpiresAtAfterOrderByIdAsc(Long authorId, Instant now);
     }
 
     public interface StoryAudienceRepository extends JpaRepository<StoryAudience, Long> {

@@ -31,6 +31,7 @@ public class AdminCommunityController {
     private final AdminAuditRepository auditLog;
     private final FileService files;
     private final np.groupexpenses.community.CommunityService community;
+    private final np.groupexpenses.story.StoryService stories;
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, @RequestParam(required = false) String visibility,
@@ -65,7 +66,42 @@ public class AdminCommunityController {
                 "hidden", this.q.count("select count(p) from Post p where p.hiddenAt is not null and p.deletedAt is null"),
                 "reports", this.q.count("select count(r) from ContentReport r where r.targetType in ('POST','COMMENT') and r.status in :s",
                         Map.of("s", AdminReportsController.OPEN))));
+        var official = community.officialAccount();
+        model.addAttribute("officialStories", stories.liveOfficial(official.getId()));
         return "admin/community";
+    }
+
+    /** A story from the Jhamgat account: everyone with Stories sees it in their story row, for [hours]. */
+    @PostMapping("/story")
+    public String story(@RequestParam org.springframework.web.multipart.MultipartFile file, @RequestParam(defaultValue = "24") int hours,
+                        @RequestParam(required = false) String caption, RedirectAttributes flash) {
+        try {
+            var account = community.officialAccount();
+            String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+            StoredFile f = files.store(account.getId(), type.startsWith("video/") ? StoredFile.Purpose.STORY_VIDEO : StoredFile.Purpose.STORY_IMAGE, file);
+            var s = stories.createOfficial(account.getId(), f, hours, caption);
+            audit.log("OFFICIAL_STORY", "STORY", s.getId(), s.getMediaType() + " for " + hours + " h" + (s.getCaption() == null ? "" : " · " + s.getCaption()));
+            flash.addFlashAttribute("ok", "Story added. Everyone sees it in their story row for " + hours + " hours.");
+        } catch (np.groupexpenses.common.ApiException e) {
+            flash.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/admin/community";
+    }
+
+    @PostMapping("/story/{id}/delete")
+    public String deleteStory(@PathVariable Long id, RedirectAttributes flash) {
+        stories.deleteOfficial(community.officialAccount().getId(), id);
+        audit.log("OFFICIAL_STORY_DELETED", "STORY", id, null);
+        flash.addFlashAttribute("ok", "Story removed.");
+        return "redirect:/admin/community";
+    }
+
+    /** The story's photo or video, for the admin list. */
+    @GetMapping("/story/file/{fileId}")
+    public org.springframework.http.ResponseEntity<?> storyFile(@PathVariable Long fileId) {
+        StoredFile f = files.get(fileId);
+        if (f.getPurpose() != StoredFile.Purpose.STORY_IMAGE && f.getPurpose() != StoredFile.Purpose.STORY_VIDEO) throw np.groupexpenses.common.ApiException.notFound("File");
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType(f.getContentType())).body(files.resource(f));
     }
 
     /** A post from the official Jhamgat account, for everyone's news feed. */
