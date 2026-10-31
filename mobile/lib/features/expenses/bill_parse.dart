@@ -134,6 +134,9 @@ ScannedBill parseRows(List<String> input) {
     final row = raw
         .replaceAll(RegExp(r'\b(rs|nrs|npr)\.?\s*', caseSensitive: false), '')
         .replaceAllMapped(RegExp(r'(?<=\s)[x×*]\s*(\d{1,2})\b', caseSensitive: false), (m) => ' ${m[1]}') // "Momo x2"
+        // The camera sometimes reads a space into a number: "2,988. 85" or "2, 988.85" (a serial "1. 25" stays apart).
+        .replaceAllMapped(RegExp(r'(\d{2,}|\d,\d{3})\.\s+(\d{2})(?=\s|$)'), (m) => '${m[1]}.${m[2]}')
+        .replaceAllMapped(RegExp(r'(\d),\s+(\d{3}(?:\.\d{1,2})?)(?=\s|$)'), (m) => '${m[1]},${m[2]}')
         .trim();
     final nums = _amount.allMatches(row).toList();
     if (bill.merchant == null && nums.isEmpty && items.isEmpty && !summaryStarted && _letters.hasMatch(row) && !_ignore.hasMatch(row)) {

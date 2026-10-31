@@ -24,3 +24,7 @@ mobile/android/key.properties
 # Local tooling
 node_modules/
 *.tsbuildinfo
+
+# Rendered video builds and screen recordings (large; re-made by the render scripts)
+brand/*/build/
+brand/*/clips/

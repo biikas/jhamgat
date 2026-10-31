@@ -223,4 +223,27 @@ void main() {
     expect(allocate(-10, [1, 3]), [-3, -7]);
     expect(allocate(0, [5, 5]), [0, 0]);
   });
+
+  test('a space read into the total: "2,988. 85"', () {
+    final b = parseRows([
+      'SAJILO MART',
+      'Baneshwor, Kathmandu',
+      'PAN No: 608112233',
+      'Item  Qty  Rate  Amount',
+      'Basmati Rice 5kg  1  875  875.00',
+      'Sunflower Oil 1L  2  295  590.00',
+      'Wai Wai Noodles  10  25  250.00',
+      'Fresh Milk 1L  3  110  330.00',
+      'Bath Soap  4  65  260.00',
+      'Tea Leaves 500g  1  340  340.00',
+      'Taxable Amount  2, 645.00',
+      'VAT 13%  343. 85',
+      'Grand Total  2,988. 85',
+    ]);
+    expect(b.items.length, 6);
+    expect(b.subtotal, 264500);
+    expect(b.vat, 34385);
+    expect(b.total, 298885);
+    expect(b.mismatch, 0);
+  });
 }
