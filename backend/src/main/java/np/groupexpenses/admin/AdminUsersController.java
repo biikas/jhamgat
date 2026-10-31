@@ -43,7 +43,7 @@ public class AdminUsersController {
 
     @GetMapping
     public String list(@RequestParam(required = false) String q, @RequestParam(required = false) String status,
-                       @RequestParam(defaultValue = "0") int page, Model model) {
+                       @RequestParam(required = false) String app, @RequestParam(defaultValue = "0") int page, Model model) {
         AdminQueries.Filter f = new AdminQueries.Filter();
         Long id = AdminQueries.asLong(q);
         if (id != null && q.trim().length() < 7) f.and("u.id = :id", "id", id);
@@ -52,6 +52,9 @@ public class AdminUsersController {
         else if ("deleted".equals(status)) f.and("u.deletedAt is not null");
         else if ("incomplete".equals(status)) f.and("u.deletedAt is null and (u.displayName is null or u.termsAcceptedAt is null)");
         else if ("active".equals(status)) f.and("u.deletedAt is null and u.suspendedAt is null");
+        // App version: a build number, or "none" for phones that never reported one (0.1.17 or older).
+        if ("none".equals(app)) f.and("u.appBuild is null and u.official = false");
+        else if (AdminQueries.asLong(app) != null) f.and("u.appBuild = :build", "build", AdminQueries.asLong(app).intValue());
 
         Paged<User> p = this.q.page(User.class, "u", "from User u" + f.where(), "u.id desc", f.params(), page);
         List<Long> ids = p.items().stream().map(User::getId).toList();
@@ -63,6 +66,8 @@ public class AdminUsersController {
                 "select s.userId, count(s) from ExpenseShare s where s.userId in :ids group by s.userId", ids));
         model.addAttribute("q", q);
         model.addAttribute("status", status);
+        model.addAttribute("app", app);
+        model.addAttribute("versions", versions());
         return "admin/users";
     }
 
@@ -186,6 +191,20 @@ public class AdminUsersController {
      * My Money usage only: whether it's on, how many accounts and records, and when it was last used. The privacy
      * policy promises staff never see the contents, so no amounts, balances, account names, notes or loan names here.
      */
+    /** People (not deleted, not the Jhamgat account) per app build, newest build first; null = never reported. */
+    private List<Map<String, Object>> versions() {
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Object[] r : q.rows("select u.appBuild, max(u.appVersion), count(u) from User u where u.deletedAt is null and u.official = false "
+                + "group by u.appBuild order by u.appBuild desc", Map.of())) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("build", r[0]);
+            m.put("version", r[1]);
+            m.put("count", r[2]);
+            out.add(m);
+        }
+        return out;
+    }
+
     private Map<String, Object> myMoney(Long id) {
         Map<String, Object> u = Map.of("u", id);
         List<Instant> enabled = q.list("select p.enabledAt from PersonalProfile p where p.ownerId = :u", Instant.class, u);

@@ -172,6 +172,7 @@ public class AdminController {
                 "phones", Objects.toString(settings.get(np.groupexpenses.common.AppSettings.EARLY_PHONES), ""),
                 "min", settings.getInt(np.groupexpenses.common.AppSettings.EARLY_MIN_VERSION),
                 "latest", settings.getInt(np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION)));
+        model.addAttribute("storiesPhones", Objects.toString(settings.get(np.groupexpenses.common.AppSettings.STORIES_PHONES), ""));
         return "admin/system";
     }
 
@@ -228,6 +229,26 @@ public class AdminController {
         settings.set(np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION, String.valueOf(latest));
         audit.log("APP_VERSION_EARLY", null, null, "minimum " + min + " · latest " + latest + " · " + (list.isEmpty() ? "nobody" : list));
         flash.addFlashAttribute("ok", list.isEmpty() ? "Early access cleared." : "Saved. Early-access phones older than version " + min + " must update.");
+        return "redirect:/admin/system";
+    }
+
+    /** Stories early access: only these phones can post and see stories ("*" = everyone). */
+    @PostMapping("/system/stories")
+    public String stories(@RequestParam(required = false) String phones, org.springframework.security.core.Authentication auth,
+                          org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        boolean superAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + AdminUser.SUPER_ADMIN));
+        if (!superAdmin) {
+            flash.addFlashAttribute("error", "Only super admins can change who has Stories.");
+            return "redirect:/admin/system";
+        }
+        String list = phones == null ? "" : String.join(", ", java.util.Arrays.stream(phones.split("[,\\s]+")).filter(p -> !p.isBlank()).toList());
+        if (list.length() > 500) {
+            flash.addFlashAttribute("error", "That list is too long. Use * to turn Stories on for everyone.");
+            return "redirect:/admin/system";
+        }
+        settings.set(np.groupexpenses.common.AppSettings.STORIES_PHONES, list);
+        audit.log("STORIES_ACCESS", null, null, list.isEmpty() ? "nobody" : list);
+        flash.addFlashAttribute("ok", list.isEmpty() ? "Stories turned off for everyone." : "*".equals(list) ? "Stories on for everyone." : "Saved. Stories on for: " + list);
         return "redirect:/admin/system";
     }
 

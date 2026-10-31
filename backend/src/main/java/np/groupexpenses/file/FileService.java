@@ -29,6 +29,8 @@ public class FileService {
     /** Videos (official posts from the admin panel only) are MP4 and may be bigger than photos. */
     @Value("${app.upload.video-max-bytes:83886080}")
     private long videoMaxBytes;
+    @Value("${app.upload.story-video-max-bytes:52428800}")
+    private long storyVideoMaxBytes;
 
     public Map<String, Object> limits() {
         return Map.of("maxBytes", maxBytes, "allowedTypes", allowedTypes);
@@ -44,6 +46,17 @@ public class FileService {
             }
             return save(ownerId, purpose, type, file);
         }
+        if (purpose == StoredFile.Purpose.STORY_VIDEO) {
+            // Straight from the phone's camera or gallery; the story plays at most 10 seconds of it.
+            String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+            if (!List.of("video/mp4", "video/quicktime", "video/3gpp", "video/webm").contains(type)) {
+                throw ApiException.bad("FILE_TYPE", "That video type isn't supported. Use an MP4.");
+            }
+            if (file.getSize() > storyVideoMaxBytes) {
+                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Story videos can be up to " + (storyVideoMaxBytes / 1024 / 1024) + " MB. Choose a shorter clip.");
+            }
+            return save(ownerId, purpose, type, file);
+        }
         if (file.getSize() > maxBytes) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
                     "That file is larger than " + (maxBytes / 1024 / 1024) + " MB. Crop it or choose a smaller one.");
@@ -55,7 +68,7 @@ public class FileService {
         if (purpose == StoredFile.Purpose.QR && type.equals("application/pdf")) {
             throw ApiException.bad("FILE_TYPE", "Upload the QR as an image (JPG or PNG).");
         }
-        if ((purpose == StoredFile.Purpose.AVATAR || purpose == StoredFile.Purpose.POST_IMAGE) && !type.startsWith("image/")) {
+        if ((purpose == StoredFile.Purpose.AVATAR || purpose == StoredFile.Purpose.POST_IMAGE || purpose == StoredFile.Purpose.STORY_IMAGE) && !type.startsWith("image/")) {
             throw ApiException.bad("FILE_TYPE", "Choose a photo (JPG or PNG).");
         }
         return save(ownerId, purpose, type, file);
@@ -97,6 +110,16 @@ public class FileService {
         } catch (IOException e) {
             throw ApiException.notFound("File");
         }
+    }
+
+    /** Removes the file from disk and its record (expired stories). */
+    public void delete(StoredFile f) {
+        try {
+            Files.deleteIfExists(Path.of(dir).resolve(f.getStorageKey()));
+        } catch (IOException ignored) {
+            // Left on disk; the record goes anyway so nobody can read it.
+        }
+        repo.delete(f);
     }
 
     public StoredFile requireOwned(Long id, Long ownerId, StoredFile.Purpose purpose) {

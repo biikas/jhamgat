@@ -37,11 +37,14 @@ public class MeController {
     private final FileService files;
     private final np.groupexpenses.push.PushTokenRepository pushTokens;
     private final np.groupexpenses.personal.OverviewService myMoney;
+    private final np.groupexpenses.story.StoryService stories;
 
     public MeController(UserRepository users, OtpService otp, AuthSessionRepository sessions, MembershipRepository memberships,
                         ReceivingProfileRepository profiles, @Lazy MoneyService money, GroupAccess access,
                         @Lazy np.groupexpenses.payment.PaymentRepos.ClaimRepository claims, FileService files,
-                        np.groupexpenses.push.PushTokenRepository pushTokens, @Lazy np.groupexpenses.personal.OverviewService myMoney) {
+                        np.groupexpenses.push.PushTokenRepository pushTokens, @Lazy np.groupexpenses.personal.OverviewService myMoney,
+                        @Lazy np.groupexpenses.story.StoryService stories) {
+        this.stories = stories;
         this.pushTokens = pushTokens;
         this.myMoney = myMoney;
         this.claims = claims;
@@ -71,6 +74,8 @@ public class MeController {
         m.put("avatarFileId", u.getAvatarFileId());
         m.put("termsAccepted", u.getTermsAcceptedAt() != null);
         m.put("hasReceivingProfile", !profiles.findByUserIdAndRetiredAtIsNullOrderByIdAsc(u.getId()).isEmpty());
+        // Features in early access for this person.
+        m.put("features", stories.enabled(u.getId()) ? List.of("STORIES") : List.of());
         m.put("notifications", Map.of("plans", u.isNotifyPlans(), "messages", u.isNotifyMessages(), "expenses", u.isNotifyExpenses(),
                 "payments", u.isNotifyPayments(), "reminders", u.isNotifyReminders(), "maskLockScreen", u.isMaskLockScreen(),
                 "quietStartHour", u.getQuietStartHour(), "quietEndHour", u.getQuietEndHour()));

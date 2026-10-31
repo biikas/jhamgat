@@ -134,7 +134,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
 
   Future<Set<int>?> _pickPeople() => Navigator.of(context, rootNavigator: true).push<Set<int>>(MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => _PeoplePicker(contacts: contacts ?? const [], initial: chosen),
+        builder: (_) => PeoplePicker(contacts: contacts ?? const [], initial: chosen),
       ));
 
   Future<void> _post() async {
@@ -332,16 +332,21 @@ class _ContactsNeeded extends StatelessWidget {
 }
 
 /// "Only share with…": tick people from your contacts on Jhamgat.
-class _PeoplePicker extends StatefulWidget {
-  const _PeoplePicker({required this.contacts, required this.initial});
+class PeoplePicker extends StatefulWidget {
+  const PeoplePicker({super.key, required this.contacts, required this.initial, this.title = 'Only share with', this.color = C.community, this.allowEmpty = false});
   final List<PhoneContact> contacts;
   final Set<int> initial;
+  final String title;
+  final Color color;
+
+  /// Close friends: an empty list is a valid answer.
+  final bool allowEmpty;
 
   @override
-  State<_PeoplePicker> createState() => _PeoplePickerState();
+  State<PeoplePicker> createState() => PeoplePickerState();
 }
 
-class _PeoplePickerState extends State<_PeoplePicker> {
+class PeoplePickerState extends State<PeoplePicker> {
   late final picked = {...widget.initial};
   String q = '';
 
@@ -352,7 +357,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
       appBar: AppBar(
         leading: const CloseButton(),
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Only share with'),
+          Text(widget.title),
           Text(picked.isEmpty ? 'Choose people' : '${picked.length} chosen', style: T.cap.copyWith(fontSize: 12.5)),
         ]),
         actions: [
@@ -410,7 +415,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
                     final on = picked.contains(id);
                     return CheckboxListTile(
                       value: on,
-                      activeColor: C.community,
+                      activeColor: widget.color,
                       controlAffinity: ListTileControlAffinity.trailing,
                       secondary: Avatar.of(p.user, size: 44),
                       title: Text(p.name, style: T.body.copyWith(fontWeight: FontWeight.w700)),
@@ -422,7 +427,8 @@ class _PeoplePickerState extends State<_PeoplePicker> {
         ),
       ]),
       bottomNavigationBar: Footer(children: [
-        Btn(picked.isEmpty ? 'Choose people' : 'Done · ${picked.length}', onPressed: picked.isEmpty ? null : () => Navigator.pop(context, picked)),
+        Btn(picked.isEmpty && !widget.allowEmpty ? 'Choose people' : 'Done · ${picked.length}',
+            onPressed: picked.isEmpty && !widget.allowEmpty ? null : () => Navigator.pop(context, picked)),
       ]),
     );
   }

@@ -12,11 +12,26 @@
       <option value="suspended" th:selected="${status == 'suspended'}">Suspended</option>
       <option value="deleted" th:selected="${status == 'deleted'}">Deleted</option>
     </select>
+    <select name="app" data-autosubmit aria-label="App version">
+      <option value="">Any app version</option>
+      <option th:each="v : ${versions}" th:if="${v.build != null}" th:value="${v.build}" th:selected="${app == '' + v.build}"
+              th:text="|${v.version ?: 'Build'} (${v.build}) · ${v.count}|">0.1.18 (20)</option>
+      <option value="none" th:selected="${app == 'none'}">0.1.17 or older (not reported)</option>
+    </select>
     <button class="btn" type="submit">Search</button>
   </form>
+  <div class="card" style="margin-bottom:12px">
+    <strong>App versions in use</strong>
+    <span class="muted"> · people's phones report it when the app opens (from 0.1.18)</span>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <a th:each="v : ${versions}" class="badge" th:classappend="${v.build == null ? '' : 'ok'}"
+         th:href="@{/admin/users(app=${v.build == null ? 'none' : v.build})}"
+         th:text="${v.build == null ? '0.1.17 or older: ' + v.count : (v.version ?: 'Build') + ' (' + v.build + '): ' + v.count}">0.1.18 (20): 1</a>
+    </div>
+  </div>
   <div class="card flush">
     <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Joined</th><th>Last seen</th><th class="num">Groups</th><th class="num">Bills in</th><th>Status</th></tr></thead>
+      <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Joined</th><th>Last seen</th><th>App</th><th class="num">Groups</th><th class="num">Bills in</th><th>Status</th></tr></thead>
       <tbody>
       <tr th:each="u : ${page.items}">
         <td class="muted" th:text="${u.id}">1</td>
@@ -24,6 +39,10 @@
         <td class="mono" th:text="${u.phone ?: '–'}">+977</td>
         <td class="nowrap" th:text="${@fmt.date(u.createdAt)}">–</td>
         <td class="nowrap" th:text="${@fmt.ago(lastSeen[u.id])}">–</td>
+        <td class="nowrap">
+          <span th:if="${u.appBuild != null}" th:title="|Reported ${@fmt.ago(u.appSeenAt)}|" th:text="|${u.appVersion ?: '?'} (${u.appBuild})|">0.1.18 (20)</span>
+          <span th:if="${u.appBuild == null}" class="muted">≤ 0.1.17</span>
+        </td>
         <td class="num" th:text="${groupCount[u.id] ?: 0}">0</td>
         <td class="num" th:text="${billCount[u.id] ?: 0}">0</td>
         <td>
@@ -33,7 +52,7 @@
           <span class="badge ok" th:if="${u.suspendedAt == null and u.deletedAt == null and u.displayName != null and u.termsAcceptedAt != null}">Active</span>
         </td>
       </tr>
-      <tr th:if="${page.items.isEmpty()}"><td colspan="8" class="empty">No users match.</td></tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="9" class="empty">No users match.</td></tr>
       </tbody>
     </table></div>
     <div th:replace="~{admin/parts :: pager(${page})}"></div>

@@ -27,6 +27,8 @@ public class AppSettings {
     public static final String MIN_VERSION = "app.minVersionCode", LATEST_VERSION = "app.latestVersionCode", UPDATE_MESSAGE = "app.updateMessage";
     public static final String EARLY_PHONES = "app.early.phones", EARLY_MIN_VERSION = "app.early.minVersionCode",
             EARLY_LATEST_VERSION = "app.early.latestVersionCode";
+    /** Stories are in early access: only these phones (comma-separated, last 10 digits) can post or see them. */
+    public static final String STORIES_PHONES = "feature.stories.phones";
     public static final String STORE_URL = "https://play.google.com/store/apps/details?id=np.jhamgat.app";
 
     private final Repo repo;
@@ -74,8 +76,12 @@ public class AppSettings {
     }
 
     /** Phones match on their last 10 digits, so "+977 9814301921" and "9814301921" are the same person. */
-    public boolean isEarly(String phone) {
-        String list = get(EARLY_PHONES);
+    public boolean isEarly(String phone) { return listed(EARLY_PHONES, phone); }
+
+    /** Is this phone in the comma-separated phone list under [key]? "*" lets everyone in. */
+    public boolean listed(String key, String phone) {
+        String list = get(key);
+        if (list != null && list.trim().equals("*")) return phone != null;
         if (phone == null || list == null) return false;
         String mine = last10(phone);
         return !mine.isEmpty() && java.util.Arrays.stream(list.split("[,\\s]+")).map(AppSettings::last10).anyMatch(mine::equals);
@@ -98,11 +104,29 @@ public class AppSettings {
          * sends its token, so early-access people get their own versions.
          */
         @GetMapping("/api/app/version")
-        public Map<String, Object> version(@org.springframework.web.bind.annotation.RequestHeader(value = "Authorization", required = false) String auth) {
-            String phone = auth == null || !auth.startsWith("Bearer ") ? null
+        @Transactional
+        public Map<String, Object> version(@org.springframework.web.bind.annotation.RequestHeader(value = "Authorization", required = false) String auth,
+                                           @org.springframework.web.bind.annotation.RequestParam(required = false) Integer build,
+                                           @org.springframework.web.bind.annotation.RequestParam(required = false) String version) {
+            np.groupexpenses.user.User u = auth == null || !auth.startsWith("Bearer ") ? null
                     : sessions.findByTokenHash(Hashing.sha256(auth.substring(7))).filter(s -> s.getRevokedAt() == null)
-                            .flatMap(s -> users.findById(s.getUserId())).map(np.groupexpenses.user.User::getPhone).orElse(null);
-            return settings.version(phone);
+                            .flatMap(s -> users.findById(s.getUserId())).orElse(null);
+            if (u != null) remember(u, build, version);
+            return settings.version(u == null ? null : u.getPhone());
+        }
+
+        /** Remembers the app version on this person's phone, for admin Users. Writes only when it changed or every 10 minutes. */
+        private void remember(np.groupexpenses.user.User u, Integer build, String version) {
+            String v = version == null || version.isBlank() ? null : version.trim().length() > 30 ? version.trim().substring(0, 30) : version.trim();
+            boolean changed = build != null && (!build.equals(u.getAppBuild()) || !java.util.Objects.equals(v, u.getAppVersion()));
+            boolean stale = u.getAppSeenAt() == null || u.getAppSeenAt().isBefore(Instant.now().minusSeconds(600));
+            if (!changed && !stale) return;
+            if (build != null) {
+                u.setAppBuild(build);
+                u.setAppVersion(v);
+            }
+            u.setAppSeenAt(Instant.now());
+            users.save(u);
         }
     }
 

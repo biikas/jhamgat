@@ -38,6 +38,8 @@ public class Message {
     /** People @mentioned, as comma-separated user ids. */
     @Column(length = 1000)
     private String mentionIds;
+    /** Sent from a story (a reply or a reaction): the chat shows that story above it. */
+    private Long storyId;
     private boolean pinned;
     private Instant createdAt = Instant.now();
     private Instant editedAt;

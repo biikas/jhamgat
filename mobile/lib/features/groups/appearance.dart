@@ -10,14 +10,19 @@ Future<bool> showThemePicker(BuildContext context, int groupId, String? current)
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    builder: (c) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Chat theme', style: T.t2),
-          const Gap(2),
-          Text('Everyone in this chat sees the theme you pick.', style: T.cap),
-          const Gap(12),
+    showDragHandle: true,
+    builder: (c) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      maxChildSize: 0.94,
+      builder: (c, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+        Text('Chat theme', style: T.t2),
+        const Gap(2),
+        Text('${ChatTheme.all.length} themes. Everyone in this chat sees the one you pick.', style: T.cap),
+        for (final g in ChatTheme.groups) ...[
+          const Gap(14),
+          Text(g, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.text, fontSize: 13.5)),
+          const Gap(8),
           GridView.count(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -25,10 +30,12 @@ Future<bool> showThemePicker(BuildContext context, int groupId, String? current)
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             childAspectRatio: 0.72,
-            children: [for (final t in ChatTheme.all) _ThemeTile(t, selected: ChatTheme.of(current).key == t.key, onTap: () => Navigator.pop(c, t))],
+            children: [
+              for (final t in ChatTheme.all.where((t) => t.group == g)) _ThemeTile(t, selected: ChatTheme.of(current).key == t.key, onTap: () => Navigator.pop(c, t)),
+            ],
           ),
-        ]),
-      ),
+        ],
+      ]),
     ),
   );
   if (picked == null || picked.key == ChatTheme.of(current).key || !context.mounted) return false;

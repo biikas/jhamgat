@@ -42,6 +42,18 @@
     </form>
   </div>
 
+  <div class="card">
+    <h2>Stories (early access)</h2>
+    <p class="muted">Only these people can post and see stories, and only stories from each other. Use * to turn Stories on for everyone,
+      or leave it empty to turn it off. They also need app 0.1.18 or newer.</p>
+    <form method="post" th:action="@{/admin/system/stories}" data-confirm="Save who has Stories?">
+      <label for="sphones">Mobile numbers (comma separated)</label>
+      <input id="sphones" type="text" name="phones" maxlength="500" placeholder="9814301921" th:value="${storiesPhones}">
+      <p></p>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+
   <div class="grid g2">
     <div class="card">
       <h2>Server</h2>

@@ -34,6 +34,7 @@ public class FileController {
     private final MessageRepository messages;
     private final GroupAccess access;
     private final np.groupexpenses.community.CommunityService community;
+    private final np.groupexpenses.story.StoryService stories;
 
     @GetMapping("/limits")
     public Map<String, Object> limits() { return files.limits(); }
@@ -50,13 +51,15 @@ public class FileController {
         StoredFile f = files.get(id);
         if (!canRead(userId, f)) throw ApiException.notFound("File");
         // Videos stream: the player asks for byte ranges and Spring answers 206 Partial Content.
-        if (f.getPurpose() == StoredFile.Purpose.POST_VIDEO) {
+        if (f.getPurpose() == StoredFile.Purpose.POST_VIDEO || f.getPurpose() == StoredFile.Purpose.STORY_VIDEO) {
             return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType()))
                     .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(1)).cachePrivate()).body(files.resource(f));
         }
         // A new photo gets a new file id, so a profile photo can be cached; everything else is private and never cached.
+        // Story photos never change either and are gone within a day.
         CacheControl cache = f.getPurpose() == StoredFile.Purpose.AVATAR
-                ? CacheControl.maxAge(java.time.Duration.ofDays(7)).cachePrivate() : CacheControl.noStore();
+                ? CacheControl.maxAge(java.time.Duration.ofDays(7)).cachePrivate()
+                : f.getPurpose() == StoredFile.Purpose.STORY_IMAGE ? CacheControl.maxAge(java.time.Duration.ofDays(1)).cachePrivate() : CacheControl.noStore();
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType()))
                 .cacheControl(cache).body(files.read(f));
     }
@@ -76,6 +79,8 @@ public class FileController {
             // Community photos: whoever can see the post (public posts: everyone signed in).
             case POST_IMAGE -> community.canViewImage(userId, f.getId());
             case POST_VIDEO -> community.canViewVideo(userId, f.getId());
+            // Story photos and videos: the people it's shared with, until it expires.
+            case STORY_IMAGE, STORY_VIDEO -> stories.canViewFile(userId, f.getId());
             case CHAT_IMAGE -> messages.findByImageFileId(f.getId()).stream()
                     .anyMatch(m -> access.membership(m.getGroupId(), userId)
                             .filter(x -> x.isActive() && !m.getCreatedAt().isBefore(x.getJoinedAt())).isPresent());

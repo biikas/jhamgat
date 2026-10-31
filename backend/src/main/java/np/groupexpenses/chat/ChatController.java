@@ -25,6 +25,7 @@ public class ChatController {
     private static final Set<String> EMOJI = Set.of("👍", "❤️", "😂", "🎉", "😮", "🙏", "🪁", "🪔", "🇳🇵", "🥟", "🔥", "😢");
     private static final java.util.regex.Pattern STICKER = java.util.regex.Pattern.compile("[a-z0-9_]{1,32}");
 
+    private final np.groupexpenses.story.StoryService stories;
     private final MessageRepository messages;
     private final ReactionRepository reactions;
     private final ChatService chat;
@@ -342,6 +343,7 @@ public class ChatController {
                     v.put("unread", m.getId() > myLastRead);
                 }
             }
+            if (m.getStoryId() != null && m.getDeletedAt() == null && !hidden) v.put("story", stories.chatCard(viewerId, m.getStoryId()));
             if (m.getReplyToId() != null) {
                 messages.findById(m.getReplyToId()).filter(r -> r.getGroupId().equals(m.getGroupId())).ifPresent(r -> v.put("replyTo", Map.of("id", r.getId(),
                         "sender", r.getSenderId() == null ? "" : viewerId.equals(r.getSenderId()) ? "You" : users.get(r.getSenderId()).firstName(),

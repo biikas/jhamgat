@@ -47,8 +47,10 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
 
   Future<void> _check() async {
     try {
-      mine ??= int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
-      final v = await widget.api.get('/api/app/version') as Map;
+      final info = await PackageInfo.fromPlatform();
+      mine ??= int.tryParse(info.buildNumber) ?? 0;
+      // The server remembers which version each person runs (admin Users).
+      final v = await widget.api.get('/api/app/version', {'build': mine, 'version': info.version}) as Map;
       final min = (v['minVersionCode'] as num?)?.toInt() ?? 0;
       final latest = (v['latestVersionCode'] as num?)?.toInt() ?? 0;
       final prefs = await SharedPreferences.getInstance();

@@ -30,6 +30,12 @@ public class User {
     /** The Jhamgat team's own account: posts to everyone from the admin panel; nobody signs in to it. */
     private boolean official;
 
+    /** The app version last reported by this person's phone ("0.1.18"), its build number, and when. */
+    @Column(length = 30)
+    private String appVersion;
+    private Integer appBuild;
+    private Instant appSeenAt;
+
     // Notification preferences (product defaults, user-editable)
     private boolean notifyPlans = true;
     private boolean notifyMessages = true;

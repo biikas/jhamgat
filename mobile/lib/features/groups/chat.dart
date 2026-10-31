@@ -977,7 +977,7 @@ class _ChatViewState extends State<ChatView> {
     final reactions = (m['reactions'] as List?) ?? [];
     final sticker = override == null ? NepaliSticker.byKey(m['sticker']) : null;
     // Stickers and emoji-only messages stand on their own, without a bubble, like WhatsApp.
-    final bare = sticker != null || (override == null && m['kind'] == 'TEXT' && m['replyTo'] == null && isJumboEmoji(m['body']));
+    final bare = sticker != null || (override == null && m['kind'] == 'TEXT' && m['replyTo'] == null && m['story'] == null && isJumboEmoji(m['body']));
     final atMe = m['mentionsMe'] == true && !mine;
     final bubble = Container(
       constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
@@ -1012,6 +1012,7 @@ class _ChatViewState extends State<ChatView> {
             decoration: BoxDecoration(border: Border(left: BorderSide(color: C.person(m['replyTo']['sender']?.toString()), width: 3))),
             child: Text('${m['replyTo']['sender']}: ${m['replyTo']['snippet']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: T.cap),
           ),
+        if (m['story'] != null) _StoryRef(story: m['story'], mine: mine, reaction: isJumboEmoji(m['body'])),
         if (override != null)
           override
         else if (sticker != null)
@@ -1349,3 +1350,53 @@ class _TypingBubbleState extends State<_TypingBubble> with SingleTickerProviderS
   static double _bounce(double t) => t < 0.3 ? (t / 0.3) : t < 0.6 ? 1 - (t - 0.3) / 0.3 : 0;
 }
 
+
+
+/// A message sent from a story: a small preview of that story, or a note once it has expired.
+class _StoryRef extends StatelessWidget {
+  const _StoryRef({required this.story, required this.mine, required this.reaction});
+  final Map story;
+  final bool mine;
+  final bool reaction;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = apiOf(context);
+    final available = story['available'] == true;
+    final label = reaction
+        ? (mine ? 'You reacted to their story' : 'Reacted to your story')
+        : (mine ? 'You replied to their story' : 'Replied to your story');
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Container(
+          width: 3,
+          height: available ? 84 : 20,
+          margin: const EdgeInsets.only(right: 8),
+          decoration: BoxDecoration(color: C.community, borderRadius: BorderRadius.circular(2)),
+        ),
+        if (available)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 48,
+              height: 84,
+              child: story['mediaType'] == 'VIDEO'
+                  ? Stack(fit: StackFit.expand, children: [
+                      const ColoredBox(color: Colors.black87),
+                      if (story['overlayFileId'] != null) Image.network(api.fileUrl(story['overlayFileId']), headers: api.authHeaders, fit: BoxFit.cover, errorBuilder: (c, e, s) => const SizedBox()),
+                      const Center(child: Icon(Icons.play_arrow_rounded, color: Colors.white)),
+                    ])
+                  : Image.network(api.fileUrl(story['fileId']), headers: api.authHeaders, fit: BoxFit.cover, cacheWidth: 120,
+                      errorBuilder: (c, e, s) => const ColoredBox(color: C.neutralBg)),
+            ),
+          ),
+        if (available) const SizedBox(width: 8),
+        Flexible(
+          child: Text(available ? label : '$label · no longer available',
+              style: T.cap.copyWith(fontSize: 12, fontStyle: FontStyle.italic, color: C.text2)),
+        ),
+      ]),
+    );
+  }
+}

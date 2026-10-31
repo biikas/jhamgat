@@ -48,9 +48,54 @@ public class GroupService {
     private final np.groupexpenses.chat.MessageHidden.Repo hiddenMessages;
 
     /** Shared chat themes; the app draws them, the server only names them for the chat notice. */
-    static final Map<String, String> THEMES = Map.of(
-            "dashain", "Dashain 🪁", "tihar", "Tihar 🪔", "holi", "Holi 🎨", "himal", "Himalaya 🏔️",
-            "laligurans", "Lali Gurans 🌺", "teej", "Teej 💚", "momo", "Momo & Chiya 🥟");
+    static final Map<String, String> THEMES = Map.ofEntries(
+            Map.entry("minimal", "Minimal ◻️"),
+            Map.entry("ocean", "Ocean Blue 🫧"),
+            Map.entry("blush", "Blush 🌷"),
+            Map.entry("dashain", "Dashain 🪁"),
+            Map.entry("tihar", "Tihar 🪔"),
+            Map.entry("holi", "Holi 🎨"),
+            Map.entry("teej", "Teej 💚"),
+            Map.entry("chhath", "Chhath 🌅"),
+            Map.entry("losar", "Losar 🐉"),
+            Map.entry("nayabarsha", "Naya Barsha 🎉"),
+            Map.entry("indrajatra", "Indra Jatra 🎭"),
+            Map.entry("christmas", "Christmas 🎄"),
+            Map.entry("himal", "Himalaya 🏔️"),
+            Map.entry("laligurans", "Lali Gurans 🌺"),
+            Map.entry("momo", "Momo & Chiya 🥟"),
+            Map.entry("phewa", "Phewa Lake 🛶"),
+            Map.entry("everest", "Everest Base 🧗"),
+            Map.entry("chitwan", "Chitwan Safari 🦏"),
+            Map.entry("thamel", "Thamel Nights 🎸"),
+            Map.entry("dalbhat", "Dal Bhat Power 🍛"),
+            Map.entry("swayambhu", "Swayambhu 🛕"),
+            Map.entry("lumbini", "Lumbini Peace ☮️"),
+            Map.entry("mustang", "Mustang Desert 🐎"),
+            Map.entry("mayalu", "Mayalu 💕"),
+            Map.entry("chill", "Chill Vibes 🌊"),
+            Map.entry("night", "Night Sky 🌙"),
+            Map.entry("galaxy", "Galaxy 🪐"),
+            Map.entry("goldenhour", "Golden Hour 🌇"),
+            Map.entry("zen", "Zen 🍃"),
+            Map.entry("sunshine", "Sunshine 🌻"),
+            Map.entry("aurora", "Aurora 🌈"),
+            Map.entry("basanta", "Basanta 🌸"),
+            Map.entry("monsoon", "Monsoon ☔"),
+            Map.entry("sharad", "Sharad Sky ☁️"),
+            Map.entry("jaado", "Jaado ❄️"),
+            Map.entry("garmi", "Garmi 🍉"),
+            Map.entry("party", "Party 🥳"),
+            Map.entry("cricket", "Cricket 🏏"),
+            Map.entry("football", "Football ⚽"),
+            Map.entry("roadtrip", "Road Trip 🚙"),
+            Map.entry("study", "Study Gang 📚"),
+            Map.entry("paisa", "Paisa Mode 💸"),
+            Map.entry("pets", "Kukur & Biralo 🐶"),
+            Map.entry("gaming", "Gaming 🎮"),
+            Map.entry("music", "Music 🎧"),
+            Map.entry("foodie", "Foodie 🍕"),
+            Map.entry("retro", "Retro Pop 📼"));
 
     /** memberIds: people picked from the creator's contacts, added straight in (like a WhatsApp group). */
     public record GroupInput(String name, String description, String groupType, Boolean requireApproval, List<Long> memberIds) {}

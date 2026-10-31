@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../stories/story_tray.dart';
 import 'post_card.dart';
 
 /// Home · News feed: posts your contacts shared with you, your own, and news from the verified Jhamgat
@@ -25,6 +26,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   final scroll = ScrollController();
   int _seenTick = 0;
   dynamic _session;
+  final _tray = GlobalKey<StoryTrayState>();
 
   @override
   void initState() {
@@ -52,6 +54,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (t != _seenTick) {
       _seenTick = t;
       _load(silent: true);
+      _tray.currentState?.load();
     }
   }
 
@@ -167,18 +170,28 @@ class _CommunityScreenState extends State<CommunityScreen> {
       body: Column(children: [
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () => _load(silent: true),
+            onRefresh: () async {
+              _tray.currentState?.load();
+              await _load(silent: true);
+            },
             child: loading
                 ? const Skeleton()
                 : error != null && posts.isEmpty
                     ? ListView(children: [ErrorPanel(error: error!, onRetry: _load)])
                     : ListView.separated(
                         controller: scroll,
+                        // Pull to refresh works even when the feed is short.
+                        physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         itemCount: posts.length + 2,
                         separatorBuilder: (_, _) => const Gap(14),
                         itemBuilder: (context, i) {
-                          if (i == 0) return _Composer(onTap: _newPost);
+                          if (i == 0) {
+                            return Column(mainAxisSize: MainAxisSize.min, children: [
+                              StoryTraySlot(trayKey: _tray),
+                              _Composer(onTap: _newPost),
+                            ]);
+                          }
                           i -= 1;
                           if (posts.isEmpty) {
                             return const EmptyState(

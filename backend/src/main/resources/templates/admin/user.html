@@ -46,6 +46,7 @@
       </div>
       <dl class="facts">
         <dt>Display name</dt><dd th:text="${user.displayName ?: 'Not set yet'}">–</dd>
+        <dt>App version</dt><dd th:text="${user.appBuild == null ? '0.1.17 or older (does not report its version)' : (user.appVersion ?: '?') + ' (build ' + user.appBuild + ') · checked ' + @fmt.ago(user.appSeenAt)}">–</dd>
         <dt>Terms accepted</dt><dd th:text="${@fmt.time(user.termsAcceptedAt)}">–</dd>
         <dt>Notifications</dt><dd th:text="|Plans ${user.notifyPlans ? 'on' : 'off'} · Messages ${user.notifyMessages ? 'on' : 'off'} · Bills ${user.notifyExpenses ? 'on' : 'off'} · Payments ${user.notifyPayments ? 'on' : 'off'}|">–</dd>
         <dt>Quiet hours</dt><dd th:text="|${user.quietStartHour}:00 – ${user.quietEndHour}:00|">–</dd>
