@@ -68,19 +68,55 @@ public class AuthController {
         return Map.of("token", token, "isNewUser", isNew, "needsProfile", needsProfile, "user", me.view(user));
     }
 
+    /** Signing out a phone also logs out the browsers it linked. A browser logging out affects only itself. */
     @PostMapping("/logout")
     public void logout() {
-        AuthSession s = AuthContext.session();
-        s.setRevokedAt(Instant.now());
+        revokeWithLinked(AuthContext.session());
+    }
+
+    private void revokeWithLinked(AuthSession s) {
+        Instant now = Instant.now();
+        s.setRevokedAt(now);
         sessions.save(s);
+        if (!s.isWeb()) {
+            for (AuthSession w : sessions.findByLinkedBySessionIdAndRevokedAtIsNull(s.getId())) {
+                w.setRevokedAt(now);
+                sessions.save(w);
+            }
+        }
+    }
+
+    /** The current browser's own session: when it was linked and when it will be logged out. */
+    @GetMapping("/me-session")
+    public Map<String, Object> meSession() {
+        AuthSession s = AuthContext.session();
+        Map<String, Object> v = new java.util.LinkedHashMap<>();
+        v.put("id", s.getId());
+        v.put("kind", s.getKind());
+        v.put("deviceName", s.getDeviceName());
+        v.put("createdAt", s.getCreatedAt());
+        v.put("expiresAt", s.getExpiresAt());
+        return v;
     }
 
     @GetMapping("/sessions")
     public List<Map<String, Object>> list(@Auth Long userId) {
         Long current = AuthContext.session().getId();
+        Instant now = Instant.now();
         return sessions.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId).stream()
-                .map(s -> Map.<String, Object>of("id", s.getId(), "deviceName", s.getDeviceName(),
-                        "createdAt", s.getCreatedAt(), "lastSeenAt", s.getLastSeenAt(), "current", s.getId().equals(current)))
+                .filter(s -> s.getExpiresAt() == null || s.getExpiresAt().isAfter(now))
+                .map(s -> {
+                    Map<String, Object> v = new java.util.LinkedHashMap<>();
+                    v.put("id", s.getId());
+                    v.put("deviceName", s.getDeviceName());
+                    v.put("kind", s.getKind());
+                    v.put("createdAt", s.getCreatedAt());
+                    v.put("lastSeenAt", s.getLastSeenAt());
+                    v.put("expiresAt", s.getExpiresAt());
+                    v.put("ip", s.getClientIp());
+                    v.put("current", s.getId().equals(current));
+                    return v;
+                })
                 .toList();
     }
 
@@ -88,8 +124,21 @@ public class AuthController {
     public void revoke(@Auth Long userId, @PathVariable Long id) {
         AuthSession s = sessions.findById(id).filter(x -> x.getUserId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Session"));
-        s.setRevokedAt(Instant.now());
-        sessions.save(s);
+        revokeWithLinked(s);
+    }
+
+    /** Linked devices → "Log out from all devices": every browser, the phone stays signed in. */
+    @PostMapping("/sessions/revoke-web")
+    public Map<String, Object> revokeWeb(@Auth Long userId) {
+        int n = 0;
+        for (AuthSession s : sessions.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)) {
+            if (s.isWeb()) {
+                s.setRevokedAt(Instant.now());
+                sessions.save(s);
+                n++;
+            }
+        }
+        return Map.of("signedOut", n);
     }
 
     @PostMapping("/sessions/revoke-others")

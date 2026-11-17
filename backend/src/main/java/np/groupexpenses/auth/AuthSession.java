@@ -22,4 +22,19 @@ public class AuthSession {
     /** Last time the user proved possession of their phone on this device; gates receiving-detail changes. */
     private Instant recentAuthAt = Instant.now();
     private Instant revokedAt;
+    /** APP = the phone; WEB = a browser linked by scanning a QR code with the phone. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private Kind kind = Kind.APP;
+    /** Hard sign-out time (linked browsers: 7 days after linking, however active they are). */
+    private Instant expiresAt;
+    /** The phone session that approved this browser; signing out on that phone signs this out too. */
+    private Long linkedBySessionId;
+    @Column(length = 64)
+    private String clientIp;
+    private String userAgent;
+
+    public enum Kind { APP, WEB }
+
+    public boolean isWeb() { return kind == Kind.WEB; }
 }

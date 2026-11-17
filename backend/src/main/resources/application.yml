@@ -33,6 +33,10 @@ spring:
 app:
   session:
     idle-days: 30
+  web:
+    # Shared secret between this API and the Jhamgat Web server (web.jhamgat.com). Browser sessions and QR linking
+    # only work with it; empty (or under 32 chars) = Jhamgat Web is off.
+    proxy-secret: ${WEB_PROXY_SECRET:}
   upload:
     dir: ${APP_UPLOAD_DIR:./data/uploads}
     max-bytes: 8388608
