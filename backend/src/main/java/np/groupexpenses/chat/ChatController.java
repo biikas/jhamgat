@@ -44,7 +44,7 @@ public class ChatController {
     private final np.groupexpenses.user.Presence presence;
     private final MessageHidden.Repo hidden;
 
-    public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds) {}
+    public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds, String gif) {}
     public record Edit(String body) {}
     public record React(String emoji) {}
     public record Read(Long messageId) {}
@@ -158,7 +158,9 @@ public class ChatController {
             if (dup.isPresent()) return render(userId, List.of(dup.get())).get(0);
         }
         boolean hasImage = in.imageFileId() != null;
-        if (!hasImage && (in.body() == null || in.body().isBlank())) throw ApiException.bad("EMPTY", "Type a message.");
+        String gif = in.gif() == null || in.gif().isBlank() ? null : in.gif().trim();
+        if (gif != null && (hasImage || in.sticker() != null || !GifController.valid(gif))) throw ApiException.bad("GIF", "That GIF isn't available.");
+        if (!hasImage && gif == null && (in.body() == null || in.body().isBlank())) throw ApiException.bad("EMPTY", "Type a message.");
         if (in.body() != null && in.body().length() > 2000) throw ApiException.bad("TOO_LONG", "Messages can be up to 2,000 characters.");
         if (in.outingId() != null) outings.findById(in.outingId()).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
         if (hasImage) files.requireOwned(in.imageFileId(), userId, StoredFile.Purpose.CHAT_IMAGE);
@@ -175,7 +177,8 @@ public class ChatController {
         msg.setOutingId(in.outingId());
         msg.setSenderId(userId);
         msg.setKind(hasImage ? Message.Kind.IMAGE : Message.Kind.TEXT);
-        msg.setBody(in.body() == null ? null : in.body().trim());
+        msg.setBody(gif != null ? "GIF" : in.body() == null ? null : in.body().trim());
+        msg.setGif(gif);
         msg.setImageFileId(in.imageFileId());
         msg.setReplyToId(in.replyToId());
         msg.setClientId(in.clientId());
@@ -191,7 +194,7 @@ public class ChatController {
     @PatchMapping("/messages/{id}")
     public Map<String, Object> edit(@Auth Long userId, @PathVariable Long id, @RequestBody Edit in) {
         Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
-        if (!userId.equals(m.getSenderId()) || m.getKind() != Message.Kind.TEXT || m.getSticker() != null) throw ApiException.forbidden("You can only edit your own text messages.");
+        if (!userId.equals(m.getSenderId()) || m.getKind() != Message.Kind.TEXT || m.getSticker() != null || m.getGif() != null) throw ApiException.forbidden("You can only edit your own text messages.");
         if (m.getDeletedAt() != null) throw ApiException.conflict("DELETED", "This message was deleted.");
         if (in.body() == null || in.body().isBlank()) throw ApiException.bad("EMPTY", "Type a message.");
         m.setBody(in.body().trim());
@@ -315,6 +318,7 @@ public class ChatController {
             v.put("edited", m.getEditedAt() != null);
             v.put("pinned", m.isPinned());
             v.put("sticker", m.getDeletedAt() != null || hidden ? null : m.getSticker());
+            v.put("gif", m.getDeletedAt() != null || hidden ? null : m.getGif());
             Set<Long> mentions = m.mentions();
             if (!mentions.isEmpty()) {
                 v.put("mentions", mentions.stream().map(id -> Map.of("id", id, "name", users.get(id).firstName())).toList());

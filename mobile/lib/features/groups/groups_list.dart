@@ -9,6 +9,7 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../calls/calls_log.dart';
+import 'mute.dart';
 
 /// G01 · Chats: one-to-one chats and groups in one list, newest first (like WhatsApp), plus archived and
 /// restricted groups (left with open bills). The chat button starts a chat from the phone's contacts.
@@ -358,6 +359,9 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
     final avatar = direct ? Avatar.of(g['peer'], size: 52) : Avatar(_initials(g['name']), size: 52, label: g['name']);
     return InkWell(
       onTap: () => _go('/groups/${g['id']}'),
+      onLongPress: () async {
+        if (await toggleMute(context, (g['id'] as num).toInt(), g as Map)) key.currentState?.reload(silent: true);
+      },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
         child: Row(children: [

@@ -145,7 +145,8 @@ public class GroupService {
         v.put("memberCount", memberships.findByGroupIdAndStatus(g.getId(), Membership.Status.ACTIVE).size());
         v.put("myRole", m.getRole());
         v.put("myStatus", m.getStatus());
-        v.put("muted", m.isMuted());
+        v.put("muted", m.isMutedNow());
+        v.put("mutedUntil", m.isMutedNow() ? m.getMutedUntil() : null);
         v.put("restricted", !m.isActive());
         v.put("lastActivityAt", messages.findFirstByGroupIdOrderByIdDesc(g.getId()).map(Message::getCreatedAt).orElse(g.getCreatedAt()));
         v.put("kind", g.getKind());
@@ -384,9 +385,11 @@ public class GroupService {
     }
 
     @Transactional
-    public void mute(Long userId, Long groupId, boolean muted) {
+    public void mute(Long userId, Long groupId, boolean muted, Integer hours) {
         Membership m = access.requireActive(groupId, userId);
         m.setMuted(muted);
+        // 8 hours, 1 week, or always (no hours); capped at a year.
+        m.setMutedUntil(muted && hours != null && hours > 0 ? Instant.now().plus(java.time.Duration.ofHours(Math.min(hours, 24 * 366))) : null);
         memberships.save(m);
     }
 

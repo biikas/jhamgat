@@ -75,7 +75,7 @@ public class ChatService {
         for (Membership mem : memberships.findByGroupIdAndStatus(m.getGroupId(), Membership.Status.ACTIVE)) {
             boolean me = mentioned.contains(mem.getUserId());
             // A mention gets through even when the chat is muted, like WhatsApp.
-            if (mem.getUserId().equals(m.getSenderId()) || mem.isMuted() && !me) continue;
+            if (mem.getUserId().equals(m.getSenderId()) || mem.isMutedNow() && !me) continue;
             push.onChatMessage(mem.getUserId(), m.getGroupId(), groupName, m.getSenderId(), sender, m.getId(), me ? "Mentioned you: " + text : text);
             ActivityItem existing = activity.findTop200ByUserIdOrderByCreatedAtDesc(mem.getUserId()).stream()
                     .filter(a -> a.isUnread() && "MESSAGES".equals(a.getCategory()) && m.getGroupId().equals(a.getGroupId()))

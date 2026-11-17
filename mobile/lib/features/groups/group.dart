@@ -10,6 +10,7 @@ import '../../core/widgets.dart';
 import '../outings/outing.dart';
 import 'appearance.dart';
 import 'chat.dart';
+import 'mute.dart';
 import '../../router.dart' show openRef;
 
 /// Group: Chat (G05) · Outings (G06) · Money (G07). Details, members and settings through the header.
@@ -147,7 +148,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             itemBuilder: (c) => [
               _item('theme', Icons.palette_outlined, 'Chat theme'),
               if (!direct && !archived) _item('rename', Icons.edit_outlined, 'Change group name'),
-              if (direct) _item('mute', g['muted'] == true ? Icons.volume_up_rounded : Icons.volume_off_rounded, g['muted'] == true ? 'Unmute' : 'Mute'),
+              _item('mute', g['muted'] == true ? Icons.volume_up_rounded : Icons.volume_off_rounded, g['muted'] == true ? 'Unmute notifications' : 'Mute notifications'),
               if (direct)
                 ChatLock.isLocked(widget.groupId)
                     ? _item('unlock', Icons.lock_open_rounded, 'Remove chat lock')
@@ -242,12 +243,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       case 'rename':
         if (await showRenameSheet(context, widget.groupId, g['name'])) _load();
       case 'mute':
-        try {
-          await apiOf(context).post('/api/groups/${widget.groupId}/mute', {'value': g['muted'] != true});
-          _load();
-        } catch (e) {
-          if (mounted) showErr(context, e);
-        }
+        if (await toggleMute(context, widget.groupId, g)) _load();
       case 'settings':
         context.push('/groups/${widget.groupId}/settings').then((_) => _load());
       case 'lock':

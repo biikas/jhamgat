@@ -6,6 +6,8 @@ import 'package:app_links/app_links.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -20,6 +22,9 @@ import 'splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Open Android's photo picker (Photos and albums) instead of the Files app for photos and videos.
+  final picker = ImagePickerPlatform.instance;
+  if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;
   SystemChrome.setSystemUIOverlayStyle(Brand.splashSystemUi);
   // Decode the splash symbol while the native splash is still showing, so Flutter's first frame already has it.
   final symbol = await Brand.loadSymbol();

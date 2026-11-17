@@ -35,6 +35,9 @@ public class Message {
     private String clientId;
     /** A Nepali sticker key (the app draws it); body holds a plain-text fallback for older apps. */
     private String sticker;
+    /** A GIF: "noto/<codepoint>" from Jhamgat's library or a media.tenor.com URL; body is "GIF" for older apps. */
+    @Column(length = 512)
+    private String gif;
     /** People @mentioned, as comma-separated user ids. */
     @Column(length = 1000)
     private String mentionIds;

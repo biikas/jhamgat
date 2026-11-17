@@ -11,6 +11,7 @@ import '../../core/chat_notifications.dart';
 import '../../core/chat_themes.dart';
 import '../../core/api.dart';
 import '../../core/formats.dart';
+import '../../core/gifs.dart';
 import '../../core/money.dart';
 import '../../core/nepali_emoji.dart';
 import '../../core/photo_viewer.dart';
@@ -49,12 +50,13 @@ class ChatView extends StatefulWidget {
 }
 
 class _PendingMsg {
-  _PendingMsg(this.clientId, this.body, this.replyTo, {this.mentionIds = const [], this.sticker});
+  _PendingMsg(this.clientId, this.body, this.replyTo, {this.mentionIds = const [], this.sticker, this.gif});
   final String clientId;
   final String body;
   final Map? replyTo;
   final List<int> mentionIds;
   final NepaliSticker? sticker;
+  final String? gif;
   bool failed = false;
 }
 
@@ -453,7 +455,7 @@ class _ChatViewState extends State<ChatView> {
     try {
       await api.post('/api/groups/${widget.groupId}/messages',
           {'body': p.body, 'outingId': widget.outingId, 'replyToId': p.replyTo?['id'], 'clientId': p.clientId,
-            if (p.mentionIds.isNotEmpty) 'mentionIds': p.mentionIds, if (p.sticker != null) 'sticker': p.sticker!.key});
+            if (p.mentionIds.isNotEmpty) 'mentionIds': p.mentionIds, if (p.sticker != null) 'sticker': p.sticker!.key, if (p.gif != null) 'gif': p.gif});
       await _load();
     } catch (_) {
       if (mounted) setState(() => p.failed = true);
@@ -463,6 +465,17 @@ class _ChatViewState extends State<ChatView> {
   Future<void> _sendSticker(NepaliSticker s) async {
     HapticFeedback.lightImpact();
     final p = _PendingMsg(const Uuid().v4(), s.fallback, replyTo, sticker: s);
+    setState(() {
+      pending.add(p);
+      replyTo = null;
+    });
+    _toBottom();
+    await _deliver(p);
+  }
+
+  Future<void> _sendGif(String gif) async {
+    HapticFeedback.lightImpact();
+    final p = _PendingMsg(const Uuid().v4(), 'GIF', replyTo, gif: gif);
     setState(() {
       pending.add(p);
       replyTo = null;
@@ -580,12 +593,12 @@ class _ChatViewState extends State<ChatView> {
             Navigator.pop(c);
             setState(() => replyTo = m);
           }),
-          if (isText && m['sticker'] == null)
+          if (isText && m['sticker'] == null && m['gif'] == null)
             ListTile(leading: const Icon(Icons.copy), title: const Text('Copy text'), onTap: () {
               Clipboard.setData(ClipboardData(text: m['body'] ?? ''));
               Navigator.pop(c);
             }),
-          if (mine && isText && m['sticker'] == null)
+          if (mine && isText && m['sticker'] == null && m['gif'] == null)
             ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () {
               Navigator.pop(c);
               setState(() {
@@ -801,7 +814,7 @@ class _ChatViewState extends State<ChatView> {
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
-              child: _panel ? _EmojiPanel(onSticker: _sendSticker, onEmoji: _insertEmoji, accent: _theme.accent) : const SizedBox(width: double.infinity),
+              child: _panel ? _EmojiPanel(onSticker: _sendSticker, onGif: _sendGif, onEmoji: _insertEmoji, accent: _theme.accent) : const SizedBox(width: double.infinity),
             ),
           ]),
         ),
@@ -875,11 +888,11 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _pendingBubble(_PendingMsg p) => Align(
         alignment: Alignment.centerRight,
-        child: p.sticker != null
+        child: p.sticker != null || p.gif != null
             ? Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Opacity(opacity: 0.7, child: StickerArt(p.sticker!)),
+                  p.gif != null ? GifView(p.gif!, opacity: 0.7) : Opacity(opacity: 0.7, child: StickerArt(p.sticker!)),
                   p.failed
                       ? TextButton(onPressed: () => _deliver(p), child: Text('Not sent · tap to retry', style: T.cap.copyWith(color: C.errInk, fontSize: 12)))
                       : Text('Sending…', style: T.cap.copyWith(fontSize: 12)),
@@ -977,7 +990,8 @@ class _ChatViewState extends State<ChatView> {
     final reactions = (m['reactions'] as List?) ?? [];
     final sticker = override == null ? NepaliSticker.byKey(m['sticker']) : null;
     // Stickers and emoji-only messages stand on their own, without a bubble, like WhatsApp.
-    final bare = sticker != null || (override == null && m['kind'] == 'TEXT' && m['replyTo'] == null && m['story'] == null && isJumboEmoji(m['body']));
+    final gif = override == null && m['gif'] is String ? m['gif'] as String : null;
+    final bare = sticker != null || (gif != null && m['replyTo'] == null) || (override == null && m['kind'] == 'TEXT' && m['replyTo'] == null && m['story'] == null && isJumboEmoji(m['body']));
     final atMe = m['mentionsMe'] == true && !mine;
     final bubble = Container(
       constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
@@ -1017,6 +1031,8 @@ class _ChatViewState extends State<ChatView> {
           override
         else if (sticker != null)
           Padding(padding: const EdgeInsets.only(top: 2), child: StickerArt(sticker))
+        else if (gif != null)
+          Padding(padding: const EdgeInsets.only(top: 2), child: GifView(gif))
         else if (m['kind'] == 'IMAGE' && m['imageFileId'] != null)
           Semantics(
             button: true,
@@ -1087,8 +1103,9 @@ class _ChatViewState extends State<ChatView> {
 
 /// Nepali stickers and emoji, shown where the keyboard was. Stickers send straight away; emoji go into the text.
 class _EmojiPanel extends StatefulWidget {
-  const _EmojiPanel({required this.onSticker, required this.onEmoji, required this.accent});
+  const _EmojiPanel({required this.onSticker, required this.onGif, required this.onEmoji, required this.accent});
   final ValueChanged<NepaliSticker> onSticker;
+  final ValueChanged<String> onGif;
   final ValueChanged<String> onEmoji;
   final Color accent;
 
@@ -1097,13 +1114,13 @@ class _EmojiPanel extends StatefulWidget {
 }
 
 class _EmojiPanelState extends State<_EmojiPanel> {
-  int tab = 0; // 0 = stickers, then each emoji group
+  int tab = 0; // 0 = stickers, 1 = GIFs, then each emoji group
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [('🎁', 'Stickers'), for (final (icon, label, _) in nepaliEmoji) (icon, label)];
+    final tabs = [('🎁', 'Stickers'), ('🎞️', 'GIF'), for (final (icon, label, _) in nepaliEmoji) (icon, label)];
     return Container(
-      height: 290,
+      height: tab == 1 ? 340 : 290,
       decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
       child: Column(children: [
         SizedBox(
@@ -1147,12 +1164,14 @@ class _EmojiPanelState extends State<_EmojiPanel> {
                         ),
                     ],
                   )
+                : tab == 1
+                ? GifPanel(key: const ValueKey('gifs'), onGif: widget.onGif, accent: widget.accent)
                 : GridView.count(
                     key: ValueKey('emoji$tab'),
                     crossAxisCount: 8,
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
                     children: [
-                      for (final e in nepaliEmoji[tab - 1].$3)
+                      for (final e in nepaliEmoji[tab - 2].$3)
                         InkWell(
                           borderRadius: BorderRadius.circular(10),
                           onTap: () => widget.onEmoji(e),

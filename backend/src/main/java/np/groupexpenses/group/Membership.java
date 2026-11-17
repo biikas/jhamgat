@@ -28,6 +28,10 @@ public class Membership {
     private Instant joinedAt;
     private Instant leftAt;
     private boolean muted;
+    /** Muted until this time (8 hours, 1 week); null with muted = always. */
+    private Instant mutedUntil;
+
+    public boolean isMutedNow() { return muted && (mutedUntil == null || mutedUntil.isAfter(Instant.now())); }
 
     public boolean isActive() { return status == Status.ACTIVE; }
     public boolean canManage() { return isActive() && (role == Role.OWNER || role == Role.ADMIN); }

@@ -22,6 +22,7 @@ public class GroupController {
     private final UserRepository users;
 
     public record Flag(boolean value) {}
+    public record Mute(boolean value, Integer hours) {}
     public record Role(String role) {}
     public record Target(Long userId) {}
     public record Code(String code) {}
@@ -44,7 +45,7 @@ public class GroupController {
     public void archive(@Auth Long userId, @PathVariable Long id, @RequestBody Flag f) { service.archive(userId, id, f.value()); }
 
     @PostMapping("/groups/{id}/mute")
-    public void mute(@Auth Long userId, @PathVariable Long id, @RequestBody Flag f) { service.mute(userId, id, f.value()); }
+    public void mute(@Auth Long userId, @PathVariable Long id, @RequestBody Mute f) { service.mute(userId, id, f.value(), f.hours()); }
 
     @GetMapping("/groups/{id}/money")
     public Map<String, Object> money(@Auth Long userId, @PathVariable Long id) {

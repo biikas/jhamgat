@@ -37,6 +37,9 @@ app:
     # Shared secret between this API and the Jhamgat Web server (web.jhamgat.com). Browser sessions and QR linking
     # only work with it; empty (or under 32 chars) = Jhamgat Web is off.
     proxy-secret: ${WEB_PROXY_SECRET:}
+  gifs:
+    # Tenor API key (Google Cloud → APIs → Tenor API) for GIF search in chat. Empty = only Jhamgat's own GIF library.
+    tenor-key: ${TENOR_API_KEY:}
   upload:
     dir: ${APP_UPLOAD_DIR:./data/uploads}
     max-bytes: 8388608
