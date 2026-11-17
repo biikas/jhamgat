@@ -44,6 +44,7 @@ import 'features/profile/avatar_picker.dart';
 import 'features/profile/profile.dart';
 import 'features/profile/receiving.dart';
 import 'features/profile/settings.dart';
+import 'features/devices/linked_devices.dart';
 import 'shell.dart';
 
 const _public = ['/welcome', '/login', '/join', '/recovery'];
@@ -155,6 +156,8 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/notifications', builder: (c, s) => const NotificationsScreen()),
       GoRoute(path: '/profile/privacy', builder: (c, s) => const PrivacyScreen()),
       GoRoute(path: '/profile/sessions', builder: (c, s) => const SessionsScreen()),
+      GoRoute(path: '/linked-devices', builder: (c, s) => const LinkedDevicesScreen()),
+      GoRoute(path: '/linked-devices/scan', builder: (c, s) => const LinkScanScreen()),
       GoRoute(path: '/profile/support', builder: (c, s) => SupportScreen(expenseId: _q(s, 'expense'), claimId: _q(s, 'claim'))),
       GoRoute(path: '/profile/export', builder: (c, s) => const ExportScreen()),
       GoRoute(path: '/profile/delete', builder: (c, s) => const DeleteAccountScreen()),
@@ -207,5 +210,7 @@ void openRef(BuildContext context, String? refType, dynamic refId) {
       context.push('/profile/receiving');
     case 'POST':
       context.push('/posts/$id');
+    case 'SESSION':
+      context.push('/linked-devices');
   }
 }

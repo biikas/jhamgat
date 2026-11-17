@@ -229,6 +229,7 @@ class Push {
       'GROUP' => '/groups/${ref.isNotEmpty ? ref : group}',
       'PROFILE' => '/profile/receiving',
       'POST' when ref.isNotEmpty => '/posts/$ref',
+      'SESSION' => '/linked-devices',
       _ => '/activity',
     };
   }

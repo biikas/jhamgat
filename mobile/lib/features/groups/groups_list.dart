@@ -156,6 +156,12 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               icon: const Icon(Icons.link_rounded, color: C.groups),
               onPressed: () => _go('/join'),
             ),
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_vert),
+              onSelected: (v) => _go(v),
+              itemBuilder: (_) => const [PopupMenuItem(value: '/linked-devices', child: Text('Linked devices'))],
+            ),
           ] else if (calls?.isNotEmpty == true)
             PopupMenuButton<String>(
               tooltip: 'More',

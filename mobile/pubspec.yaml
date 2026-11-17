@@ -1,7 +1,7 @@
 name: group_expenses
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.1.18+20
+version: 0.1.19+21
 
 environment:
   sdk: ^3.13.5
@@ -25,6 +25,7 @@ dependencies:
   image_cropper: ^12.2.1
   image_picker: ^1.2.3
   intl: ^0.20.3
+  mobile_scanner: ^7.5.0
   nepali_utils: ^3.0.8
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6

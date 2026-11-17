@@ -75,6 +75,8 @@ class ProfileScreen extends StatelessWidget {
             const Hr(),
             row(Icons.shield_rounded, C.groups, 'Privacy and blocked people', '/profile/privacy'),
             const Hr(),
+            row(Icons.laptop_chromebook_rounded, C.chat, 'Linked devices', '/linked-devices', sub: 'Use Jhamgat on your computer'),
+            const Hr(),
             row(Icons.smartphone_rounded, const Color(0xFF0BA5EC), 'Devices and phone number', '/profile/sessions'),
             const Hr(),
             row(Icons.download_rounded, C.accent, 'Export your data', '/profile/export'),
