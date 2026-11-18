@@ -5,9 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SERVER=${SERVER:-mbank@172.16.56.111}
 FLUTTER=${FLUTTER:-$HOME/development/flutter/bin/flutter}
-# The phone app, compiled for the browser, served at /app/ (same code as the Play Store app).
-(cd ../mobile && "$FLUTTER" build web --release --no-web-resources-cdn --base-href /app/)
-rm -rf public/app && cp -R ../mobile/build/web public/app
+# The phone app compiled for the browser (WebAssembly + skwasm, with a JavaScript fallback for older browsers).
+# Each build lives in public/app/<version>/ so its files can be cached forever; /app serves the current one.
+# The previous build stays too, so tabs opened before the deploy can still load what they need.
+V=$(date +%Y%m%d%H%M%S)
+(cd ../mobile && "$FLUTTER" build web --wasm --release --no-web-resources-cdn --base-href "/app/$V/" -o "build/web-$V")
+mkdir -p public/app
+find public/app -mindepth 1 -maxdepth 1 ! -name "$(cat public/app/VERSION 2>/dev/null || echo none)" -exec rm -rf {} +
+mv "../mobile/build/web-$V" "public/app/$V"
+echo "$V" > public/app/VERSION
 npx next build
 rm -rf .deploy && mkdir -p .deploy/.next
 cp -R .next/standalone/. .deploy/

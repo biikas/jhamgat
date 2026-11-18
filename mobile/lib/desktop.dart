@@ -83,16 +83,13 @@ class _Sidebar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          // The light symbol on the brand teal tile, like the app icon.
-          Container(
-            width: 36,
-            height: 36,
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(color: const Color(0xFF08685D), borderRadius: BorderRadius.circular(10)),
-            child: Image.asset('assets/brand/symbol.png', fit: BoxFit.contain),
+          // The real app icon, crisp at any screen density.
+          ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Image.asset('assets/brand/app_icon.png', width: 42, height: 42, filterQuality: FilterQuality.high),
           ),
           const SizedBox(width: 10),
-          Text('Jhamgat', style: T.t2.copyWith(fontSize: 21, fontWeight: FontWeight.w900, color: C.accentInk)),
+          Text('Jhamgat', style: const TextStyle(fontFamily: 'JhamgatWordmark', fontSize: 26, fontWeight: FontWeight.w700, color: Color(0xFF08685D), height: 1)),
           const SizedBox(width: 6),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),

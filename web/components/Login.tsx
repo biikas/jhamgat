@@ -45,7 +45,7 @@ export default function Login() {
 
   return (
     <main className="login">
-      <div className="login-top"><img src="/icon.png" alt="" width={36} height={36} /> <b>Jhamgat Web</b></div>
+      <div className="login-top"><img src="/jhamgat-icon.png" alt="Jhamgat" width={48} height={48} /> <b className="brand">Jhamgat</b><span className="web-tag">Web</span></div>
       <section className="login-card">
         <div className="login-text">
           <h1>Use Jhamgat on your computer</h1>

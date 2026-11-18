@@ -20,7 +20,9 @@ input { font: inherit; color: inherit; }
 /* Login */
 .login { min-height: 100%; padding: 24px 16px 40px; background: linear-gradient(180deg, var(--accent) 0 220px, var(--bg) 220px); }
 .login-top { max-width: 980px; margin: 0 auto 24px; color: #fff; display: flex; align-items: center; gap: 10px; font-size: 17px; }
-.login-top img { border-radius: 10px; }
+.login-top img { border-radius: 12px; box-shadow: 0 0 0 3px rgba(255,255,255,.9), 0 6px 18px rgba(0,0,0,.18); }
+.login-top .brand { font-size: 26px; letter-spacing: -0.3px; }
+.login-top .web-tag { background: #fff; color: #076656; font-weight: 800; font-size: 12px; padding: 3px 9px; border-radius: 999px; }
 .login-card { max-width: 980px; margin: 0 auto; background: var(--panel); border-radius: 18px; padding: 40px; display: flex; gap: 40px; box-shadow: 0 10px 40px rgba(15,27,45,.12); flex-wrap: wrap; }
 .login-text { flex: 1 1 360px; }
 .login-text h1 { font-size: 26px; margin: 0 0 20px; font-weight: 500; }

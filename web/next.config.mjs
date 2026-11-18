@@ -2,6 +2,11 @@
  * web.jhamgat.com: Jhamgat Web. The browser never sees the session token: it lives in an HttpOnly cookie and this
  * server adds it when it forwards /api calls to the Jhamgat API on the same machine.
  */
+import fs from 'node:fs';
+
+/** The current app build: deploy.sh puts each Flutter build in public/app/<version>/ and writes the version here. */
+const appVersion = (() => { try { return fs.readFileSync('public/app/VERSION', 'utf8').trim(); } catch { return ''; } })();
+
 const csp = [
   "default-src 'self'",
   // Next.js hydrates with small inline scripts; no eval, nothing from other sites.
@@ -28,8 +33,8 @@ export default {
   async rewrites() {
     const api = process.env.JHAMGAT_API_ORIGIN || 'http://127.0.0.1:7788';
     return [
-      { source: '/app', destination: '/app/index.html' },
-      { source: '/app/', destination: '/app/index.html' },
+      { source: '/app', destination: appVersion ? `/app/${appVersion}/index.html` : '/app/index.html' },
+      { source: '/app/', destination: appVersion ? `/app/${appVersion}/index.html` : '/app/index.html' },
       ...['privacy', 'terms', 'delete-account', 'legal/:path*'].map((p) => ({ source: `/${p}`, destination: `${api}/${p}` })),
     ];
   },
@@ -47,9 +52,22 @@ export default {
         { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       ],
     }, {
-      // A new app build must reach browsers straight away.
-      source: '/app/:file(index.html|flutter_bootstrap.js|flutter_service_worker.js|main.dart.js|version.json|manifest.json)?',
-      headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      // The app page itself is never cached, so a new release shows up on the next visit...
+      source: '/app',
+      headers: [
+        { key: 'Cache-Control', value: 'no-store' },
+        // Cross-origin isolation lets Flutter's fast WebAssembly renderer use threads.
+        { key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' },
+      ],
+    }, {
+      // ...while each release's files live under their own version path and never change: cache them for a year
+      // (browsers and Cloudflare's edge), so repeat visits load almost nothing.
+      source: '/app/:version(\\d{10,})/:path*',
+      headers: [
+        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        { key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' },
+        { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
+      ],
     }];
   },
 };

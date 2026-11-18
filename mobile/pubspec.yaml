@@ -53,6 +53,7 @@ flutter:
   # Jhamgat launch screen: symbol image + bundled brand fonts (render instantly, offline).
   assets:
     - assets/brand/symbol.png
+    - assets/brand/app_icon.png
     - assets/avatars/
     - assets/providers/
     - assets/sounds/
