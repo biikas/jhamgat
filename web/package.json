@@ -1,0 +1,23 @@
+{
+  "name": "jhamgat-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "web.jhamgat.com: Jhamgat Web. A browser linked to the phone app by scanning a QR code (like WhatsApp Web).",
+  "scripts": {
+    "dev": "next dev -p 3200",
+    "build": "next build",
+    "start": "next start -p 3200"
+  },
+  "dependencies": {
+    "next": "^15.5.28",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.0",
+    "typescript": "^5.9.3"
+  }
+}
