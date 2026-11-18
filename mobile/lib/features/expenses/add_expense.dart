@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/drafts.dart';
 import '../../core/money.dart';
@@ -405,7 +406,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Widget _bill() {
     final payer = d!.payerId!;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      AppCard(gap: 8, accent: C.accent, children: [
+      // Reading bills uses the phone's on-device text recognition; Jhamgat Web enters bills by hand.
+      if (!platform.isWeb) AppCard(gap: 8, accent: C.accent, children: [
         Row(children: [
           const Icon(Icons.document_scanner_outlined, color: C.accent),
           const SizedBox(width: 10),
@@ -527,7 +529,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Widget _receiptCard() {
     final local = d!.receiptLocalPath;
-    final hasLocal = local != null && File(local).existsSync();
+    final hasLocal = local != null && (platform.isWeb || File(local).existsSync());
     if (!hasLocal && d!.receiptFileId == null) {
       return AppCard(gap: 6, children: [
         Text('Receipt photo (optional)', style: T.body.copyWith(fontWeight: FontWeight.w600)),
@@ -541,7 +543,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
     return AppCard(gap: 6, children: [
       Row(children: [
-        if (hasLocal) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(local), width: 64, height: 64, fit: BoxFit.cover)),
+        if (hasLocal) ClipRRect(borderRadius: BorderRadius.circular(8), child: platform.localImage(local, width: 64, height: 64, fit: BoxFit.cover)),
         if (hasLocal) const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

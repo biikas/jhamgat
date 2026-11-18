@@ -1,14 +1,12 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart' show Options, ResponseType;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
@@ -97,8 +95,8 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
   Future<void> _shareQr() async {
     final d = destination!;
     final payload = d['qrPayload'] as String?;
-    File f;
-    final dir = await getTemporaryDirectory();
+    Uint8List data;
+    String name;
     if (payload != null && d['decodeStatus'] == 'DECODED') {
       final painter = QrPainter(data: payload, version: QrVersions.auto, gapless: true, eyeStyle: const QrEyeStyle(color: Colors.black), dataModuleStyle: const QrDataModuleStyle(color: Colors.black));
       final img = await painter.toImage(900);
@@ -109,15 +107,15 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       canvas.drawImage(img, const Offset(100, 100), Paint());
       final out = await rec.endRecording().toImage(1100, 1100);
       final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
-      f = File('${dir.path}/pay_${recipient}_qr.png');
-      await f.writeAsBytes(bytes!.buffer.asUint8List());
+      data = bytes!.buffer.asUint8List();
+      name = 'pay_${recipient}_qr.png';
     } else {
       final r = await api.dio.get<List<int>>('/api/files/${d['qrFileId']}', options: Options(responseType: ResponseType.bytes));
-      f = File('${dir.path}/pay_${recipient}_qr.jpg');
-      await f.writeAsBytes(r.data!);
+      data = Uint8List.fromList(r.data!);
+      name = 'pay_${recipient}_qr.jpg';
     }
     leftApp = true;
-    await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], text: '${d['providerLabel']} · ${d['recipientName']}'));
+    await platform.shareBytes(data, name, mime: name.endsWith('.png') ? 'image/png' : 'image/jpeg', text: '${d['providerLabel']} · ${d['recipientName']}');
   }
 
   void _copy(String text, String what) {

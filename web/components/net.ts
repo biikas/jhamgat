@@ -21,4 +21,3 @@ export async function api(path: string, init?: RequestInit & { json?: unknown })
 }
 
 export const fileUrl = (id: number | string) => `/api/files/${id}`;
-export const gifUrl = (gif: string) => gif.startsWith('noto/') ? `/media/gifs/noto/a/${gif.slice(5)}.webp` : gif;

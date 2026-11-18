@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,6 +47,8 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
   }
 
   Future<void> _check() async {
+    // Jhamgat Web is always the newest build the site serves: no Play Store updates to ask for.
+    if (kIsWeb) return;
     try {
       final info = await PackageInfo.fromPlatform();
       mine ??= int.tryParse(info.buildNumber) ?? 0;

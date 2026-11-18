@@ -1,10 +1,10 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
@@ -234,7 +234,7 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
             Expanded(child: Text('Proof (optional)', style: T.body.copyWith(fontWeight: FontWeight.w600))),
           ]),
           Text('A screenshot helps $recipient find it. Only you two can see it.', style: T.cap),
-          if (proofPath != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(proofPath!), height: 160, fit: BoxFit.contain)),
+          if (proofPath != null) ClipRRect(borderRadius: BorderRadius.circular(8), child: platform.localImage(proofPath!, height: 160, fit: BoxFit.contain)),
           if (uploadProgress != null) LinearProgressIndicator(value: uploadProgress),
           if (uploadError != null) Note(tone: Tone.err, text: uploadError),
           if (proofFileId != null) const Tag('Uploaded', tone: Tone.ok, icon: Icons.check),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +11,8 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../calls/calls_log.dart';
 import 'mute.dart';
+import 'group.dart';
+import '../../desktop.dart';
 
 /// G01 · Chats: one-to-one chats and groups in one list, newest first (like WhatsApp), plus archived and
 /// restricted groups (left with open bills). The chat button starts a chat from the phone's contacts.
@@ -54,6 +57,10 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   }
 
   Future<void> _loadCalls() async {
+    if (kIsWeb) {
+      if (mounted) setState(() => calls = const []);
+      return;
+    }
     try {
       final list = await apiOf(context).get('/api/calls') as List;
       if (!mounted) return;
@@ -123,7 +130,16 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
+  /// Jhamgat Web on a computer: the chat open next to the list, like WhatsApp Web.
+  int? _openChat;
+
   Future<void> _go(String path) async {
+    final m = RegExp(r'^/groups/(\d+)$').firstMatch(path);
+    if (m != null && isDesktop(context)) {
+      setState(() => _openChat = int.parse(m.group(1)!));
+      key.currentState?.reload(silent: true);
+      return;
+    }
     await context.push(path);
     key.currentState?.reload(silent: true);
     _loadCalls();
@@ -142,6 +158,31 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    if (!isDesktop(context)) return _list(context);
+    final open = _openChat;
+    return Row(children: [
+      SizedBox(width: 390, child: _list(context)),
+      const VerticalDivider(width: 1, color: C.border),
+      Expanded(
+        child: open == null
+            ? ColoredBox(
+                color: const Color(0xFFF7F8FB),
+                child: Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const IconBadge(Icons.forum_rounded, color: C.chat, filled: true, size: 72),
+                    const SizedBox(height: 16),
+                    Text('Pick a chat', style: T.t2),
+                    const SizedBox(height: 6),
+                    Text('Messages, bills, plans and payments for each chat open here.', style: T.cap),
+                  ]),
+                ),
+              )
+            : GroupScreen(key: ValueKey(open), groupId: open),
+      ),
+    ]);
+  }
+
+  Widget _list(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(_onCalls ? 'Calls' : 'Chats', style: T.screen),
@@ -157,7 +198,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               icon: const Icon(Icons.link_rounded, color: C.groups),
               onPressed: () => _go('/join'),
             ),
-            PopupMenuButton<String>(
+            if (!kIsWeb) PopupMenuButton<String>(
               tooltip: 'More',
               icon: const Icon(Icons.more_vert),
               onSelected: (v) => _go(v),
@@ -172,7 +213,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
             ),
           const SizedBox(width: 8),
         ],
-        bottom: TabBar(
+        bottom: kIsWeb ? null : TabBar(
           controller: tabs,
           labelColor: C.chat,
           indicatorColor: C.chat,

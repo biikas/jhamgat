@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'desktop.dart';
 
 /// Five top-level destinations. Focused flows (add bill, pay, confirm) open above this shell,
 /// so they never compete with global navigation.
@@ -24,6 +25,8 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final waiting = context.watch<Session>().waitingCount;
     final current = _tabs[shell.currentIndex].$4;
+    // Jhamgat Web on a computer: the sidebar (desktop.dart) replaces these tabs.
+    if (isDesktop(context)) return Scaffold(body: shell);
     return Scaffold(
       body: shell,
       bottomNavigationBar: DecoratedBox(

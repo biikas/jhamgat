@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'platform.dart' as platform;
 import 'money_vault.dart';
 
 /// Signed-in state. The token is kept in Android Keystore-backed secure storage.
@@ -50,7 +51,8 @@ class Session extends ChangeNotifier {
   String get firstName => (me?['displayName'] as String? ?? '').split(' ').first;
 
   Future<void> load() async {
-    token = await _storage.read(key: 'token');
+    // Jhamgat Web: the session is an HttpOnly cookie the page can't read; the site already let us in.
+    token = kIsWeb ? 'web' : await _storage.read(key: 'token');
     if (token != null) {
       try {
         me = Map<String, dynamic>.from(await api.get('/api/me'));
@@ -58,6 +60,7 @@ class Session extends ChangeNotifier {
       } on ApiError catch (e) {
         if (e.status == 401) {
           token = null;
+          if (kIsWeb) platform.goToWebLogin();
         }
         // Offline at launch: keep the token and let screens show their own offline state.
       }
@@ -70,7 +73,7 @@ class Session extends ChangeNotifier {
     token = newToken;
     me = user;
     signedOutReason = null;
-    await _storage.write(key: 'token', value: newToken);
+    if (!kIsWeb) await _storage.write(key: 'token', value: newToken);
     _startPolling();
     notifyListeners();
   }
@@ -93,10 +96,11 @@ class Session extends ChangeNotifier {
     }
     if (callServer && token != null) {
       try {
-        await api.post('/api/auth/logout');
+        await api.post(kIsWeb ? '/bff/logout' : '/api/auth/logout');
       } catch (_) {}
     }
     await _clear();
+    if (kIsWeb) platform.goToWebLogin();
   }
 
   Future<void> _clear() async {
@@ -108,7 +112,7 @@ class Session extends ChangeNotifier {
     _latestId = -1;
     _latestAt = '';
     incoming.value = null;
-    await _storage.delete(key: 'token');
+    if (!kIsWeb) await _storage.delete(key: 'token');
     await MoneyVault.clear(); // private balances and drafts never outlive the session
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('lastLocation');
@@ -121,7 +125,9 @@ class Session extends ChangeNotifier {
     for (final f in onExpired) {
       f();
     }
-    _clear();
+    _clear().then((_) {
+      if (kIsWeb) platform.goToWebLogin();
+    });
   }
 
   /// Something changed on this phone (left a group, archived...): open screens refresh themselves.

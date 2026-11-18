@@ -1,15 +1,12 @@
-'use client';
-import { useEffect, useState } from 'react';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import Login from '@/components/Login';
-import Messenger from '@/components/Messenger';
-import { api } from '@/components/net';
+import { SESSION_COOKIE } from '@/lib/backend';
 
-export default function Home() {
-  const [me, setMe] = useState<any>(undefined);
-  useEffect(() => {
-    api('/api/me').then(setMe).catch(() => setMe(null));
-  }, []);
-  if (me === undefined) return <div className="splash"><div className="spinner" /></div>;
-  if (me === null) return <Login onLinked={() => api('/api/me').then(setMe).catch(() => setMe(null))} />;
-  return <Messenger me={me} onLoggedOut={() => setMe(null)} />;
+export const dynamic = 'force-dynamic';
+
+/** Linked browsers go straight to the app; everyone else sees the QR code. */
+export default async function Home() {
+  if ((await cookies()).get(SESSION_COOKIE)?.value) redirect('/app');
+  return <Login />;
 }

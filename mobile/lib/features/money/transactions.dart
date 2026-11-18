@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/money_vault.dart';
 import '../../core/theme.dart';
@@ -292,7 +293,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
           ),
           const Gap(16),
         ],
-        if (!correcting && !refund && kind == 'EXPENSE') ...[
+        if (!correcting && !refund && kind == 'EXPENSE' && !platform.isWeb) ...[
           Row(children: [
             Expanded(child: Btn('Scan a bill', icon: Icons.document_scanner_outlined, kind: BtnKind.secondary, onPressed: () => _scan(true))),
             const SizedBox(width: 8),

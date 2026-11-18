@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:app_links/app_links.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
@@ -17,6 +17,7 @@ import 'core/push.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'features/calls/call_bar.dart';
+import 'desktop.dart';
 import 'router.dart';
 import 'splash.dart';
 
@@ -28,11 +29,12 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(Brand.splashSystemUi);
   // Decode the splash symbol while the native splash is still showing, so Flutter's first frame already has it.
   final symbol = await Brand.loadSymbol();
-  FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessage);
+  // Jhamgat Web has no phone notifications or call ringing; the open tab updates itself instead.
+  if (!kIsWeb) FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessage);
   await ChatLock.load();
   final session = Session();
   final push = Push(session);
-  unawaited(push.init()); // phone notifications; quietly off without Firebase config
+  if (!kIsWeb) unawaited(push.init()); // phone notifications; quietly off without Firebase config
   runApp(MultiProvider(
     providers: [ChangeNotifierProvider.value(value: session), Provider.value(value: push)],
     child: GroupExpensesApp(session: session, push: push, splashSymbol: symbol),
@@ -64,7 +66,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
       if (mounted) setState(() => _ready = true);
     });
     // Invite links: groupexpenses://join/FRI-4829 or https://groupexpenses.app/join/FRI-4829
-    _links = AppLinks().uriLinkStream.listen((uri) {
+    if (!kIsWeb) _links = AppLinks().uriLinkStream.listen((uri) {
       // ignore: avoid_print
       if (kDebugMode) print('[link] $uri');
       final segs = uri.pathSegments.isNotEmpty ? uri.pathSegments : [uri.host];
@@ -73,7 +75,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
       if (code != null && code.isNotEmpty) router.go('/join/$code');
     });
     widget.session.incoming.addListener(_showIncoming);
-    widget.session.ringingCall.addListener(_showRinging);
+    if (!kIsWeb) widget.session.ringingCall.addListener(_showRinging);
   }
 
   /// A call is ringing for me and its screen isn't showing yet (the push may not have come): ring and show it.
@@ -154,7 +156,8 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(),
             routerConfig: router,
-            builder: (context, child) => UpdateGate(api: widget.session.api, child: CallBar(router: router, child: child ?? const SizedBox())),
+            builder: (context, child) => UpdateGate(
+                api: widget.session.api, child: DesktopFrame(router: router, child: CallBar(router: router, child: child ?? const SizedBox()))),
           ),
         if (!_splashGone)
           SplashOverlay(

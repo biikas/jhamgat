@@ -4,7 +4,8 @@ import QRCode from 'qrcode';
 import { api } from './net';
 
 /** The QR code screen, like WhatsApp Web. A new code every minute; the phone app scans and approves it. */
-export default function Login({ onLinked }: { onLinked: () => void }) {
+export default function Login() {
+  const onLinked = useCallback(() => { window.location.href = '/app'; }, []);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -63,7 +64,7 @@ export default function Login({ onLinked }: { onLinked: () => void }) {
             : <div className="qr-msg"><div className="spinner" /></div>}
         </div>
       </section>
-      <p className="login-foot">Jhamgat Web shows your chats and groups. My Money, payments setup and account settings stay on your phone.</p>
+      <p className="login-foot">Everything in the app works here. Linking devices, changing your number, deleting your account and calls stay on your phone.</p>
     </main>
   );
 }

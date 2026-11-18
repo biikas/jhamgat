@@ -1,10 +1,10 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:provider/provider.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -236,7 +236,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
               ),
               if (photoPath != null)
                 Stack(children: [
-                  ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.file(File(photoPath!), width: double.infinity, fit: BoxFit.cover)),
+                  ClipRRect(borderRadius: BorderRadius.circular(16), child: platform.localImage(photoPath!, width: double.infinity, fit: BoxFit.cover)),
                   if (progress != null)
                     Positioned.fill(
                       child: Container(

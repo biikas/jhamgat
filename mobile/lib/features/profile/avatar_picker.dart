@@ -1,11 +1,10 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -68,9 +67,7 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
       if (path == null && selected != null) {
         // The avatar is uploaded like a photo, so every version of the app (and every friend) sees it.
         final bytes = await rootBundle.load(AvatarGallery.asset(selected!));
-        final f = File('${(await getTemporaryDirectory()).path}/avatar-$selected.png');
-        await f.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
-        path = f.path;
+        path = await platform.writeTemp(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes), 'avatar-$selected.png', mime: 'image/png');
       }
       if (path == null) return;
       final up = await s.api.upload('/api/files', path, {'purpose': 'AVATAR'}, contentType: path.endsWith('.png') ? 'image/png' : 'image/jpeg');
@@ -96,7 +93,7 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
     final chosen = photoPath != null || selected != null;
     Widget preview;
     if (photoPath != null) {
-      preview = ClipOval(child: Image.file(File(photoPath!), width: 112, height: 112, fit: BoxFit.cover));
+      preview = ClipOval(child: platform.localImage(photoPath!, width: 112, height: 112, fit: BoxFit.cover));
     } else if (selected != null) {
       preview = ClipOval(child: Image.asset(AvatarGallery.asset(selected!), width: 112, height: 112));
     } else {

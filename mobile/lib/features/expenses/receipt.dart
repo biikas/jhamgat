@@ -1,19 +1,18 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
 /// Picks an image (camera or gallery), then crop/rotate. Camera permission is requested only here,
 /// when the person chooses to take a photo; denial offers the gallery instead.
 Future<String?> pickAndCropImage(BuildContext context, {required bool camera, String title = 'Crop receipt', bool square = false}) async {
-  if (camera) {
+  if (camera && !platform.isWeb) {
     final status = await Permission.camera.request();
     if (!status.isGranted) {
       if (!context.mounted) return null;
@@ -34,6 +33,8 @@ Future<String?> pickAndCropImage(BuildContext context, {required bool camera, St
   }
   final x = await ImagePicker().pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 2400, imageQuality: 85);
   if (x == null) return null;
+  // Jhamgat Web: the browser's file picker; no crop step (the cropper is a phone screen).
+  if (platform.isWeb) return x.path;
   final cropped = await ImageCropper().cropImage(
     sourcePath: x.path,
     compressQuality: 85,
@@ -77,7 +78,7 @@ class _RedactScreenState extends State<RedactScreen> {
   }
 
   Future<void> _load() async {
-    final bytes = await File(widget.path).readAsBytes();
+    final bytes = await platform.readPath(widget.path);
     final codec = await ui.instantiateImageCodec(bytes);
     final frame = await codec.getNextFrame();
     setState(() => image = frame.image);
@@ -99,10 +100,8 @@ class _RedactScreenState extends State<RedactScreen> {
     }
     final out = await rec.endRecording().toImage(img.width, img.height);
     final png = await out.toByteData(format: ui.ImageByteFormat.png);
-    final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}/redacted_${DateTime.now().millisecondsSinceEpoch}.png');
-    await f.writeAsBytes(png!.buffer.asUint8List());
-    if (mounted) Navigator.pop(context, f.path);
+    final path = await platform.writeTemp(png!.buffer.asUint8List(), 'redacted_${DateTime.now().millisecondsSinceEpoch}.png', mime: 'image/png');
+    if (mounted) Navigator.pop(context, path);
   }
 
   @override

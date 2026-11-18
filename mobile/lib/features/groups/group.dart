@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,6 +12,7 @@ import '../outings/outing.dart';
 import 'appearance.dart';
 import 'chat.dart';
 import 'mute.dart';
+import '../../desktop.dart';
 import '../../router.dart' show openRef;
 
 /// Group: Chat (G05) · Outings (G06) · Money (G07). Details, members and settings through the header.
@@ -109,7 +111,9 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        leading: context.canPop() ? null : IconButton(tooltip: 'Home', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/home')),
+        // Beside the chat list on a computer there is nothing to go back to.
+        automaticallyImplyLeading: !(isDesktop(context) && !context.canPop()),
+        leading: context.canPop() || isDesktop(context) ? null : IconButton(tooltip: 'Home', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/home')),
         title: InkWell(
           onTap: direct ? null : () => context.push('/groups/${widget.groupId}/members').then((_) => _load()),
           child: Padding(
@@ -133,7 +137,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           ),
         ),
         actions: [
-          if (direct && !archived)
+          if (direct && !archived && !kIsWeb) // calls ring on the phone; Jhamgat Web has no calling
             IconButton(
               tooltip: 'Voice call',
               icon: const Icon(Icons.call_rounded),

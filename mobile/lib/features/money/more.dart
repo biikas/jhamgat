@@ -1,13 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/bs.dart';
 import '../../core/money_vault.dart';
@@ -585,10 +585,8 @@ class MoneySettingsScreen extends StatelessWidget {
                 onTap: () async {
                   try {
                     final csv = await apiOf(context).getText('/api/me/money/export.csv');
-                    final dir = await getTemporaryDirectory();
-                    final f = File('${dir.path}/my-money-${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv');
-                    await f.writeAsString(csv);
-                    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: 'My Money export'));
+                    await platform.shareBytes(Uint8List.fromList(utf8.encode(csv)), 'my-money-${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv',
+                        mime: 'text/csv', subject: 'My Money export');
                   } catch (e) {
                     if (context.mounted) showErr(context, e);
                   }

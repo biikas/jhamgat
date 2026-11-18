@@ -22,15 +22,15 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final WebProxy proxy;
 
     /**
-     * What a linked browser may NOT do. Anything that changes who controls the account, moves it, exports it,
-     * or links more devices needs the phone. My Money stays on the phone (it has its own lock there).
+     * What a linked browser may NOT do: the things that decide who controls the account. Linking more devices,
+     * managing signed-in devices, changing the phone number and deleting the account need the phone itself
+     * (like WhatsApp). Calls need the phone too (ringing, microphone service). Everything else works on the web.
      */
     static boolean blockedForWeb(String method, String path) {
         if (path.startsWith("/api/link/")) return !path.equals("/api/link/start") && !path.equals("/api/link/poll");
-        if (path.startsWith("/api/auth/")) return !path.equals("/api/auth/logout") && !path.equals("/api/auth/me-session");
-        if (path.startsWith("/api/me/money") || path.startsWith("/api/me/phone") || path.startsWith("/api/me/push-tokens")
-                || path.startsWith("/api/me/receiving-profiles") || path.startsWith("/api/me/export")
-                || path.startsWith("/api/me/deletion-impact") || path.startsWith("/api/calls")) return true;
+        if (path.startsWith("/api/auth/sessions")) return true;
+        if (path.startsWith("/api/me/phone") || path.startsWith("/api/me/push-tokens") || path.startsWith("/api/me/deletion-impact")
+                || path.startsWith("/api/calls")) return true;
         if (path.equals("/api/me") && "DELETE".equals(method)) return true;
         return false;
     }

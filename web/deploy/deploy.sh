@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SERVER=${SERVER:-mbank@172.16.56.111}
+FLUTTER=${FLUTTER:-$HOME/development/flutter/bin/flutter}
+# The phone app, compiled for the browser, served at /app/ (same code as the Play Store app).
+(cd ../mobile && "$FLUTTER" build web --release --no-web-resources-cdn --base-href /app/)
+rm -rf public/app && cp -R ../mobile/build/web public/app
 npx next build
 rm -rf .deploy && mkdir -p .deploy/.next
 cp -R .next/standalone/. .deploy/

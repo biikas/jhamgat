@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:cross_file/cross_file.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 
 /// Backend base URL. The Android emulator reaches the host machine at 10.0.2.2.
 /// Override with: flutter run --dart-define=API_BASE=http://192.168.1.10:8080
-const apiBase = String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:18080');
+/// Jhamgat Web (the app in a browser) talks to its own site, which adds the session cookie and forwards to the API.
+const apiBase = kIsWeb ? '' : String.fromEnvironment('API_BASE', defaultValue: 'http://10.0.2.2:18080');
 
 /// A failure the UI can explain: what happened, what was kept, the next safe step.
 class ApiError implements Exception {
@@ -40,13 +42,13 @@ class Api {
   ))
     ..interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
       final t = _tokenProvider();
-      if (t != null) o.headers['Authorization'] = 'Bearer $t';
+      if (t != null && !kIsWeb) o.headers['Authorization'] = 'Bearer $t';
       h.next(o);
     }));
 
   Map<String, String> get authHeaders {
     final t = _tokenProvider();
-    return t == null ? {} : {'Authorization': 'Bearer $t'};
+    return t == null || kIsWeb ? {} : {'Authorization': 'Bearer $t'};
   }
 
   String fileUrl(dynamic id) => '$apiBase/api/files/$id';
@@ -72,15 +74,40 @@ class Api {
 
   Future<Map<String, dynamic>> upload(String path, String filePath, Map<String, dynamic> fields,
       {void Function(double)? onProgress, String? contentType}) async {
+    final webBytes = kIsWeb ? await XFile(filePath).readAsBytes() : null;
+    if (webBytes != null) contentType = _sniff(webBytes) ?? contentType;
     final form = FormData.fromMap({
       ...fields,
-      'file': await MultipartFile.fromFile(filePath, contentType: contentType == null ? null : DioMediaType.parse(contentType)),
+      'file': webBytes != null
+          // A browser has no file paths: the "path" is a blob: URL from the picker or platform.writeTemp.
+          ? MultipartFile.fromBytes(webBytes,
+              filename: 'upload${_ext(contentType)}', contentType: contentType == null ? null : DioMediaType.parse(contentType))
+          : await MultipartFile.fromFile(filePath, contentType: contentType == null ? null : DioMediaType.parse(contentType)),
     });
     final r = await _run(() => dio.post(path, data: form, onSendProgress: (s, t) {
           if (t > 0 && onProgress != null) onProgress(s / t);
         }));
     return Map<String, dynamic>.from(r as Map);
   }
+
+  /// The real type from the first bytes (blob: URLs carry no file extension).
+  static String? _sniff(List<int> b) {
+    bool at(int i, List<int> sig) => b.length >= i + sig.length && List.generate(sig.length, (k) => b[i + k] == sig[k]).every((x) => x);
+    if (at(0, [0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+    if (at(0, [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+    if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp';
+    if (at(0, [0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
+    if (at(4, [0x66, 0x74, 0x79, 0x70])) return 'video/mp4';
+    return null;
+  }
+
+  static String _ext(String? type) => switch (type) {
+        'image/png' => '.png',
+        'image/webp' => '.webp',
+        'application/pdf' => '.pdf',
+        'video/mp4' => '.mp4',
+        _ => '.jpg',
+      };
 
   Future<dynamic> _run(Future<Response> Function() call) async {
     try {

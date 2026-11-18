@@ -13,9 +13,9 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:nepali_utils/nepali_utils.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/bs.dart';
 import '../../core/nepali_emoji.dart';
@@ -235,7 +235,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
       if (mounted) setState(() {});
       return;
     }
-    final v = VideoPlayerController.file(File(d.path!));
+    final v = platform.isWeb ? VideoPlayerController.networkUrl(Uri.parse(d.path!)) : VideoPlayerController.file(File(d.path!));
     try {
       await v.initialize();
     } catch (_) {
@@ -287,12 +287,12 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   // ---------------------------------------------------------------- tools
 
   Future<void> _crop() async {
-    if (d.path == null || d.video) return;
+    if (d.path == null || d.video || platform.isWeb) return;
     final out = await ImageCropper().cropImage(sourcePath: d.path!, compressQuality: 95, uiSettings: [
       AndroidUiSettings(toolbarTitle: 'Crop & rotate', toolbarColor: Colors.black, toolbarWidgetColor: Colors.white, activeControlsWidgetColor: C.community, lockAspectRatio: false),
     ]);
     if (out == null || !mounted) return;
-    imageCache.evict(FileImage(File(d.path!)));
+    imageCache.evict(platform.localImageProvider(d.path!));
     setState(() {
       d.path = out.path;
       d.baseScale = 1;
@@ -362,7 +362,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
     });
     try {
       final items = <Map<String, dynamic>>[];
-      final tmp = await getTemporaryDirectory();
       for (var i = 0; i < drafts.length; i++) {
         final label = drafts.length == 1 ? '' : ' ${i + 1} of ${drafts.length}';
         if (index != i) {
@@ -376,7 +375,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
         });
         final it = d;
         if (!mounted) return;
-        if (it.path != null && !it.video) await precacheImage(FileImage(File(it.path!)), context);
+        if (it.path != null && !it.video) await precacheImage(platform.localImageProvider(it.path!), context);
         await WidgetsBinding.instance.endOfFrame;
         await Future.delayed(const Duration(milliseconds: 60));
         final stickers = it.poll == null
@@ -388,12 +387,12 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
           int? overlayId;
           if (it.hasOverlay) {
             final png = await _capture(overlayKey, png: true);
-            final f = File('${tmp.path}/story_overlay_${DateTime.now().microsecondsSinceEpoch}.png')..writeAsBytesSync(png);
+            final f = await platform.writeTemp(png, 'story_overlay_${DateTime.now().microsecondsSinceEpoch}.png', mime: 'image/png');
             setState(() => postingLabel = 'Uploading$label…');
-            overlayId = (await api.upload('/api/files', f.path, {'purpose': 'STORY_IMAGE'}, contentType: 'image/png'))['id'];
+            overlayId = (await api.upload('/api/files', f, {'purpose': 'STORY_IMAGE'}, contentType: 'image/png'))['id'];
           }
           setState(() => exporting = false);
-          final size = await File(it.path!).length();
+          final size = await platform.pathLength(it.path!);
           if (size > 50 * 1024 * 1024) throw ApiError(413, 'FILE_TOO_LARGE', 'That video is too big. Choose a shorter clip (up to 50 MB).');
           final up = await api.upload('/api/files', it.path!, {'purpose': 'STORY_VIDEO'}, contentType: _videoType(it.path!),
               onProgress: (p) => setState(() => postingLabel = 'Uploading video$label · ${(p * 100).round()}%'));
@@ -404,8 +403,8 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
         } else {
           final jpg = await _capture(canvasKey);
           setState(() => exporting = false);
-          final f = File('${tmp.path}/story_${DateTime.now().microsecondsSinceEpoch}.jpg')..writeAsBytesSync(jpg);
-          final up = await api.upload('/api/files', f.path, {'purpose': 'STORY_IMAGE'}, contentType: 'image/jpeg',
+          final f = await platform.writeTemp(jpg, 'story_${DateTime.now().microsecondsSinceEpoch}.jpg', mime: 'image/jpeg');
+          final up = await api.upload('/api/files', f, {'purpose': 'STORY_IMAGE'}, contentType: 'image/jpeg',
               onProgress: (p) => setState(() => postingLabel = 'Uploading$label · ${(p * 100).round()}%'));
           items.add({'mediaType': 'PHOTO', 'fileId': up['id'], 'durationMs': it.photoMs, 'stickers': stickers});
         }
@@ -523,7 +522,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
             : LookLayer(look: it.look, child: Center(child: AspectRatio(aspectRatio: v.value.aspectRatio, child: VideoPlayer(v)))),
       );
     } else {
-      final file = FileImage(File(it.path!));
+      final file = platform.localImageProvider(it.path!);
       base = Stack(fit: StackFit.expand, children: [
         // The photo, blurred, fills the space around it.
         ImageFiltered(
@@ -690,7 +689,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
                   clipBehavior: Clip.antiAlias,
                   child: drafts[i].video || drafts[i].path == null
                       ? Icon(drafts[i].video ? Icons.videocam_rounded : Icons.text_fields_rounded, color: Colors.white70, size: 18)
-                      : Image.file(File(drafts[i].path!), fit: BoxFit.cover, cacheWidth: 80),
+                      : platform.localImage(drafts[i].path!, fit: BoxFit.cover, cacheWidth: 80),
                 ),
               ),
           ]),
@@ -721,7 +720,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
                         colorFilter: ColorFilter.matrix(f.matrix),
                         child: d.video
                             ? DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.orange.shade300, Colors.teal.shade400, Colors.indigo.shade400])))
-                            : Image.file(File(d.path!), fit: BoxFit.cover, cacheWidth: 120),
+                            : platform.localImage(d.path!, fit: BoxFit.cover, cacheWidth: 120),
                       ),
                     ),
                     const SizedBox(height: 4),

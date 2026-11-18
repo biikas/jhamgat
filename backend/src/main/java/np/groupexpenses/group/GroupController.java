@@ -20,6 +20,7 @@ public class GroupController {
     private final GroupAccess access;
     private final MoneyService money;
     private final UserRepository users;
+    private final MembershipRepository memberships;
 
     public record Flag(boolean value) {}
     public record Mute(boolean value, Integer hours) {}
@@ -130,6 +131,28 @@ public class GroupController {
         for (User u : users.findByPhoneInAndDeletedAtIsNullAndSuspendedAtIsNull(byE164.keySet())) {
             if (u.getId().equals(userId) || u.getDisplayName() == null) continue;
             for (String raw : byE164.get(u.getPhone())) out.add(Map.of("phone", raw, "user", UserSummary.of(u)));
+        }
+        return out;
+    }
+
+    /**
+     * People I already share an active chat or group with. Jhamgat Web uses this in place of the phone's address
+     * book (a browser can't read contacts). No phone numbers: only what members already see of each other.
+     */
+    @GetMapping("/contacts/known")
+    public List<Map<String, Object>> known(@Auth Long userId) {
+        Set<Long> groups = new HashSet<>();
+        for (Membership m : memberships.findByUserId(userId)) if (m.isActive()) groups.add(m.getGroupId());
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Long g : groups) {
+            for (Membership m : memberships.findByGroupIdAndStatus(g, Membership.Status.ACTIVE)) {
+                if (!m.getUserId().equals(userId)) ids.add(m.getUserId());
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (User u : users.findAllById(ids)) {
+            if (u.getDisplayName() == null || u.getDeletedAt() != null || u.getSuspendedAt() != null) continue;
+            out.add(Map.of("user", UserSummary.of(u)));
         }
         return out;
     }

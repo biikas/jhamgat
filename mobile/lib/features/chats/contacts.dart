@@ -4,6 +4,7 @@ import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/platform.dart' as platform;
 import '../../core/api.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -30,9 +31,10 @@ class ContactBook {
     return d.length == 10 && d.startsWith('9') ? d : null;
   }
 
-  static Future<bool> hasPermission() => FlutterContacts.permissions.has(PermissionType.read);
+  static Future<bool> hasPermission() async => platform.isWeb || await FlutterContacts.permissions.has(PermissionType.read);
 
   static Future<bool> requestPermission() async {
+    if (platform.isWeb) return true;
     final s = await FlutterContacts.permissions.request(PermissionType.read);
     return s == PermissionStatus.granted || s == PermissionStatus.limited;
   }
@@ -40,6 +42,13 @@ class ContactBook {
   /// (on Jhamgat, everyone else), each sorted by name.
   static Future<(List<PhoneContact>, List<PhoneContact>)> load(Api api, {bool refresh = false}) async {
     if (_cache != null && !refresh) return _cache!;
+    if (platform.isWeb) {
+      // A browser can't read the phone's address book: use the people already in your chats and groups.
+      final r = await api.get('/api/contacts/known') as List;
+      final on = [for (final m in r) PhoneContact(m['user']['name'] as String, 'u${m['user']['id']}', m['user'] as Map)]
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return _cache = (on, <PhoneContact>[]);
+    }
     final raw = await FlutterContacts.getAll(properties: {ContactProperty.name, ContactProperty.phone});
     final byKey = <String, PhoneContact>{};
     for (final c in raw) {
