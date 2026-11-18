@@ -105,11 +105,13 @@ class ProfileScreen extends StatelessWidget {
             }
           }),
           const Gap(8),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: C.errInk),
-            onPressed: () => context.push('/profile/delete'),
-            child: const Text('Delete account'),
-          ),
+          // Deleting the account needs the phone (Jhamgat Web can't).
+          if (!kIsWeb)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: C.errInk),
+              onPressed: () => context.push('/profile/delete'),
+              child: const Text('Delete account'),
+            ),
           const Gap(8),
           Center(child: Text('Jhamgat · v0.1 · NPR', style: T.cap)),
         ]),

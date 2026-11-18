@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -87,7 +88,14 @@ class _ChatViewState extends State<ChatView> {
   int? _newFrom;
   bool _newFromSet = false;
 
-  final focus = FocusNode();
+  // On a computer (Jhamgat Web) Enter sends and Shift+Enter starts a new line, like WhatsApp Web.
+  late final focus = FocusNode(onKeyEvent: (node, e) {
+    if (!kIsWeb || e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey != LogicalKeyboardKey.enter && e.logicalKey != LogicalKeyboardKey.numpadEnter) return KeyEventResult.ignored;
+    if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    _send();
+    return KeyEventResult.handled;
+  });
   List _fetchedMembers = [];
 
   /// The "@name" being typed: where it starts in the text and what's typed so far.
