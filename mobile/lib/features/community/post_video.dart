@@ -97,7 +97,8 @@ class _PostVideoState extends State<PostVideo> {
             GestureDetector(
               onTap: loading ? null : _start,
               child: widget.posterFileId != null
-                  ? Image.network(widget.api.fileUrl(widget.posterFileId!), headers: widget.api.authHeaders, width: double.infinity, fit: BoxFit.cover,
+                  // The whole poster, never cropped (a tall video's poster keeps its shape, with black at the sides).
+                  ? Image.network(widget.api.fileUrl(widget.posterFileId!), headers: widget.api.authHeaders, width: double.infinity, fit: BoxFit.contain,
                       errorBuilder: (c, e, s) => const SizedBox(height: 220))
                   : const SizedBox(height: 220, width: double.infinity),
             ),

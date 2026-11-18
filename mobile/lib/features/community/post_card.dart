@@ -279,10 +279,11 @@ class _PostCardState extends State<PostCard> {
                         headers: api.authHeaders, title: '${p['author']?['name'] ?? ''}', subtitle: fmtAgo(p['createdAt'])),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
-                      // The whole photo in its own shape; very tall ones are trimmed in the feed and shown whole when tapped.
-                      child: ConstrainedBox(
+                      // The whole photo, never cropped: very tall or wide ones keep their shape on a soft background.
+                      child: Container(
+                        color: C.neutralBg,
                         constraints: BoxConstraints(maxHeight: widget.full ? 560 : 420, minHeight: 120),
-                        child: Image.network(api.fileUrl(p['imageFileId']), headers: api.authHeaders, width: double.infinity, fit: BoxFit.cover,
+                        child: Image.network(api.fileUrl(p['imageFileId']), headers: api.authHeaders, width: double.infinity, fit: BoxFit.contain,
                             loadingBuilder: (c, child, progress) => progress == null ? child : Container(height: 220, color: C.neutralBg),
                             errorBuilder: (c, e, s) => const SizedBox.shrink()),
                       ),

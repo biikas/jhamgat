@@ -39,7 +39,15 @@ class DesktopFrame extends StatelessWidget {
                   borderRadius: BorderRadius.circular(18),
                   elevation: 0,
                   // Chats use the full width (list + conversation); other pages sit at a readable width.
-                  child: loc == '/groups' ? child : ColoredBox(color: C.bg, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1040), child: child))),
+                  // The news feed reads like a feed (one column), other pages at a comfortable width.
+                  child: loc == '/groups'
+                      ? child
+                      : ColoredBox(
+                          color: C.bg,
+                          child: Center(
+                            child: ConstrainedBox(constraints: BoxConstraints(maxWidth: loc == '/home' || loc.startsWith('/posts') ? 720 : 1040), child: child),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -75,7 +83,14 @@ class _Sidebar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.asset('assets/brand/symbol.png', width: 34, height: 34, errorBuilder: (c, e, st) => const SizedBox(width: 34))),
+          // The light symbol on the brand teal tile, like the app icon.
+          Container(
+            width: 36,
+            height: 36,
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(color: const Color(0xFF08685D), borderRadius: BorderRadius.circular(10)),
+            child: Image.asset('assets/brand/symbol.png', fit: BoxFit.contain),
+          ),
           const SizedBox(width: 10),
           Text('Jhamgat', style: T.t2.copyWith(fontSize: 21, fontWeight: FontWeight.w900, color: C.accentInk)),
           const SizedBox(width: 6),
