@@ -1,3 +1,4 @@
+import 'package:in_app_review/in_app_review.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -91,6 +92,14 @@ class ProfileScreen extends StatelessWidget {
           const SectionLabel('Help', color: C.community),
           AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
             row(Icons.support_agent_rounded, C.community, 'Help and support', '/profile/support'),
+            if (!kIsWeb) const Hr(),
+            if (!kIsWeb)
+              RowTile(
+                leading: const IconBadge(Icons.star_rounded, color: Color(0xFFF5A300), filled: true, size: 36),
+                title: 'Rate Jhamgat',
+                subtitle: 'Leave a review on Google Play',
+                onTap: () => InAppReview.instance.openStoreListing(),
+              ),
             const Hr(),
             row(Icons.auto_awesome_rounded, C.profile, 'Coming later', '/profile/later', sub: 'Polls, item splits, Premium and more'),
             const Hr(),

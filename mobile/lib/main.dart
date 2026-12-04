@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import 'core/app_update.dart';
 import 'core/calls.dart';
 import 'core/push.dart';
+import 'core/review_prompt.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'features/calls/call_bar.dart';
@@ -55,6 +56,22 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
   late final router = buildRouter(widget.session);
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Uri>? _links;
+  AppLifecycleListener? _life;
+  static const _mainTabs = {'/explore', '/groups', '/home', '/money'};
+
+  String get _path => router.routerDelegate.currentConfiguration.uri.path;
+
+  /// Calm = signed in, on a main tab (not paying, signing in or typing in a chat), and no call on screen.
+  bool get _calm => widget.session.signedIn && _mainTabs.contains(_path) && CallSession.screens.value == 0;
+
+  void _maybeReview() {
+    if (_calm) {
+      final at = _path;
+      ReviewPrompt.maybeAsk(() => _calm && _path == at);
+    } else {
+      ReviewPrompt.cancel();
+    }
+  }
   bool _ready = false;
   bool _splashGone = false;
 
@@ -65,6 +82,13 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
     widget.session.load().whenComplete(() {
       if (mounted) setState(() => _ready = true);
     });
+    // Google Play review: count the days the app is used, and only ask on a main tab after a quiet moment.
+    ReviewPrompt.noteOpen();
+    _life = AppLifecycleListener(onResume: () {
+      ReviewPrompt.noteOpen();
+      _maybeReview();
+    });
+    router.routerDelegate.addListener(_maybeReview);
     // Invite links: groupexpenses://join/FRI-4829 or https://groupexpenses.app/join/FRI-4829
     if (!kIsWeb) _links = AppLinks().uriLinkStream.listen((uri) {
       // ignore: avoid_print
@@ -137,6 +161,9 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
 
   @override
   void dispose() {
+    _life?.dispose();
+    router.routerDelegate.removeListener(_maybeReview);
+    ReviewPrompt.cancel();
     _links?.cancel();
     widget.session.incoming.removeListener(_showIncoming);
     widget.session.ringingCall.removeListener(_showRinging);
