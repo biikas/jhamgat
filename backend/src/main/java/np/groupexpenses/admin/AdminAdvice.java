@@ -28,6 +28,7 @@ public class AdminAdvice {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof AdminPrincipal me) {
             model.addAttribute("me", me);
+            if (me.isSmsSender()) return;
             model.addAttribute("badgeReports", q.count("select count(r) from ContentReport r where r.status in :s", Map.of("s", AdminReportsController.OPEN)));
             model.addAttribute("badgeTickets", q.count("select count(t) from SupportTicket t where t.status in :s", Map.of("s", AdminTicketsController.OPEN)));
         }

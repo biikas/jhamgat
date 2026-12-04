@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Explore', ~{::main}, 'explore')}">
+<body>
+<main>
+  <div class="head"><div><h1>Explore</h1>
+    <p class="muted">People ask for places in plain words; Claude searches Google Maps and picks what to show.
+      Model: <b th:text="${modelName}">claude</b>.</p></div></div>
+
+  <div class="notice bad" th:if="${!aiOn or !mapsOn}">
+    Explore is off for users. Missing on the server:
+    <span th:if="${!aiOn and mapsOn}">ANTHROPIC_API_KEY</span>
+    <span th:if="${!mapsOn}">GOOGLE_MAPS_API_KEY<span th:if="${!aiOn}"> and ANTHROPIC_API_KEY</span></span>
+    (in /opt/tomcat/bin/setenv.sh, then restart Tomcat).
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Status</div><div class="v" th:text="${aiOn and mapsOn} ? 'On' : 'Off'">On</div>
+      <div class="s" th:text="${googleCalls} + ' Google Maps calls since the server started'">0</div></div>
+    <div class="kpi" th:each="p : ${periods}">
+      <div class="l" th:text="${p[0]}">Today</div>
+      <div class="v" th:text="${p[1]}">0</div>
+      <div class="s" th:text="${p[2]} + ' people · ' + ${p[3]} + ' tokens · about ' + ${p[4]} + ' Claude'">0 people</div>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <h2>Latest questions</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>When</th><th>User</th><th>Question</th><th>Answer</th><th>Places</th><th>Tokens</th><th>Time</th></tr></thead>
+      <tbody>
+      <tr th:each="q : ${recent}">
+        <td class="nowrap" th:text="${@fmt.time(q.createdAt)}">–</td>
+        <td><a th:href="@{/admin/users/{id}(id=${q.userId})}" th:text="'#' + ${q.userId}">#1</a></td>
+        <td th:text="${q.question}">best thakali near me</td>
+        <td class="small"><span class="badge bad" th:if="${q.status == 'FAILED'}">Failed</span> <span th:text="${q.reply}">reply</span></td>
+        <td class="nowrap" th:text="${q.placeIds == null or q.placeIds.isEmpty()} ? 0 : ${q.placeIds.split(',').length}">0</td>
+        <td class="nowrap" th:text="${q.inputTokens == null} ? '–' : ${q.inputTokens + q.outputTokens}">0</td>
+        <td class="nowrap" th:text="${q.millis == null} ? '–' : ${#numbers.formatDecimal(q.millis / 1000.0, 1, 1)} + ' s'">0 s</td>
+      </tr>
+      <tr th:if="${recent.isEmpty()}"><td colspan="7" class="empty">No questions yet.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</main>
+</body>
+</html>

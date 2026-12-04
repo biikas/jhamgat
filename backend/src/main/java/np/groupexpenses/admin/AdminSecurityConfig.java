@@ -33,7 +33,18 @@ public class AdminSecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/admin/login", "/admin/assets/**").permitAll()
                         .requestMatchers("/admin/admins/**").hasRole(AdminUser.SUPER_ADMIN)
+                        // SMS senders reach the SMS pages and their own password, nothing else.
+                        .requestMatchers("/admin/sms", "/admin/sms/**", "/admin/account/**")
+                        .hasAnyRole(AdminUser.SUPER_ADMIN, AdminUser.SUPPORT, AdminUser.SMS_SENDER)
                         .anyRequest().hasAnyRole(AdminUser.SUPER_ADMIN, AdminUser.SUPPORT))
+                .exceptionHandling(e -> e.accessDeniedHandler((req, res, ex) -> {
+                    var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                    if (auth != null && auth.getPrincipal() instanceof AdminPrincipal p && p.isSmsSender()) {
+                        res.sendRedirect(req.getContextPath() + "/admin/sms");
+                    } else {
+                        res.sendError(403);
+                    }
+                }))
                 .formLogin(f -> f.loginPage("/admin/login").loginProcessingUrl("/admin/login")
                         .successHandler(events).failureHandler(events).permitAll())
                 .logout(l -> l.logoutUrl("/admin/logout").logoutSuccessUrl("/admin/login?signedOut")

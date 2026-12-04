@@ -7,7 +7,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import java.util.Collection;
 import java.util.List;
 
-/** The signed-in admin, as Spring Security sees them. Authorities: ROLE_SUPER_ADMIN or ROLE_SUPPORT. */
+/** The signed-in admin, as Spring Security sees them. Authorities: ROLE_SUPER_ADMIN, ROLE_SUPPORT or ROLE_SMS_SENDER. */
 public record AdminPrincipal(Long id, String username, String displayName, String passwordHash, String role,
                              boolean active, boolean locked) implements UserDetails {
 
@@ -23,4 +23,6 @@ public record AdminPrincipal(Long id, String username, String displayName, Strin
     @Override public boolean isEnabled() { return active; }
 
     public boolean isSuperAdmin() { return AdminUser.SUPER_ADMIN.equals(role); }
+
+    public boolean isSmsSender() { return AdminUser.SMS_SENDER.equals(role); }
 }

@@ -45,6 +45,9 @@ import 'features/profile/profile.dart';
 import 'features/profile/receiving.dart';
 import 'features/profile/settings.dart';
 import 'features/devices/linked_devices.dart';
+import 'features/explore/explore.dart';
+import 'features/explore/place.dart';
+import 'features/explore/saved.dart';
 import 'shell.dart';
 
 const _public = ['/welcome', '/login', '/join', '/recovery'];
@@ -102,6 +105,9 @@ GoRouter buildRouter(Session session) {
       ),
       GoRoute(path: '/community', redirect: (c, s) => '/home'),
       GoRoute(path: '/search', builder: (c, s) => const SearchScreen()),
+      GoRoute(path: '/explore', builder: (c, s) => ExploreScreen(initialQuery: s.uri.queryParameters['q'])),
+      GoRoute(path: '/explore/saved', builder: (c, s) => const SavedPlacesScreen()),
+      GoRoute(path: '/explore/place/:id', builder: (c, s) => PlaceScreen(placeId: s.pathParameters['id']!, preview: s.extra as Map?)),
       GoRoute(path: '/groups-new', builder: (c, s) => const GroupFormScreen()),
       GoRoute(path: '/chats/new', builder: (c, s) => const NewChatScreen()),
       GoRoute(path: '/chats/new-group', builder: (c, s) => const NewGroupScreen()),
@@ -130,6 +136,7 @@ GoRouter buildRouter(Session session) {
                 prefillLocation: s.uri.queryParameters['location'],
                 prefillNotes: s.uri.queryParameters['notes'],
                 prefillType: s.uri.queryParameters['type'],
+                prefillMapLink: s.uri.queryParameters['map'],
               )),
       GoRoute(path: '/posts/new', builder: (c, s) => NewPostScreen(groupId: _q(s, 'groupId'))),
       GoRoute(path: '/posts/:id', builder: (c, s) => PostScreen(postId: _id(s))),

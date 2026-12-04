@@ -25,7 +25,7 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/auth/otp/**", "/api/invites/preview", "/api/support/recovery",
                         "/api/dev/**", "/api/health", "/api/app/version",
-                        "/api/link/start", "/api/link/poll");
+                        "/api/link/start", "/api/link/poll", "/api/explore/photo");
     }
 
     @Override

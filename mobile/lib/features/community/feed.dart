@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../stories/story_tray.dart';
 import 'post_card.dart';
+import '../explore/explore_entry.dart';
 
 /// Home · News feed: posts your contacts shared with you, your own, and news from the verified Jhamgat
 /// account (everyone follows it). One feed, newest first.
@@ -144,6 +145,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
             ),
           ),
         Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: ExploreButton(onTap: () => context.push('/explore')),
+        ),
+        Padding(
           padding: const EdgeInsets.only(right: 12),
           child: IconButton.filledTonal(
             tooltip: 'Search',
@@ -189,6 +194,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           if (i == 0) {
                             return Column(mainAxisSize: MainAxisSize.min, children: [
                               StoryTraySlot(trayKey: _tray),
+                              const ExploreBanner(),
                               _Composer(onTap: _newPost),
                             ]);
                           }
