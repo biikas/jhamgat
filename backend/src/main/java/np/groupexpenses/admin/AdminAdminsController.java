@@ -23,7 +23,7 @@ import java.util.Optional;
 @RequestMapping("/admin/admins")
 @RequiredArgsConstructor
 public class AdminAdminsController {
-    static final List<String> ROLES = List.of(AdminUser.SUPER_ADMIN, AdminUser.SUPPORT);
+    static final List<String> ROLES = List.of(AdminUser.SUPER_ADMIN, AdminUser.SUPPORT, AdminUser.SMS_SENDER);
 
     private final AdminUserRepository admins;
     private final PasswordEncoder encoder;

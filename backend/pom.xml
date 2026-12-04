@@ -39,6 +39,8 @@
     <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
     <!-- Push notifications: OAuth token for the Firebase Cloud Messaging HTTP v1 API -->
     <dependency><groupId>com.google.auth</groupId><artifactId>google-auth-library-oauth2-http</artifactId><version>1.30.1</version></dependency>
+    <!-- Explore: Claude answers place searches using Google Places as a tool -->
+    <dependency><groupId>com.anthropic</groupId><artifactId>anthropic-java</artifactId><version>3.3.0</version></dependency>
   </dependencies>
   <build>
     <!-- Deploys at context path /group-expenses (rename to ROOT.war to serve at /). -->

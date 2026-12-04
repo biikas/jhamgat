@@ -17,7 +17,9 @@ import '../../core/money.dart';
 import '../../core/nepali_emoji.dart';
 import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
+import '../../core/emoji_panel.dart';
 import '../../core/widgets.dart';
+import '../people/person.dart';
 
 const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥', '🪁', '🪔', '🥟', '🇳🇵'];
 
@@ -822,7 +824,7 @@ class _ChatViewState extends State<ChatView> {
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
-              child: _panel ? _EmojiPanel(onSticker: _sendSticker, onGif: _sendGif, onEmoji: _insertEmoji, accent: _theme.accent) : const SizedBox(width: double.infinity),
+              child: _panel ? EmojiPanel(onSticker: _sendSticker, onGif: _sendGif, onEmoji: _insertEmoji, accent: _theme.accent) : const SizedBox(width: double.infinity),
             ),
           ]),
         ),
@@ -993,6 +995,17 @@ class _ChatViewState extends State<ChatView> {
         ),
       );
 
+  /// Who reacted to [m]: an "All" tab and one per emoji, your own first with "Tap to remove".
+  Future<void> _showReactions(Map<String, dynamic> m, String? initialEmoji) async {
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => _ReactionsSheet(messageId: (m['id'] as num).toInt(), initialEmoji: initialEmoji, accent: _theme.accent),
+    );
+    if (changed == true) _load();
+  }
+
   Widget _bubbleFrame(Map<String, dynamic> m, Widget? override) {
     final mine = m['mine'] == true;
     final reactions = (m['reactions'] as List?) ?? [];
@@ -1021,7 +1034,10 @@ class _ChatViewState extends State<ChatView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         if (!mine && m['sender'] != null)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(firstName(m['sender']), style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.person(m['sender']?['name']?.toString()))),
+            GestureDetector(
+              onTap: () => showPersonSheet(context, m['sender']),
+              child: Text(firstName(m['sender']), style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.person(m['sender']?['name']?.toString()))),
+            ),
             if (_newFrom != null && (m['id'] as num) >= _newFrom!) ...[
               const SizedBox(width: 6),
               Container(width: 7, height: 7, decoration: const BoxDecoration(color: C.accent, shape: BoxShape.circle)),
@@ -1085,10 +1101,8 @@ class _ChatViewState extends State<ChatView> {
                 child: Wrap(spacing: 4, children: [
                   for (final r in reactions)
                     InkWell(
-                      onTap: () async {
-                        await api.post('/api/messages/${m['id']}/reactions', {'emoji': r['emoji']});
-                        _load();
-                      },
+                      // Like WhatsApp: tap to see who reacted (and remove your own there).
+                      onTap: () => _showReactions(m, r['emoji'] as String?),
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1105,91 +1119,6 @@ class _ChatViewState extends State<ChatView> {
           ]),
         ),
       ),
-    );
-  }
-}
-
-/// Nepali stickers and emoji, shown where the keyboard was. Stickers send straight away; emoji go into the text.
-class _EmojiPanel extends StatefulWidget {
-  const _EmojiPanel({required this.onSticker, required this.onGif, required this.onEmoji, required this.accent});
-  final ValueChanged<NepaliSticker> onSticker;
-  final ValueChanged<String> onGif;
-  final ValueChanged<String> onEmoji;
-  final Color accent;
-
-  @override
-  State<_EmojiPanel> createState() => _EmojiPanelState();
-}
-
-class _EmojiPanelState extends State<_EmojiPanel> {
-  int tab = 0; // 0 = stickers, 1 = GIFs, then each emoji group
-
-  @override
-  Widget build(BuildContext context) {
-    final tabs = [('🎁', 'Stickers'), ('🎞️', 'GIF'), for (final (icon, label, _) in nepaliEmoji) (icon, label)];
-    return Container(
-      height: tab == 1 ? 340 : 290,
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
-      child: Column(children: [
-        SizedBox(
-          height: 46,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), children: [
-            for (var i = 0; i < tabs.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  showCheckmark: false,
-                  visualDensity: VisualDensity.compact,
-                  avatar: Text(tabs[i].$1, style: const TextStyle(fontSize: 16)),
-                  label: Text(tabs[i].$2),
-                  labelStyle: T.cap.copyWith(fontWeight: FontWeight.w700, color: tab == i ? Colors.white : C.text3),
-                  selectedColor: widget.accent,
-                  selected: tab == i,
-                  onSelected: (_) => setState(() => tab = i),
-                ),
-              ),
-          ]),
-        ),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            child: tab == 0
-                ? GridView.count(
-                    key: const ValueKey('stickers'),
-                    crossAxisCount: 3,
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.05,
-                    children: [
-                      for (final st in NepaliSticker.all)
-                        Pressable(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(18),
-                            onTap: () => widget.onSticker(st),
-                            child: Center(child: StickerArt(st, size: 100)),
-                          ),
-                        ),
-                    ],
-                  )
-                : tab == 1
-                ? GifPanel(key: const ValueKey('gifs'), onGif: widget.onGif, accent: widget.accent)
-                : GridView.count(
-                    key: ValueKey('emoji$tab'),
-                    crossAxisCount: 8,
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-                    children: [
-                      for (final e in nepaliEmoji[tab - 2].$3)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () => widget.onEmoji(e),
-                          child: Center(child: Text(e, style: const TextStyle(fontSize: 27))),
-                        ),
-                    ],
-                  ),
-          ),
-        ),
-      ]),
     );
   }
 }
@@ -1425,5 +1354,130 @@ class _StoryRef extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+/// WhatsApp's reaction list: tabs for All and each emoji, then the people. Your row removes your reaction;
+/// anyone else's opens Message / Call / View.
+class _ReactionsSheet extends StatefulWidget {
+  const _ReactionsSheet({required this.messageId, this.initialEmoji, required this.accent});
+  final int messageId;
+  final String? initialEmoji;
+  final Color accent;
+
+  @override
+  State<_ReactionsSheet> createState() => _ReactionsSheetState();
+}
+
+class _ReactionsSheetState extends State<_ReactionsSheet> {
+  List<Map>? rows;
+  Object? error;
+  String? tab; // null = All
+  bool changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = (await apiOf(context).get('/api/messages/${widget.messageId}/reactions') as List).cast<Map>();
+      if (!mounted) return;
+      setState(() {
+        rows = r;
+        error = null;
+        if (tab == null && widget.initialEmoji != null && rows!.length > 1 && rows!.any((x) => x['emoji'] == widget.initialEmoji)) {
+          // Open on All when there's only one kind, otherwise on the emoji that was tapped.
+          final kinds = rows!.map((x) => x['emoji']).toSet();
+          if (kinds.length > 1) tab = widget.initialEmoji;
+        }
+        if (tab != null && !rows!.any((x) => x['emoji'] == tab)) tab = null;
+      });
+      if (r.isEmpty && mounted) Navigator.pop(context, changed);
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
+
+  Future<void> _remove(Map r) async {
+    try {
+      await apiOf(context).post('/api/messages/${widget.messageId}/reactions', {'emoji': r['emoji']});
+      changed = true;
+      await _load();
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = rows;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, changed);
+      },
+      child: SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+          child: error != null
+              ? Padding(padding: const EdgeInsets.all(16), child: ErrorPanel(error: error!, onRetry: _load))
+              : list == null
+                  ? const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+                  : _body(list),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(List<Map> list) {
+    final counts = <String, int>{};
+    for (final r in list) {
+      counts[r['emoji']] = (counts[r['emoji']] ?? 0) + 1;
+    }
+    final shown = tab == null ? list : list.where((r) => r['emoji'] == tab).toList();
+    Widget chip(String? key, String label) {
+      final on = tab == key;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          showCheckmark: false,
+          label: Text(label),
+          labelStyle: T.body.copyWith(fontWeight: FontWeight.w700, color: on ? Colors.white : C.text3),
+          selectedColor: widget.accent,
+          selected: on,
+          onSelected: (_) => setState(() => tab = key),
+        ),
+      );
+    }
+
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Text('${list.length} ${list.length == 1 ? 'reaction' : 'reactions'}', style: T.t2),
+      ),
+      SizedBox(
+        height: 48,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+          chip(null, 'All ${list.length}'),
+          for (final e in counts.entries) chip(e.key, '${e.key} ${e.value}'),
+        ]),
+      ),
+      const Divider(height: 1),
+      Flexible(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 4), children: [
+          for (final r in shown)
+            ListTile(
+              leading: Avatar.of(r['user'], size: 42),
+              title: Text(r['mine'] == true ? 'You' : (r['user']['name'] ?? ''), style: T.body.copyWith(fontWeight: FontWeight.w700)),
+              subtitle: r['mine'] == true ? Text('Tap to remove', style: T.cap) : null,
+              trailing: Text(r['emoji'], style: const TextStyle(fontSize: 26)),
+              onTap: r['mine'] == true ? () => _remove(r) : () => showPersonSheet(context, r['user']),
+            ),
+        ]),
+      ),
+    ]);
   }
 }

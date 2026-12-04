@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/formats.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../people/person.dart';
 
 /// G08 · Members and join requests. Owner manages roles; admins moderate. Nobody can change another
 /// person's payment details or confirm a payment on their behalf.
@@ -34,19 +35,15 @@ class _MembersScreenState extends State<MembersScreen> {
     final canManage = g['canManage'] == true;
     final u = m['user'];
     final role = m['role'];
-    showModalBottomSheet(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: Avatar.of(u), title: Text(u['name'], style: T.t2), subtitle: Text(_role(role))),
-          const Divider(),
+    showPersonSheet(context, u, extra: (c) => [
+          if (isOwner || canManage) const Divider(height: 1),
           if (isOwner && role == 'MEMBER')
-            ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Make admin'), subtitle: const Text('Can manage plans, invites and moderate chat'), onTap: () {
+            ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Make group admin'), subtitle: const Text('Can manage plans, invites and moderate chat'), onTap: () {
               Navigator.pop(c);
               _do(() => api.post('/api/groups/${widget.groupId}/members/${u['id']}/role', {'role': 'ADMIN'}), '${firstName(u)} is now an admin');
             }),
           if (isOwner && role == 'ADMIN')
-            ListTile(leading: const Icon(Icons.remove_moderator_outlined), title: const Text('Remove admin role'), onTap: () {
+            ListTile(leading: const Icon(Icons.remove_moderator_outlined), title: const Text('Dismiss as admin'), onTap: () {
               Navigator.pop(c);
               _do(() => api.post('/api/groups/${widget.groupId}/members/${u['id']}/role', {'role': 'MEMBER'}), '${firstName(u)} is now a member');
             }),
@@ -60,7 +57,7 @@ class _MembersScreenState extends State<MembersScreen> {
           if (canManage && role != 'OWNER' && !(role == 'ADMIN' && !isOwner))
             ListTile(
               leading: const Icon(Icons.person_remove_outlined, color: C.errInk),
-              title: const Text('Remove from group', style: TextStyle(color: C.errInk)),
+              title: Text('Remove ${firstName(u)}', style: const TextStyle(color: C.errInk)),
               onTap: () async {
                 Navigator.pop(c);
                 if (await confirmDialog(context,
@@ -72,18 +69,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 }
               },
             ),
-          ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Report'), onTap: () async {
-            Navigator.pop(c);
-            final reason = await askText(context, title: 'Report ${firstName(u)}', hint: 'What happened?', action: 'Report');
-            if (reason != null) _do(() => api.post('/api/reports', {'targetType': 'USER', 'targetId': u['id'], 'reason': reason}), 'Reported. Thanks.');
-          }),
-          ListTile(leading: const Icon(Icons.block), title: const Text('Block'), subtitle: const Text('Hides their messages. Shared bills stay visible.'), onTap: () {
-            Navigator.pop(c);
-            _do(() => api.post('/api/blocks/${u['id']}'), 'Blocked. You can unblock in Privacy.');
-          }),
-        ]),
-      ),
-    );
+        ]).then((_) => key.currentState?.reload(silent: true));
   }
 
   String _role(String r) => switch (r) { 'OWNER' => 'Owner', 'ADMIN' => 'Admin', _ => 'Member' };

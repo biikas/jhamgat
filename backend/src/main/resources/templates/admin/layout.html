@@ -17,7 +17,11 @@
       <img th:src="@{/admin/assets/icon.svg}" alt="">
       <div><b>Jhamgat</b><span>Admin</span></div>
     </div>
-    <nav>
+    <nav sec:authorize="hasRole('SMS_SENDER')">
+      <div class="sep">Messaging</div>
+      <a th:href="@{/admin/sms}" th:classappend="${active == 'sms'} ? 'on'">SMS</a>
+    </nav>
+    <nav sec:authorize="!hasRole('SMS_SENDER')">
       <a th:href="@{/admin}" th:classappend="${active == 'dashboard'} ? 'on'">Dashboard</a>
       <div class="sep">Records</div>
       <a th:href="@{/admin/users}" th:classappend="${active == 'users'} ? 'on'">Users</a>
@@ -33,7 +37,8 @@
       <a th:href="@{/admin/tickets}" th:classappend="${active == 'tickets'} ? 'on'">Support tickets
         <span class="count" th:if="${badgeTickets != null and badgeTickets > 0}" th:text="${badgeTickets}">0</span></a>
       <div class="sep">System</div>
-      <a th:href="@{/admin/sms}" th:classappend="${active == 'sms'} ? 'on'">SMS log</a>
+      <a th:href="@{/admin/sms}" th:classappend="${active == 'sms'} ? 'on'">SMS</a>
+      <a th:href="@{/admin/explore}" th:classappend="${active == 'explore'} ? 'on'">Explore</a>
       <a th:href="@{/admin/audit}" th:classappend="${active == 'audit'} ? 'on'">Audit log</a>
       <a th:href="@{/admin/system}" th:classappend="${active == 'system'} ? 'on'">System</a>
       <a sec:authorize="hasRole('SUPER_ADMIN')" th:href="@{/admin/admins}" th:classappend="${active == 'admins'} ? 'on'">Admin users</a>

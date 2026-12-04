@@ -38,6 +38,9 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class CommunityService {
+    /** Facebook-style reactions on comments: Like, Love, Care, Haha, Wow, Sad, Angry. */
+    public static final List<String> COMMENT_REACTIONS = List.of("👍", "❤️", "🥰", "😂", "😮", "😢", "😡");
+    static final java.util.regex.Pattern STICKER = java.util.regex.Pattern.compile("[a-z0-9_]{1,32}");
     public static final Set<String> TOPICS = Set.of("PLAN_IDEA", "FOOD", "TRIP", "MONEY_TIP", "QUESTION", "OTHER");
     static final int PAGE = 20;
     static final int MAX_POSTS_PER_HOUR = 10;
@@ -49,6 +52,7 @@ public class CommunityService {
     private final PostRepository posts;
     private final PostSupportRepository supports;
     private final PostCommentRepository comments;
+    private final CommentReactionRepository commentReactions;
     private final PostAudienceRepository audiences;
     private final PostViewRepository views;
     private final UserRepository userRepo;
@@ -122,20 +126,7 @@ public class CommunityService {
     public Map<String, Object> detail(Long userId, Long postId) {
         Post p = requireVisible(userId, postId);
         Map<String, Object> m = views(userId, List.of(p)).get(0);
-        Set<Long> blocked = blockedBy(userId);
-        List<PostComment> cs = comments.findByPostIdAndDeletedAtIsNullOrderByIdAsc(postId).stream()
-                .filter(c -> c.getHiddenAt() == null && !blocked.contains(c.getAuthorId())).toList();
-        Map<Long, UserSummary> authors = users.summaries(cs.stream().map(PostComment::getAuthorId).toList());
-        m.put("comments", cs.stream().map(c -> {
-            Map<String, Object> x = new LinkedHashMap<>();
-            x.put("id", c.getId());
-            x.put("body", c.getBody());
-            x.put("createdAt", c.getCreatedAt());
-            x.put("author", authors.get(c.getAuthorId()));
-            x.put("mine", c.getAuthorId().equals(userId));
-            x.put("canDelete", c.getAuthorId().equals(userId) || p.getAuthorId().equals(userId));
-            return x;
-        }).toList());
+        m.put("comments", commentThreads(userId, p));
         return m;
     }
 
@@ -228,29 +219,129 @@ public class CommunityService {
         return Map.of("supported", on, "supportCount", p.getSupportCount());
     }
 
+    /** What a comment carries: text, and optionally one photo, GIF or sticker; a reply names its parent. */
+    public record CommentIn(String body, Long parentId, Long imageFileId, String gif, String sticker) {}
+
+    /**
+     * Top-level comments, oldest first, each with its replies (oldest first). Hidden comments, and comments by
+     * people the viewer blocked, are left out; so are replies whose top comment is gone.
+     */
+    private List<Map<String, Object>> commentThreads(Long userId, Post p) {
+        Set<Long> blocked = blockedBy(userId);
+        List<PostComment> cs = comments.findByPostIdAndDeletedAtIsNullOrderByIdAsc(p.getId()).stream()
+                .filter(c -> c.getHiddenAt() == null && !blocked.contains(c.getAuthorId())).toList();
+        Set<Long> ids = new HashSet<>();
+        Set<Long> people = new HashSet<>();
+        for (PostComment c : cs) {
+            ids.add(c.getId());
+            people.add(c.getAuthorId());
+            if (c.getReplyToUserId() != null) people.add(c.getReplyToUserId());
+        }
+        Map<Long, UserSummary> who = users.summaries(people);
+        Map<Long, List<CommentReaction>> rx = new HashMap<>();
+        if (!ids.isEmpty()) commentReactions.findByCommentIdIn(ids).forEach(r -> rx.computeIfAbsent(r.getCommentId(), k -> new ArrayList<>()).add(r));
+        Map<Long, List<Map<String, Object>>> replies = new LinkedHashMap<>();
+        List<Map<String, Object>> top = new ArrayList<>();
+        for (PostComment c : cs) {
+            Map<String, Object> v = commentView(userId, p, c, who, rx.getOrDefault(c.getId(), List.of()));
+            if (c.getParentId() == null) {
+                v.put("replies", replies.computeIfAbsent(c.getId(), k -> new ArrayList<>()));
+                top.add(v);
+            } else if (ids.contains(c.getParentId())) {
+                replies.computeIfAbsent(c.getParentId(), k -> new ArrayList<>()).add(v);
+            }
+        }
+        return top;
+    }
+
+    private Map<String, Object> commentView(Long userId, Post p, PostComment c, Map<Long, UserSummary> who, List<CommentReaction> rx) {
+        Map<String, Object> x = new LinkedHashMap<>();
+        x.put("id", c.getId());
+        x.put("parentId", c.getParentId());
+        x.put("body", c.getBody());
+        x.put("imageFileId", c.getImageFileId());
+        x.put("gif", c.getGif());
+        x.put("sticker", c.getSticker());
+        x.put("createdAt", c.getCreatedAt());
+        x.put("author", who.get(c.getAuthorId()));
+        x.put("replyTo", c.getReplyToUserId() == null ? null : who.get(c.getReplyToUserId()));
+        x.put("mine", c.getAuthorId().equals(userId));
+        x.put("canDelete", c.getAuthorId().equals(userId) || p.getAuthorId().equals(userId));
+        // Reactions: total, the most used first (up to 3), and the viewer's own.
+        Map<String, Integer> counts = new HashMap<>();
+        String mine = null;
+        for (CommentReaction r : rx) {
+            counts.merge(r.getEmoji(), 1, Integer::sum);
+            if (r.getUserId().equals(userId)) mine = r.getEmoji();
+        }
+        List<String> topEmoji = counts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(3).map(Map.Entry::getKey).toList();
+        Map<String, Object> reactions = new LinkedHashMap<>();
+        reactions.put("total", rx.size());
+        reactions.put("top", topEmoji);
+        reactions.put("mine", mine);
+        x.put("reactions", reactions);
+        return x;
+    }
+
     @Transactional
-    public Map<String, Object> comment(Long userId, Long postId, String text) {
+    public Map<String, Object> comment(Long userId, Long postId, CommentIn in) {
         Post p = requireVisible(userId, postId);
         if (p.getHiddenAt() != null) throw ApiException.conflict("POST_HIDDEN", "This post was hidden by moderators, so it can't get new comments.");
-        String body = text == null ? "" : text.trim();
-        if (body.isEmpty()) throw ApiException.bad("BODY_REQUIRED", "Write a comment.");
+        String body = in.body() == null ? "" : in.body().trim();
+        String gif = in.gif() == null || in.gif().isBlank() ? null : in.gif().trim();
+        String sticker = in.sticker() == null || in.sticker().isBlank() ? null : in.sticker().trim();
+        int media = (in.imageFileId() != null ? 1 : 0) + (gif != null ? 1 : 0) + (sticker != null ? 1 : 0);
+        if (media > 1) throw ApiException.bad("ONE_ATTACHMENT", "Add one photo, GIF or sticker per comment.");
+        if (gif != null && !np.groupexpenses.chat.GifController.valid(gif)) throw ApiException.bad("GIF", "That GIF isn't available.");
+        if (sticker != null && !STICKER.matcher(sticker).matches()) throw ApiException.bad("STICKER", "That sticker isn't available.");
+        if (body.isEmpty() && media == 0) throw ApiException.bad("BODY_REQUIRED", "Write a comment.");
         if (body.length() > 1000) throw ApiException.bad("TOO_LONG", "Keep comments under 1,000 characters.");
         if (comments.countByAuthorIdAndCreatedAtAfter(userId, Instant.now().minus(Duration.ofHours(1))) >= MAX_COMMENTS_PER_HOUR) {
             throw ApiException.conflict("TOO_MANY_COMMENTS", "You've commented a lot in the last hour. Try again a bit later.");
         }
+        // Replies are one level deep: answering a reply files it under the same top comment and names that person.
+        PostComment parent = null;
+        Long replyTo = null;
+        if (in.parentId() != null) {
+            PostComment target = comments.findById(in.parentId())
+                    .filter(x -> x.getDeletedAt() == null && x.getPostId().equals(postId))
+                    .orElseThrow(() -> ApiException.notFound("Comment"));
+            parent = target.getParentId() == null ? target : comments.findById(target.getParentId()).orElse(target);
+            if (target != parent && !target.getAuthorId().equals(userId)) replyTo = target.getAuthorId();
+        }
         PostComment c = new PostComment();
         c.setPostId(postId);
         c.setAuthorId(userId);
-        c.setBody(body);
+        c.setBody(body.isEmpty() ? null : body);
+        c.setParentId(parent == null ? null : parent.getId());
+        c.setReplyToUserId(replyTo);
+        if (in.imageFileId() != null) c.setImageFileId(files.requireOwned(in.imageFileId(), userId, StoredFile.Purpose.COMMENT_IMAGE).getId());
+        c.setGif(gif);
+        c.setSticker(sticker);
         comments.save(c);
         posts.recountComments(postId);
-        if (!p.getAuthorId().equals(userId) && !blockedBy(p.getAuthorId()).contains(userId)) {
-            activity.notify(p.getAuthorId(), "COMMUNITY", "POST_COMMENT", users.get(userId).firstName() + " commented on your post",
-                    "\"" + (body.length() > 80 ? body.substring(0, 80) + "…" : body) + "\"", p.getGroupId(), userId, "POST", p.getId(), false);
+
+        String who = users.get(userId).firstName();
+        String quote = body.isEmpty() ? (gif != null ? "GIF" : sticker != null ? "Sticker" : "Photo")
+                : "\"" + (body.length() > 80 ? body.substring(0, 80) + "…" : body) + "\"";
+        Set<Long> told = new HashSet<>();
+        told.add(userId);
+        // The person answered, then the top comment's author, then the post's author: each told once.
+        if (replyTo != null && told.add(replyTo) && !blockedBy(replyTo).contains(userId)) {
+            activity.notify(replyTo, "COMMUNITY", "POST_COMMENT", who + " replied to your comment", quote, p.getGroupId(), userId, "POST", p.getId(), false);
+        }
+        if (parent != null && told.add(parent.getAuthorId()) && !blockedBy(parent.getAuthorId()).contains(userId)) {
+            activity.notify(parent.getAuthorId(), "COMMUNITY", "POST_COMMENT", who + " replied to your comment", quote, p.getGroupId(), userId, "POST", p.getId(), false);
+        }
+        if (told.add(p.getAuthorId()) && !blockedBy(p.getAuthorId()).contains(userId)) {
+            activity.notify(p.getAuthorId(), "COMMUNITY", "POST_COMMENT", who + (parent == null ? " commented on your post" : " replied on your post"),
+                    quote, p.getGroupId(), userId, "POST", p.getId(), false);
         }
         return detail(userId, postId);
     }
 
+    /** Deleting a top comment removes its replies too, like Facebook. */
     @Transactional
     public void deleteComment(Long userId, Long commentId) {
         PostComment c = comments.findById(commentId).filter(x -> x.getDeletedAt() == null).orElseThrow(() -> ApiException.notFound("Comment"));
@@ -258,9 +349,69 @@ public class CommunityService {
         if (!c.getAuthorId().equals(userId) && !p.getAuthorId().equals(userId)) {
             throw ApiException.forbidden("You can delete your own comments, and comments on your own posts.");
         }
-        c.setDeletedAt(Instant.now());
+        Instant now = Instant.now();
+        c.setDeletedAt(now);
         comments.save(c);
+        if (c.getParentId() == null) {
+            for (PostComment r : comments.findByParentIdAndDeletedAtIsNull(c.getId())) {
+                r.setDeletedAt(now);
+                comments.save(r);
+            }
+        }
         posts.recountComments(p.getId());
+    }
+
+    /** Sets, changes or (with the same emoji, or none) removes the viewer's reaction on a comment. */
+    @Transactional
+    public Map<String, Object> reactToComment(Long userId, Long commentId, String emoji) {
+        PostComment c = comments.findById(commentId).filter(x -> x.getDeletedAt() == null && x.getHiddenAt() == null)
+                .orElseThrow(() -> ApiException.notFound("Comment"));
+        Post p = requireVisible(userId, c.getPostId());
+        if (emoji != null && !emoji.isBlank() && !COMMENT_REACTIONS.contains(emoji)) throw ApiException.bad("EMOJI", "That reaction isn't available.");
+        Optional<CommentReaction> cur = commentReactions.findByCommentIdAndUserId(commentId, userId);
+        boolean fresh = false;
+        if (emoji == null || emoji.isBlank() || cur.map(r -> r.getEmoji().equals(emoji)).orElse(false)) {
+            cur.ifPresent(commentReactions::delete);
+        } else {
+            CommentReaction r = cur.orElseGet(CommentReaction::new);
+            fresh = r.getId() == null;
+            r.setCommentId(commentId);
+            r.setUserId(userId);
+            r.setEmoji(emoji);
+            commentReactions.save(r);
+        }
+        if (fresh && !c.getAuthorId().equals(userId) && !blockedBy(c.getAuthorId()).contains(userId)) {
+            String body = c.getBody() == null ? "your comment" : "\"" + (c.getBody().length() > 60 ? c.getBody().substring(0, 60) + "…" : c.getBody()) + "\"";
+            activity.notify(c.getAuthorId(), "COMMUNITY", "POST_COMMENT", users.get(userId).firstName() + " reacted " + emoji + " to your comment",
+                    body, p.getGroupId(), userId, "POST", p.getId(), false);
+        }
+        Map<Long, UserSummary> who = users.summaries(List.of(c.getAuthorId()));
+        return commentView(userId, p, c, who, commentReactions.findByCommentIdIn(List.of(commentId)));
+    }
+
+    /** Who reacted to a comment, the viewer first, then newest first. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> commentReactors(Long userId, Long commentId) {
+        PostComment c = comments.findById(commentId).filter(x -> x.getDeletedAt() == null).orElseThrow(() -> ApiException.notFound("Comment"));
+        requireVisible(userId, c.getPostId());
+        Set<Long> blocked = blockedBy(userId);
+        List<CommentReaction> list = commentReactions.findByCommentIdOrderByIdDesc(commentId).stream()
+                .filter(r -> !blocked.contains(r.getUserId())).toList();
+        Map<Long, UserSummary> who = users.summaries(list.stream().map(CommentReaction::getUserId).toList());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (CommentReaction r : list) {
+            if (!who.containsKey(r.getUserId())) continue;
+            out.add(Map.of("emoji", r.getEmoji(), "user", who.get(r.getUserId()), "mine", r.getUserId().equals(userId)));
+        }
+        out.sort(Comparator.comparing(x -> !(Boolean) x.get("mine")));
+        return out;
+    }
+
+    /** Read access for a comment photo (FileController): whoever can see the post. */
+    public boolean canViewCommentImage(Long userId, Long fileId) {
+        return comments.findByImageFileId(fileId).stream()
+                .filter(c -> c.getDeletedAt() == null)
+                .anyMatch(c -> posts.findById(c.getPostId()).map(p -> canView(userId, p)).orElse(false));
     }
 
     /** The app reports posts that were on screen; each person counts once per post, never the author. */

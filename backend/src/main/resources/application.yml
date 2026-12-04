@@ -47,9 +47,24 @@ app:
   otp:
     # Returns the sign-in code in the API response. Only for automated tests; never in deployed builds.
     expose-in-response: ${APP_OTP_EXPOSE:false}
-    # TEMPORARY until Sparrow SMS is connected: every sign-in code is this value and SMS are only written to
-    # the sms_log table. Set APP_OTP_FIXED_CODE to empty to issue random codes once real SMS delivery works.
+    # Without an SMS token every sign-in code is this value (local/dev). Once SPARROW_TOKEN is set, codes are random
+    # and sent by SMS, and the fixed code only works for the numbers in fixed-code-phones (Play Store reviewer).
     fixed-code: ${APP_OTP_FIXED_CODE:123456}
+    fixed-code-phones: ${APP_OTP_FIXED_CODE_PHONES:+9779800009999}
+  explore:
+    # Explore (find places by asking): off until both keys are set. Keys live only in setenv.sh on the server.
+    anthropic-key: ${ANTHROPIC_API_KEY:}
+    google-key: ${GOOGLE_MAPS_API_KEY:}
+    model: ${EXPLORE_MODEL:claude-opus-5-5}
+    signing-secret: ${EXPLORE_SIGNING_SECRET:}
+    daily-questions: ${EXPLORE_DAILY_QUESTIONS:40}
+    daily-browses: ${EXPLORE_DAILY_BROWSES:300}
+    places-url: ${EXPLORE_PLACES_URL:https://places.googleapis.com/v1}
+  sms:
+    sparrow:
+      # Token from web.sparrowsms.com → Tokens; it only works from the whitelisted server IP. Empty = log only.
+      token: ${SPARROW_TOKEN:}
+      from: ${SPARROW_FROM:TheAlert}
   dev:
     # Seeds the demo scenario into an EMPTY database on startup and enables the localhost-only reset endpoint.
     seed: ${APP_DEMO_SEED:false}
@@ -115,6 +130,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: false
+    # Features ship independently, so a newer migration may reach production before an older-numbered one.
+    out-of-order: true
   jpa:
     hibernate:
       ddl-auto: validate

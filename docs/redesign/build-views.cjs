@@ -1,0 +1,7 @@
+const fs=require('node:fs');const path=require('node:path');const {marked}=require('marked');const root=__dirname;
+const prior=fs.readFileSync(path.join(root,'strategy.html'),'utf8');const css=prior.match(/<style>([\s\S]*?)<\/style>/)[1];
+const page=(title,body,back='index.html')=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>${css}</style></head><body><header><b>Jhamgat / The next chapter</b><div><a href="${back}">← Interactive prototype</a> &nbsp; <button class="print" onclick="window.print()">Print / save PDF</button></div></header><main><div class="meta">PRODUCT STRATEGY · 3 DECEMBER 2026</div>${body}</main></body></html>`;
+let body=marked.parse(fs.readFileSync(path.join(root,'../../reports/Jhamgat market ready redesign.md'),'utf8'));
+body=body.replaceAll('href="../docs/redesign/','href="').replace(/href="\.\.\/research_notes\/Jhamgat%20market%20ready%20redesign\/(\w+)\.md"/g,'href="evidence/$1.html"');
+fs.writeFileSync(path.join(root,'strategy.html'),page('Jhamgat — Product & launch handoff',body));
+fs.mkdirSync(path.join(root,'evidence'),{recursive:true});for(const name of ['implementation','market','platform']){const md=fs.readFileSync(path.join(root,`../../research_notes/Jhamgat market ready redesign/${name}.md`),'utf8');fs.writeFileSync(path.join(root,`evidence/${name}.html`),page('Jhamgat — '+name+' evidence',marked.parse(md),'../index.html'));}

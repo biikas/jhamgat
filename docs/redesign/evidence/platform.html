@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jhamgat / platform</title><style>@font-face{font-family:Manrope;src:url('../assets/manrope.ttf');font-weight:200 800}*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#203b30;font-family:Manrope,-apple-system,sans-serif;font-size:14px;line-height:1.8}header{background:#183b2f;color:white;padding:23px 5%;display:flex;justify-content:space-between;gap:20px;font-size:12px}a{color:#087f73;text-decoration:none}header a{color:#d9f279}main{max-width:980px;margin:35px auto 70px;padding:45px 55px;background:white;border:1px solid #dfe8e2;border-radius:15px}h1{font-size:40px;letter-spacing:-1.5px;line-height:1.17}h2{font-size:26px;letter-spacing:-.7px;line-height:1.35;margin-top:50px;border-top:1px solid #deeadf;padding-top:30px}h3{font-size:18px;line-height:1.4;margin-top:28px}p,li{color:#526d5a}strong{color:#244c34}li{margin:8px 0}table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.7;margin:24px 0;table-layout:fixed;overflow-wrap:anywhere}th,td{padding:12px 13px;vertical-align:top;text-align:left;border-bottom:1px solid #deeadf}th{background:#eaf5ec;color:#2b5c3b}code{background:#eff4ec;padding:2px 4px;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}.meta{font-size:10px;letter-spacing:1.5px;color:#087f73;font-weight:800}.print{background:none;border:1px solid #65967a;color:white;padding:7px 10px;border-radius:6px;cursor:pointer;font:inherit}blockquote{border-left:3px solid #afcd99;padding:3px 20px;background:#f3f7ef;margin:25px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}@media(max-width:700px){main{padding:24px 20px;margin:15px 12px}h1{font-size:29px}h2{font-size:23px}table{font-size:10px}td,th{padding:8px 6px}header{font-size:10px}}@media print{@page{size:A4;margin:19mm 17mm 20mm}body{background:white;font-size:10pt;line-height:1.6;color:#1e392b}header{display:none}main{border:0;padding:0;margin:0;max-width:none;border-radius:0}h1{font-size:27pt;margin-top:0;letter-spacing:-.8pt}h2{font-size:18pt;margin-top:25pt;padding-top:15pt}h3{font-size:12pt;margin-top:17pt}h1,h2,h3{break-after:avoid}p,li{orphans:3;widows:3}table{font-size:8pt;line-height:1.5;margin:16pt 0}tr{break-inside:avoid}th,td{padding:7pt 6pt}thead{display:table-header-group}a{color:#087366;overflow-wrap:anywhere}li{margin:5pt 0}.meta{font-size:8pt}.print{display:none}}</style></head><body><header><b>Jhamgat / Design edition 04</b><div><a href="../index.html">← Prototype</a> &nbsp; <button class="print" onclick="window.print()">Print / PDF</button></div></header><main><div class="meta">PRODUCT + DESIGN / 03 DECEMBER 2026</div><h1>Jhamgat platform readiness and trustworthy UX</h1>
+<p>Research checked 2 December 2026. Primary sources only. Facts below describe the linked documentation on this date; recommendations are explicitly identified as design or implementation judgments. This is a product-design input, not a determination of Jhamgat&#39;s regulatory status. No production settings, accounts, or app code were changed.</p>
+<h2>1. How should Claude and Google Maps support a useful, affordable discovery journey?</h2>
+<h3>Takeaway</h3>
+<p>Use AI to help a group decide and form a plan, with source-linked place information and explicit uncertainty. Google now documents a specific LLM grounding route; ordinary Places API content should not be treated as unrestricted material for a permanent AI database.</p>
+<h3>Cited Findings</h3>
+<ul>
+<li>Google&#39;s general terms restrict extracting/storing Maps content and creating derived content; they prohibit using it to train, test, validate, or improve AI models. Service-specific exceptions matter, so “Google Maps + Claude” alone does not establish a permitted implementation. — <a href="https://cloud.google.com/maps-platform/terms">Google Maps Platform terms, §3.2.3</a></li>
+<li>Current non-EEA service terms explicitly permit <strong>Maps Experience Agent Tools</strong> to ground an LLM, subject to source links and other conditions. Grounded output has specific caching exceptions: up to 30 days for evaluation/display optimization and up to two years in a user&#39;s chat history. Model training remains prohibited; Google&#39;s output must remain distinguishable. The customer&#39;s billing address determines the EEA/non-EEA terms, not simply the app audience. — <a href="https://cloud.google.com/maps-platform/terms/maps-service-terms">Service-specific terms, §10 and applicability</a></li>
+<li>Agent-tool sources must immediately follow their supported generated content and be reachable within one interaction. Developers must check the LLM&#39;s data handling: Google content must not be cached/stored by or used to improve the chosen LLM contrary to Maps terms. Pro options include more than five places, extended review/menu details, and traffic-aware routing. — <a href="https://developers.google.com/maps/ai/maps-experience-agent-tools">Maps Experience agent tools</a></li>
+<li>Places attribution is required even outside a map. For new implementations, use “Google Maps” attribution. Photos and reviews need the specified author/source treatment. Google&#39;s supplied AI summaries require their disclosure text and associated reporting/reference links. Place IDs may be stored under the documented exception; this does not allow unrestricted storage of full results or reviews. — <a href="https://developers.google.com/maps/documentation/places/web-service/policies">Places policies and attribution</a></li>
+<li>Places (New) requires explicit field masks; Google advises against <code>*</code> in production because it can increase cost and latency. — <a href="https://developers.google.com/maps/documentation/places/web-service/choose-fields">Choose fields</a></li>
+<li>Requested fields affect the SKU: <code>rating</code>, <code>priceLevel</code>, <code>priceRange</code>, and <code>currentOpeningHours</code> are Enterprise fields; reviews and review summaries are Enterprise + Atmosphere. A visually small “open now / rating / budget” card can therefore change the bill. — <a href="https://developers.google.com/maps/documentation/places/web-service/data-fields">Place data fields and SKU mapping</a></li>
+<li>Global pay-as-you-go examples in USD per 1,000 billable events, initial paid tier: Maps Grounding Essentials $7 (10,000 monthly free events); Maps Grounding Pro $14 (5,000 free); Text/Nearby Search Pro $32 (5,000 free each); Place Details Pro $17 (5,000 free); Place Details Enterprise $20 (1,000 free); Text Search Enterprise $35 (1,000 free). Volume, subscription, tax, and negotiated conditions may differ. — <a href="https://developers.google.com/maps/billing-and-pricing/pricing">Google&#39;s global pricing table</a></li>
+<li>Current Claude API documentation lists <code>claude-haiku-5-5</code> and <code>claude-sonnet-5-5</code>; do not assume a remembered model identifier or an old configuration remains valid. — <a href="https://platform.claude.com/docs/en/models/overview">Claude model IDs</a></li>
+<li>Current standard API prices per million tokens: Sonnet 5.5 input $2/output $10; Haiku 5.5 input $0.10/output $0.50 for prompts of at most 100,000 tokens, with higher rates above that threshold. Cache pricing is separate. — <a href="https://claude.com/pricing">Anthropic pricing</a></li>
+<li>Anthropic provides organization/workspace spend and rate controls. A spend-cap response is distinct from a temporary throttling response; retry loops cannot restore a spent budget. — <a href="https://platform.claude.com/docs/en/api/rate-limits">Claude limits</a></li>
+</ul>
+<h3>Inferences</h3>
+<ul>
+<li><strong>Product recommendation:</strong> First screen: “What are we doing?” with three practical actions, such as “Find a place”, “Plan with friends”, and “Split a bill”. A natural-language composer is useful, but do not make typing the only way to start. Ask for city, group size, budget, and time only when relevant.</li>
+<li><strong>Architecture recommendation:</strong> Evaluate Maps Experience Agent Tools for source-grounded answers. Alternatively, use Claude for intent/planning and render ordinary Places results as separately attributed cards, with the exact data path and permitted use reviewed. Do not simply persist raw reviews in chat logs, analytics, embeddings, or model-provider caches.</li>
+<li><strong>Recommendation:</strong> Each discovery result should distinguish verified provider facts from Jhamgat/user inputs and estimates. Use “Price estimate”, “Hours unavailable”, or “Check with venue” when appropriate; never fabricate a venue&#39;s current prices, availability, accessibility, or opening status.</li>
+<li><strong>Cost recommendation:</strong> Show three to five results; load detail and photos when selected; bind fields to actual visible components. Enforce tool-call limits in server code, not solely in model prompts. Avoid an open-ended loop that searches every time the model reflects.</li>
+<li><strong>Illustrative arithmetic, not a forecast:</strong> At the cited rates, one 3,000-input/1,000-output-token turn costs $0.0008 on Haiku or $0.016 on Sonnet before caching, tool calls, and other charges. Adding one $0.007 Grounding Essentials request yields $0.0078/$0.023 at initial marginal paid rates. Real conversations may make several calls and send longer context. Model total cost per completed plan, not cost per message.</li>
+<li><strong>Launch guardrails recommendation:</strong> Route routine intent extraction to the cheaper evaluated model; reserve stronger reasoning for multi-constraint plans. Cap output, history, calls, retries, and per-account/day usage; add a project spend ceiling and daily alert. Preserve manual search and ordinary group/expense work when AI budget or service availability is exhausted.</li>
+</ul>
+<h3>Gaps</h3>
+<ul>
+<li>Project billing address, enabled services, provider contracts, retention configuration, API account model availability, Kathmandu coverage, Nepali/Romanized-Nepali quality, actual token/tool usage, and current app model ID were not independently verified in this research. Validate with representative tasks before committing to architecture or subscription pricing.</li>
+<li>Google documentation establishes an available product route, not that every requested data field or AI feature has sufficient Nepal coverage. Use a small place-quality audit and measured latency/cost sample.</li>
+</ul>
+<h2>2. What does the social, account, and monetization experience need before release?</h2>
+<h3>Takeaway</h3>
+<p>A focused community of plans and useful local recommendations is more credible than a broad social feed. Its safety and privacy controls must be part of normal interactions; digital subscriptions and friend repayments are separate payment categories.</p>
+<h3>Cited Findings</h3>
+<ul>
+<li>Google Play&#39;s UGC policy requires terms acceptance before contribution, defined prohibited behavior, and ongoing moderation. Public UGC requires reporting content/users and blocking users; 1:1 interactions require blocking. A private group is still UGC because content is accessible to a subset of users. — <a href="https://support.google.com/googleplay/android-developer/answer/9876937?hl=en">Google Play UGC policy</a></li>
+<li>AI-generating apps must include in-app reporting/flagging of offensive content and use reports to inform filtering and moderation. — <a href="https://support.google.com/googleplay/android-developer/answer/13985936?hl=en">Google Play AI-generated content policy</a></li>
+<li>Apps offering account creation must provide a discoverable deletion request both in-app and on an external web resource. Deactivation is insufficient; retained data and legitimate reasons must be disclosed. Play also requires accurate Data safety disclosures, prohibits public disclosure of sensitive financial/payment data, and requires prominent disclosure/consent where sensitive-data handling exceeds reasonable user expectations. — <a href="https://support.google.com/googleplay/android-developer/answer/10144311?hl=en">Google Play User Data policy</a></li>
+<li>Paid digital features/subscriptions generally use Play Billing unless a stated exception or eligible program applies. Play Billing must not be used for peer-to-peer payments, primarily physical goods/services, or the described bill-remittance categories. Regional alternative-billing programs have their own requirements. — <a href="https://support.google.com/googleplay/android-developer/answer/9858738?hl=en">Google Play Payments policy</a></li>
+</ul>
+<h3>Inferences</h3>
+<ul>
+<li><strong>Community recommendation:</strong> Ship “Plans near you” and “From your circles”, containing structured outings, saved place lists, or firsthand recommendations. Defer an unrestricted Facebook-like feed, public friend debt displays, unsolicited DMs, and engagement-only reposts. This reduces moderation workload and gives the tab a reason to exist.</li>
+<li><strong>Interaction recommendation:</strong> Every community item has a visible audience (“Public”, “Circle only”), report action, and user block action; every AI response has “Report answer”. Confirm a submitted report and expose a clear route for an appeal or support follow-up. Build a review queue and assign an owner before opening public posting.</li>
+<li><strong>Privacy recommendation:</strong> “Only you” is the default for private spending, income, and payment identifiers. Show a pre-save audience summary when creating a shared bill: “Visible to these 4 members”. Share only that bill&#39;s relevant details; do not expose the owner&#39;s overall balance, private notes, other groups, or personal category history. Do not send the full ledger to the discovery assistant.</li>
+<li><strong>Account recommendation:</strong> Profile → Privacy &amp; account → Export records / Delete account. Explain what happens to shared records and any lawful retention before deletion. Model anonymized shared-history treatment deliberately; do not casually promise that every copy of a group record disappears.</li>
+<li><strong>Revenue recommendation:</strong> Separate paid digital planner/organizer capabilities from settlement actions. Basic bill splitting and transparent repayment records should remain accessible. A digital premium tier needs a Play Billing design for applicable users; an external wallet button for premium features cannot simply reuse the friend-payment route. Treat venue commissions, physical-event sales, and sponsorships as separate offers with explicit commercial labeling and appropriate partner agreements.</li>
+</ul>
+<h3>Gaps</h3>
+<ul>
+<li>The app&#39;s actual age target, moderation operations, privacy policy, deletion endpoint, Data safety filing, merchant eligibility, subscription markets, and enrolled Play billing programs were not audited here. This research should not be labeled a compliance pass.</li>
+<li>No revenue conversion rate or willingness-to-pay data was established. Test offers with a small retained cohort before estimating subscription income.</li>
+</ul>
+<h2>3. How should repayments and failure states feel reliable?</h2>
+<h3>Takeaway</h3>
+<p>Distinguish recording a repayment from executing a transfer. Make uncertainty visible without blocking useful work: users should always know what was saved, what remains pending, and who can see it.</p>
+<h3>Cited Findings</h3>
+<ul>
+<li>Khalti&#39;s checkout documentation describes a merchant-account flow, redirects, transaction IDs, a lookup endpoint, and multiple statuses. It explicitly says only <code>Completed</code> is success; <code>Pending</code> must not be treated as successful. This merchant API documentation does not itself establish arbitrary peer-to-peer payout permissions. — <a href="https://docs.khalti.com/khalti-epayment/">Khalti web checkout and lookup</a></li>
+<li>Nepal Rastra Bank&#39;s Payment Systems Department licenses eligible PSPs and PSOs and publishes institution lists. Whether Jhamgat&#39;s proposed flow falls within a regulated activity, a permitted partner arrangement, or recordkeeping needs specific review; the existence of a QR image or payment-provider logo establishes none of these. — <a href="https://www.nrb.org.np/departments/psd/">NRB Payment Systems Department</a></li>
+</ul>
+<h3>Inferences</h3>
+<ul>
+<li><strong>Repayment recommendation:</strong> Use a review sheet showing recipient display name, provider, masked identifier, currency, amount, bill/group, and source of recipient details. A user-uploaded QR should be labeled “Added by [person]”, with a prompt to verify the recipient inside the payment app; do not decorate it with “Verified” unless there is a real verification mechanism.</li>
+<li><strong>Two clear paths:</strong> (1) “Open payment app” or “Show payment QR” for an external handoff; (2) “Record a payment” for cash/already-paid transfers. Returning to Jhamgat is not proof of success. Without trusted provider confirmation, use “Marked paid by you — awaiting [recipient]&#39;s confirmation”. Recipient can confirm, report a mismatch, or undo a mistaken entry through an auditable correction.</li>
+<li><strong>Implementation recommendation:</strong> For a contracted provider integration, verify status server-side; verify amount, recipient/merchant context, and transaction identity; process callbacks idempotently. Do not clear debt on a screenshot, app resume, HTTP 200 alone, or a client-supplied success flag. Do not automatically transfer funds or send reminders because an AI suggests it.</li>
+<li><strong>Dispute recommendation:</strong> Keep pending, confirmed, failed/cancelled, and disputed states distinct. Preserve a timeline and explanation; disputed entries should not silently become settled. Reminders should be private and rate-limited, with a mute option.</li>
+<li><strong>Scope recommendation:</strong> Position “My money” as private spending + shared balances. Avoid presenting a stored-value wallet, credit score, bank balance, lending product, or licensed payment service unless actually supported by verified product arrangements.</li>
+</ul>
+<p>The following are proposed mockup states, not requirements quoted from a source:</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Minimum UI and copy</th>
+<th>Action / state behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Location not granted</td>
+<td>“Choose an area to explore” with current city chip</td>
+<td>Type city/neighborhood; optional “Use my location”; no repeated permission gate</td>
+</tr>
+<tr>
+<td>Place information unavailable</td>
+<td>“Hours unavailable” / “Price estimate”</td>
+<td>Show source and call/open map action; do not replace missing values with AI certainty</td>
+</tr>
+<tr>
+<td>AI unavailable or rate limited</td>
+<td>“The planner couldn&#39;t finish. Your request is saved.”</td>
+<td>Retry for transient error; use manual search / create plan; avoid infinite automatic retries</td>
+</tr>
+<tr>
+<td>AI allowance reached</td>
+<td>“Your planning allowance is used for today”</td>
+<td>Show reset time or paid option if applicable; retain search, plans, balances, and manual bill entry</td>
+</tr>
+<tr>
+<td>Offline</td>
+<td>Persistent compact “Offline” indicator; “Saved on this device” on queued edits</td>
+<td>Read permitted cached first-party content; queue drafts with explicit sync status; do not promise fresh Maps results or completed payments</td>
+</tr>
+<tr>
+<td>Empty group</td>
+<td>“Invite your people, then make a plan”</td>
+<td>Invite link plus create plan; joining preview shows host, purpose, and audience</td>
+</tr>
+<tr>
+<td>Expense draft / sync conflict</td>
+<td>“Not shared yet” / “This bill changed while you were offline”</td>
+<td>Keep draft; show latest version and resolve before publishing; no silent overwrite</td>
+</tr>
+<tr>
+<td>External payment handoff</td>
+<td>“Continue in your payment app”</td>
+<td>Review recipient and amount first; return to pending status until reliable confirmation</td>
+</tr>
+<tr>
+<td>Manual payment claim</td>
+<td>“Awaiting recipient confirmation”</td>
+<td>Recipient confirms or flags mismatch; attach optional reference as evidence, not automatic proof</td>
+</tr>
+<tr>
+<td>Pending provider payment</td>
+<td>“Checking payment status — do not pay again yet”</td>
+<td>Recheck status and support path; reference/time visible; no duplicate success or premature retry</td>
+</tr>
+<tr>
+<td>Disputed repayment</td>
+<td>“Payment needs review” with participants and timeline</td>
+<td>Resolve amount/reference with other party; separate dispute from cash movement</td>
+</tr>
+<tr>
+<td>Private versus group spending</td>
+<td>“Only you” / “Visible to [group]” near Save</td>
+<td>Audience preview before sharing; private income and complete ledger stay private</td>
+</tr>
+</tbody></table>
+<h3>Gaps</h3>
+<ul>
+<li>No bank, eSewa, Khalti, Fonepay, or other provider relationship, approved peer-to-peer mechanism, callback contract, QR-name validation, or NRB status was verified. Before moving money, confirm the exact permitted flow with the selected provider and qualified Nepal counsel. The mockup can safely demonstrate recording and external handoff without claiming the application transfers or holds funds.</li>
+<li>No claim is made that a specific external payment app supports a deep link or prefilled recipient/amount. Validate that ability against provider documentation before promising one-tap settlement.</li>
+</ul>
+</main></body></html>

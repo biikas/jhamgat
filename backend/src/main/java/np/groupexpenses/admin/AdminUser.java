@@ -16,6 +16,8 @@ public class AdminUser {
     public static final String SUPER_ADMIN = "SUPER_ADMIN";
     /** Statistics, records, reports and tickets; can suspend users. Cannot manage admin accounts. */
     public static final String SUPPORT = "SUPPORT";
+    /** The SMS page only: send single and bulk SMS (to pasted lists) and see the admin-sent delivery log. Nothing else. */
+    public static final String SMS_SENDER = "SMS_SENDER";
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -39,6 +41,11 @@ public class AdminUser {
     private Long createdBy;
 
     public boolean isSuperAdmin() { return SUPER_ADMIN.equals(role); }
+
+    public boolean isSmsSender() { return SMS_SENDER.equals(role); }
+
+    /** Where this admin lands after signing in. */
+    public String home() { return isSmsSender() ? "/admin/sms" : "/admin"; }
 
     public boolean isLocked() { return lockedUntil != null && lockedUntil.isAfter(Instant.now()); }
 }

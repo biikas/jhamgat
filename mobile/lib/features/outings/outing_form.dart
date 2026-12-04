@@ -11,7 +11,7 @@ import '../../core/widgets.dart';
 /// O01 · Create or edit a plan. F01 · Plan again: a review screen for a new plan based on an old one;
 /// nothing financial is copied.
 class OutingFormScreen extends StatefulWidget {
-  const OutingFormScreen({super.key, this.groupId, this.outingId, this.repeatFromId, this.prefillTitle, this.prefillLocation, this.prefillNotes, this.prefillType});
+  const OutingFormScreen({super.key, this.groupId, this.outingId, this.repeatFromId, this.prefillTitle, this.prefillLocation, this.prefillNotes, this.prefillType, this.prefillMapLink});
   final int? groupId;
   final int? outingId;
   final int? repeatFromId;
@@ -20,6 +20,7 @@ class OutingFormScreen extends StatefulWidget {
   final String? prefillTitle;
   final String? prefillLocation;
   final String? prefillNotes;
+  final String? prefillMapLink;
   final String? prefillType;
 
   @override
@@ -81,6 +82,7 @@ class _OutingFormScreenState extends State<OutingFormScreen> {
         title.text = widget.prefillTitle ?? '';
         location.text = widget.prefillLocation ?? '';
         notes.text = widget.prefillNotes ?? '';
+        mapLink.text = widget.prefillMapLink ?? '';
         if (widget.prefillType != null) type = widget.prefillType!;
       }
       final g = await api.get('/api/groups/$groupId');

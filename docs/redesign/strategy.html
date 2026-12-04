@@ -1,0 +1,431 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jhamgat / Product & launch strategy</title><style>@font-face{font-family:Manrope;src:url('assets/manrope.ttf');font-weight:200 800}*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#203b30;font-family:Manrope,-apple-system,sans-serif;font-size:14px;line-height:1.8}header{background:#183b2f;color:white;padding:23px 5%;display:flex;justify-content:space-between;gap:20px;font-size:12px}a{color:#087f73;text-decoration:none}header a{color:#d9f279}main{max-width:980px;margin:35px auto 70px;padding:45px 55px;background:white;border:1px solid #dfe8e2;border-radius:15px}h1{font-size:40px;letter-spacing:-1.5px;line-height:1.17}h2{font-size:26px;letter-spacing:-.7px;line-height:1.35;margin-top:50px;border-top:1px solid #deeadf;padding-top:30px}h3{font-size:18px;line-height:1.4;margin-top:28px}p,li{color:#526d5a}strong{color:#244c34}li{margin:8px 0}table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.7;margin:24px 0;table-layout:fixed;overflow-wrap:anywhere}th,td{padding:12px 13px;vertical-align:top;text-align:left;border-bottom:1px solid #deeadf}th{background:#eaf5ec;color:#2b5c3b}code{background:#eff4ec;padding:2px 4px;border-radius:3px;font-size:.9em;overflow-wrap:anywhere}.meta{font-size:10px;letter-spacing:1.5px;color:#087f73;font-weight:800}.print{background:none;border:1px solid #65967a;color:white;padding:7px 10px;border-radius:6px;cursor:pointer;font:inherit}blockquote{border-left:3px solid #afcd99;padding:3px 20px;background:#f3f7ef;margin:25px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}@media(max-width:700px){main{padding:24px 20px;margin:15px 12px}h1{font-size:29px}h2{font-size:23px}table{font-size:10px}td,th{padding:8px 6px}header{font-size:10px}}@media print{@page{size:A4;margin:19mm 17mm 20mm}body{background:white;font-size:10pt;line-height:1.6;color:#1e392b}header{display:none}main{border:0;padding:0;margin:0;max-width:none;border-radius:0}h1{font-size:27pt;margin-top:0;letter-spacing:-.8pt}h2{font-size:18pt;margin-top:25pt;padding-top:15pt}h3{font-size:12pt;margin-top:17pt}h1,h2,h3{break-after:avoid}p,li{orphans:3;widows:3}table{font-size:8pt;line-height:1.5;margin:16pt 0}tr{break-inside:avoid}th,td{padding:7pt 6pt}thead{display:table-header-group}a{color:#087366;overflow-wrap:anywhere}li{margin:5pt 0}.meta{font-size:8pt}.print{display:none}}</style></head><body><header><b>Jhamgat / Design edition 04</b><div><a href="index.html">← Prototype</a> &nbsp; <button class="print" onclick="window.print()">Print / PDF</button></div></header><main><div class="meta">PRODUCT + DESIGN / 03 DECEMBER 2026</div><h1>Jhamgat market ready redesign</h1>
+<p><strong>Product direction, complete journey, launch strategy and implementation handoff</strong><br>Prepared 3 December 2026 · Research checked 2 December 2026</p>
+<h2>The recommendation</h2>
+<p>Make Jhamgat the app that helps an existing group of friends <strong>find a place, agree a plan, split the cost and confirm repayment</strong>. Keep the ambition broad, but make the launch promise specific: <strong>“Your next jhamgat, sorted.”</strong> The defensible opportunity to test is the completed local outing, with its conversation and money history connected.</p>
+<p>I recommend an AI-first <strong>Explore</strong> page, followed by <strong>Chats, Community and Money</strong>. Put Profile behind the avatar and unresolved actions behind the bell. Preserve the useful financial foundation already built. Rework the navigation, decision points and language before expanding the feature count.</p>
+<p>The companion <a href="index.html">interactive prototype</a> contains 68 screen routes, design notes, a journey map and a launch/revenue overview. It uses local sample data and an illustrative café image. AI responses, SMS, place information, payment-app handoff and account operations are simulated. It is a design and interaction handoff, not a new production release.</p>
+<h2>What was reviewed, and what is still unknown</h2>
+<p>The review covered all <strong>68 supplied screenshots</strong>, the supplied product overview, the Flutter navigation and feature flows, and the relevant Spring services for Explore, plans, shared bills, payment claims, receiving profiles, community and the private journal. This was a source and experience review, not a line-by-line audit of every file, penetration test or production certification. Existing application files and the substantial uncommitted work were preserved.</p>
+<p>The screenshots explicitly use a local emulator with demo people and balances. The overview reports that 0.1.20 is public, Explore is on an internal track, Ncell OTP delivery is failing, website startup takes about 20 seconds and billing alerts are not configured. Those are <strong>supplied claims to recheck</strong>, not measurements made here. Both public URLs failed in the web retrieval tool, so Play installs, reviews, live release state and live performance were not independently verified. Supplied overview (<code>Jhamgat-Overview/Jhamgat-Overview.md:3</code>)</p>
+<p>Current code is more complete than the older README: Sparrow SMS, FCM, receipt scanning, Flyway and admin functionality exist in source. Do not plan a rebuild from the README’s old “not done” list. The detailed <a href="evidence/implementation.html">source audit</a> records precise file references and limitations.</p>
+<p>Actual retention, active groups, activation conversion, API invoices, support load, acquisition cost, available team capacity and merchant demand remain unknown. Numerical targets and prices in this document are proposed experiments, not observed traction or revenue forecasts.</p>
+<h2>1. A clearer product structure</h2>
+<table>
+<thead>
+<tr>
+<th>Destination</th>
+<th>The job it owns</th>
+<th>First useful action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Explore</strong></td>
+<td>Find a suitable local place or activity; continue an existing idea</td>
+<td>Ask with a budget/group size, browse a category, or resume a plan</td>
+</tr>
+<tr>
+<td><strong>Chats</strong></td>
+<td>Keep people, plans and shared bills together</td>
+<td>Open the group’s current plan or unresolved bill</td>
+</tr>
+<tr>
+<td><strong>Community</strong></td>
+<td>Stay connected with friends and shared-interest circles</td>
+<td>Post an update, discuss a question, or turn a place into a plan</td>
+</tr>
+<tr>
+<td><strong>Money</strong></td>
+<td>Explain shared obligations and offer an optional private diary</td>
+<td>Review a share, confirm a report, or add a private record</td>
+</tr>
+<tr>
+<td>Avatar / Profile</td>
+<td>Identity, preferences, receiving details and account controls</td>
+<td>Edit a setting without competing with the main task</td>
+</tr>
+<tr>
+<td>Bell / Attention</td>
+<td>Unfinished actions across the app</td>
+<td>Resolve a payment, review a bill or answer an invitation</td>
+</tr>
+</tbody></table>
+<p>The existing shell opens on Community with five tabs; Explore and My Money are separate pushed routes. This creates the current competition between Home, Dashboard and My Money. The proposal gives discovery and money clear permanent homes. Current shell (<code>mobile/lib/shell.dart:16</code>), router (<code>mobile/lib/router.dart:59</code>)</p>
+<h3>Keep, change, add and defer</h3>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Decision</th>
+<th>What the implementation work means</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Groups, invitations, RSVP, plans</td>
+<td>Keep and simplify</td>
+<td>Reuse the services; unify plan cards and preserve the destination through sign-in</td>
+</tr>
+<tr>
+<td>Equal/exact splitting, receipt review</td>
+<td>Keep</td>
+<td>Short two-step entry, explicit final review and existing draft/retry safeguards</td>
+</tr>
+<tr>
+<td>Recipient-confirmed repayments</td>
+<td>Keep as the central trust rule</td>
+<td>Use consistent copy across bill, chat, attention and Money</td>
+</tr>
+<tr>
+<td>Receiving profiles</td>
+<td>Promote</td>
+<td>Put “How friends pay you” in Money and after the first paid-by-me bill</td>
+</tr>
+<tr>
+<td>My Money journal</td>
+<td>Keep, optional</td>
+<td>Use a Personal tab and explicit recorded-balance labels</td>
+</tr>
+<tr>
+<td>Explore</td>
+<td>Promote and harden</td>
+<td>AI landing, bounded answers, manual browsing, area selection and clear source treatment</td>
+</tr>
+<tr>
+<td>Community</td>
+<td>Give each space a purpose</td>
+<td>Ordinary friend posts, member-only topic circles, optional place tips; explicit audience and moderation controls</td>
+</tr>
+<tr>
+<td>Create a group independently or while planning</td>
+<td>Keep and polish</td>
+<td>Start a familiar group without an event; preserve a chosen place when planning</td>
+</tr>
+<tr>
+<td>One place vote</td>
+<td>Small addition after core reliability</td>
+<td>New shared state with one vote per person and an organizer-confirmed decision</td>
+</tr>
+<tr>
+<td>Persistent AI plan history</td>
+<td>Later, deliberate work</td>
+<td>Current recent questions are not a complete durable assistant conversation</td>
+</tr>
+<tr>
+<td>Calls, story tray, videos, GIF/theme galleries</td>
+<td>De-emphasize</td>
+<td>Retain compatible history/settings during migration; stop giving them prime launch space</td>
+</tr>
+<tr>
+<td>Public stranger discovery / unsolicited DMs</td>
+<td>Defer</td>
+<td>Adds a separate acquisition, privacy and moderation problem</td>
+</tr>
+<tr>
+<td>Booking, provider-verified payments, stored-value wallet</td>
+<td>Defer</td>
+<td>New contracts and backend capabilities; a plan must never imply a reservation or transfer</td>
+</tr>
+<tr>
+<td>Lending, financial-data sales, paid access to debt history</td>
+<td>Omit</td>
+<td>They do not strengthen the initial group-outing job</td>
+</tr>
+</tbody></table>
+<p>This is a product simplification, not a recommendation to delete existing users’ data or break old deep links.</p>
+<h2>2. The complete experience</h2>
+<h3>A. First visit and invitation-first onboarding</h3>
+<p>A new person sees one promise: more time together, with less planning and repayment friction. Phone verification is followed by a display name. Photo selection is optional; receiving details, the diary and permissions wait until relevant.</p>
+<p>An invited person sees the inviter, group and non-sensitive plan preview first. After verification, they return to that invitation and join the correct group. They are not diverted to a generic homepage. Old chat and bills remain subject to existing visibility rules; a new member does not inherit past expenses.</p>
+<p>The current setup copy says a photo can be added later, while routing requires an avatar. Remove that inconsistency. Retain the existing destination-preserving authentication behavior. Setup (<code>mobile/lib/features/auth/setup.dart:60</code>), avatar redirect (<code>mobile/lib/router.dart:73</code>)</p>
+<p><strong>Acceptance:</strong> sign in on both NTC and Ncell, handle an incorrect/expired code, resend with a cooldown, recover from a delayed SMS and reach the original invitation. Contact and location denial must not block joining. Recovery needs a defined verification process, not just a support ticket.</p>
+<h3>B. Explore: an assistant that helps people decide</h3>
+<p>Give Explore two clear modes: Discover, with a prompt and concrete local starting points, and AI chat, with an ongoing planning conversation and history. Example: “A cozy momo place for four, under NPR 800 each.” Offer café, food, outdoors and things-to-do categories, saved places and the next group plan. Keep specialized categories available in search rather than showing every possible service on the first screen. A visible Explore Plus entry explains the optional larger AI allowance; history, plans and money remain free. Reopening an AI thread consumes no answer, while each successful new AI follow-up consumes one.</p>
+<p>For a useful answer, show a short recommendation, the assumptions being used, a small shortlist and clear actions: <strong>Refine, Save, View details, Plan with friends</strong>. Ask a follow-up only when it changes the result. A returning user should also see their unfinished plan or confirmation task without having to ask the assistant.</p>
+<p>Keep these sources distinct:</p>
+<ul>
+<li>Provider facts: name, address, opening information, review/rating counts and supported facilities.</li>
+<li>Jhamgat suggestions: why a kind of place might fit the group and possible activity sequence.</li>
+<li>User inputs: budget, date, group size and preferences.</li>
+<li>Unknowns: exact availability, current menu prices, reservation status or accessibility details not supplied by a reliable source.</li>
+</ul>
+<p>A budget is an estimate. “Open now” needs current source data. A distance calculation is not a travel time. Do not generate fake ratings or describe a venue as verified because it appeared in search.</p>
+<p>The existing backend already gives Claude search/detail tools and restricts displayed cards to tool-returned place IDs. Keep that foundation, but evaluate current Google terms for the exact data path. Google documents an explicit Maps Experience Agent Tools route for LLM grounding; ordinary Places data has separate attribution, storage and derived-content restrictions. An available tool does not establish that every use of Maps reviews in Claude is permitted. Explore assistant (<code>backend/src/main/java/np/groupexpenses/explore/ExploreAssistant.java:30</code>), <a href="https://cloud.google.com/maps-platform/terms/maps-service-terms">Maps service terms</a>, <a href="https://developers.google.com/maps/documentation/places/web-service/policies">Places policies</a></p>
+<p><strong>Minimum working release:</strong> English, Nepali and Romanized Nepali intent tests; manual city/area entry; 3–5 results; provider-linked details; saved place references; plan draft creation; report-answer control; a direct category-search fallback. Booking and general autonomous actions can wait.</p>
+<h3>C. Place → plan → people</h3>
+<p>A place page answers the practical group questions: where it is, approximate cost, information freshness, what is known about seating/facilities and how to check details. “Plan with friends” carries the place into an editable draft.</p>
+<p>The draft asks for a title, group, date/time and optional per-person budget. A person with no group can create one and continue. They review before posting. A plan is an invitation, not a reservation, and it creates no debt.</p>
+<p>The group sees one durable plan card with RSVP, location, budget and the next action. A lightweight place vote can settle a decision; the organizer explicitly adopts a result rather than a vote silently changing the destination. After the outing, the same plan links to bills and its summary.</p>
+<p>The current place-to-plan function stops with a toast if no eligible group exists. This is a high-priority activation fix. Place bridge (<code>mobile/lib/features/explore/places_ui.dart:140</code>)</p>
+<h3>D. Chats: polish what supports the outing</h3>
+<p>Keep familiar text/photo conversation, group membership, replies and the existing bill/plan cards. Put <strong>Chat, Plans and Bills</strong> inside a group. A compact attention strip should point to one relevant unresolved task rather than repeating several dashboards.</p>
+<p>Use chat for conversation, the plan for agreed details and the bill for money truth. A read tick is not an RSVP. A read notification is not an acknowledged share. A disappearing message must not remove a financial record. Existing advanced messaging can remain accessible, but avoid spending the next release competing on calls, stickers or theme quantity.</p>
+<h3>E. Add and split a bill</h3>
+<p>Step one captures title, actual total, who paid and optional receipt. A scan produces a reviewable draft. The user checks totals and tax treatment before continuing. Step two selects participants and equal/exact shares. A final review shows the total, payer, each share and audience.</p>
+<p>Reuse integer-paisa calculations, persistent drafts, idempotent requests and versioned history. If one person enters a bill paid by someone else, require the named payer’s approval. If a bill changes after payment activity, use the existing adjustment/acceptance flow; do not overwrite history. Add-bill flow (<code>mobile/lib/features/expenses/add_expense.dart:19</code>), ledger (<code>backend/src/main/java/np/groupexpenses/payment/Ledger.java:41</code>)</p>
+<p><strong>Acceptance examples:</strong> NPR 100 / 3 becomes 33.34 + 33.33 + 33.33; exact shares must equal the total; retries create one bill; a timeout keeps the draft and checks server status before retrying; receipt access is limited to the proper participants.</p>
+<h3>F. Pay, report, confirm and resolve</h3>
+<p>The sender reviews recipient name, amount, method, identifier/QR and bill context. They pay in their own bank/wallet app. Provide same-phone QR guidance only where the chosen payment app supports it. Returning to Jhamgat asks <strong>“Did you send the money?”</strong>; it must not assume success.</p>
+<p>A report records what was sent, method and optional reference/proof. It becomes <strong>“Awaiting Asha’s confirmation.”</strong> It remains outstanding while reserving that amount against another payment attempt. The recipient checks their account and chooses Received, Not received or Amount differs. Only confirmation reduces outstanding debt. Partial confirmations leave the remaining balance visible.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>User-facing meaning</th>
+<th>Next action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>To pay</td>
+<td>No confirmed repayment for this amount</td>
+<td>Review recipient and pay externally</td>
+</tr>
+<tr>
+<td>Reported</td>
+<td>Sender says money was sent</td>
+<td>Recipient checks; sender avoids a duplicate payment</td>
+</tr>
+<tr>
+<td>Confirmed</td>
+<td>Recipient acknowledged receipt</td>
+<td>Show receipt and remaining share</td>
+</tr>
+<tr>
+<td>Part paid</td>
+<td>Some amount is confirmed</td>
+<td>Show exact remaining amount</td>
+</tr>
+<tr>
+<td>Not received / amount differs</td>
+<td>A report is disputed</td>
+<td>Private explanation and auditable resolution</td>
+</tr>
+<tr>
+<td>Withdrawn / reversed</td>
+<td>A previous report or confirmation was corrected</td>
+<td>Retain history and recalculate explicitly</td>
+</tr>
+<tr>
+<td>Unknown submission result</td>
+<td>A network response was lost</td>
+<td>Check by request identity before retrying</td>
+</tr>
+</tbody></table>
+<p>Never flatten disputed claims into an ordinary waiting badge. Never clear a debt from a screenshot, app resume or client success flag. The source already models these distinctions; make the UI preserve them. Claim states (<code>backend/src/main/java/np/groupexpenses/payment/PaymentClaim.java:13</code>), claim service (<code>backend/src/main/java/np/groupexpenses/payment/ClaimService.java:108</code>)</p>
+<h3>G. Money: shared and private, side by side</h3>
+<p>Default to <strong>Shared</strong>: You owe, You’ll get back, and a short confirmation queue. Use separate amounts on a white canvas, a flat people ledger with initials and a direct payment-review row. Pending is a subset of outstanding—not an additional amount. Do not net balances across friends into an imaginary wallet balance.</p>
+<p><strong>Personal</strong> is an optional private diary, beside Shared in an underline tab bar. Show recorded account balances with last-checked dates, recent entries, a monthly spending view and a simple budget. Label these as manually recorded, not bank balances. Preserve the current Nepali calendar capability in implementation and test date boundaries and local formatting.</p>
+<p>Example: you pay a NPR 2,400 meal for four. Your spending is NPR 600; the other NPR 1,800 is a receivable, not personal consumption. When friends reimburse you, the cash account changes, but it is not new income. Paying back a previously recorded share is not another expense. Moving money between your own accounts is neither spending nor income. The current source-linking and journal logic is valuable here. Private diary semantics (<code>mobile/lib/features/money/my_money.dart:169</code>), source linking (<code>backend/src/main/java/np/groupexpenses/personal/SourceLinker.java:83</code>)</p>
+<h3>H. How friends pay you</h3>
+<p>Make this reachable from Money and Profile, and gently offer it after a user first pays for a group. Show one preferred method, optional alternatives and a preview of what a friend sees. Include provider, account-holder name, masked identifier and optional receiving QR.</p>
+<p>Retain recent Jhamgat authentication for changes and immutable destination snapshots on old payments. An uploaded QR means “Added by Bikash,” not “Bank verified.” Never ask for banking credentials. Fix Unicode-aware name matching: the current ASCII-only normalization can strip Nepali names to empty strings and suppress a mismatch warning. Receiving lifecycle (<code>backend/src/main/java/np/groupexpenses/profile/ProfileService.java:67</code>), name comparison (<code>backend/src/main/java/np/groupexpenses/profile/ProfileService.java:163</code>)</p>
+<h3>I. Community with a concrete purpose</h3>
+<p>Keep <strong>Friends / Circles / Saved</strong> within Community. Friends can share ordinary updates, questions, place tips or recaps; a place is optional. Named, member-only circles provide a home for shared-interest discussion. Show the audience explicitly, allow comments and keep Plan this contextual to relevant posts. Group chat remains the coordination space for plans and bills. Start with arrival statuses inside a plan, not a public map of friends. Any future precise location sharing requires separate, temporary consent and clear stop controls. The edition 04 specification describes the interaction and privacy details.</p>
+<p>Seed a small editorial collection and known-friend recommendations so a new user is not faced with an empty social network. Do not invent reviews or verified visits. Public local contributions are a later expansion with explicit opt-in, reporting, blocking and an owned moderation queue. Current posting is contact-based; a public local feed would be new product and backend work. Community visibility (<code>backend/src/main/java/np/groupexpenses/community/CommunityService.java:72</code>)</p>
+<p>Private spending, proof images and friend debt activity never become public recap content. If a merchant pays for a placement, label it visibly and keep sponsorship separate from the assistant’s claims about relevance. Google Play requires UGC reporting/blocking and moderation, and in-app reporting for AI-generated content. <a href="https://support.google.com/googleplay/android-developer/answer/9876937?hl=en">UGC policy</a>, <a href="https://support.google.com/googleplay/android-developer/answer/13985936?hl=en">AI content policy</a></p>
+<h2>3. Visual and interaction direction</h2>
+<p>Keep the recognizable Jhamgat mark and its Nepali identity. Design edition 04 uses white surfaces, restrained teal in discovery, clear Manrope typography and neutral financial rows. The welcome shows a compact group-plan example with brief entrance motion instead of a character animation. Money uses platform sans-serif, aligned figures and simple initials. Explore, Community and Money have distinct layouts within the shared system. A person should recognize a state from its words and icon, not color alone. See the companion design edition for complete tokens, new Explore flows, subscriptions, review timing and admin controls.</p>
+<table>
+<thead>
+<tr>
+<th>Token / behavior</th>
+<th>Proposed direction</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Primary</td>
+<td>Teal <code>#087F73</code> with white text</td>
+</tr>
+<tr>
+<td>Main surface</td>
+<td>White <code>#FFFFFF</code></td>
+</tr>
+<tr>
+<td>Secondary surface</td>
+<td>Mint <code>#E7F5F1</code></td>
+</tr>
+<tr>
+<td>Main text</td>
+<td>Deep ink <code>#182B2C</code></td>
+</tr>
+<tr>
+<td>Typography</td>
+<td>Manrope and the existing wordmark; platform sans-serif with tabular figures in Money</td>
+</tr>
+<tr>
+<td>Shape</td>
+<td>Restrained 7–13 px corners on revised surfaces; flat financial rows; little shadow inside the app</td>
+</tr>
+<tr>
+<td>Navigation</td>
+<td>Four labeled tabs; preserve scroll and draft state per tab</td>
+</tr>
+<tr>
+<td>Touch</td>
+<td>At least 44 logical px hit areas; physical-device verification</td>
+</tr>
+<tr>
+<td>Accessibility</td>
+<td>Contrast checked against actual surface; scalable text; labels, focus states and reduced motion</td>
+</tr>
+<tr>
+<td>Copy</td>
+<td>“Recorded balance,” “Awaiting confirmation,” “Price estimate,” “Only you”</td>
+</tr>
+</tbody></table>
+<p>The desktop frame is a review tool, not the proposed desktop production layout. The phone screens are the mobile concept. Visual assets and sample prices are illustrative. The live app needs licensed/provider-attributed place photography rather than the concept’s generated café.</p>
+<h2>4. What must be ready before broader acquisition</h2>
+<table>
+<thead>
+<tr>
+<th>Priority</th>
+<th>Finding / work</th>
+<th>Release evidence</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>P0</td>
+<td>Recheck supplied Ncell SMS failures and release configuration</td>
+<td>Real-device sign-in on target carriers; rate limits; no public debug-code path</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>Preserve ledger and permission invariants while moving screens</td>
+<td>Run existing ScenarioTest/MyMoneyTest and end-to-end role tests against staging</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>Fix no-group planning dead end</td>
+<td>First user goes from discovery to plan and invitation without losing context</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>Make release reproducible</td>
+<td>Commit/review deployed work, verify migrations, backup restore and rollback procedure</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Align Explore deadlines</td>
+<td>One bounded request budget, cancellation, recoverable status and category fallback</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Durable usage controls</td>
+<td>Atomic quota reservation, concurrency limit and global spend ceiling, not only alerts</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Complete Explore data lifecycle</td>
+<td>Explain clear-history semantics; verify export, deletion and provider retention restrictions</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Fix receiving-name localization</td>
+<td>Tests with Devanagari, mixed-script and blank/unknown QR holder names</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Manual/stale location handling</td>
+<td>Area selection without permission; do not silently present stale location as current</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>Community/account requirements</td>
+<td>Moderation owner, report/block behavior, external deletion resource and accurate disclosures</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Structured tips and one small vote</td>
+<td>Instrument plan conversion and repeat use before adding more social mechanics</td>
+</tr>
+</tbody></table>
+<p>The Explore server can perform several long model steps while the mobile request has a shorter overall timeout. Its AI quota checks count rows before saving the request result; simultaneous requests can pass the same check. Browse limits are in-memory. These are source-based reliability risks to address and test, not measured production incidents. Assistant limits (<code>backend/src/main/java/np/groupexpenses/explore/ExploreAssistant.java:28</code>), mobile timeout (<code>mobile/lib/core/api.dart:64</code>), quotas (<code>backend/src/main/java/np/groupexpenses/explore/ExploreController.java:75</code>)</p>
+<p>Account deletion must be discoverable in-app and through a web resource, with disclosed retained-data reasons. Do not present outstanding debts as a blanket prohibition on deletion. Verify how newly added Explore tables participate in export, deletion and retention. Deletion source (<code>backend/src/main/java/np/groupexpenses/user/MeController.java:201</code>), <a href="https://support.google.com/googleplay/android-developer/answer/10144311?hl=en">Google Play User Data policy</a></p>
+<h2>5. Go-to-market: one geography, real repeat groups</h2>
+<p>Start with existing <strong>3–8-person friend groups in Kathmandu Valley</strong>, especially the person who usually organizes the outing or pays first. This is a test cohort, not a proven market segment. Focus on everyday cafés, food, futsal and day activities rather than asking people to adopt a new super-app identity.</p>
+<p>The substitutes are strong. Splitwise provides shared expenses and paid extras; Google Maps already has shared place lists; local wallet/bank apps move money; existing messengers contain the friend graph. WhatsApp announced expanded event invitations and account-free invitation participation in November 2026, so generic chat and planning are insufficient differentiation. <a href="https://kb.splitwise.com/pro/what-is-splitwise-pro">Splitwise Pro</a>, <a href="https://support.google.com/maps/answer/7280933?hl=en-kh">Maps lists</a>, <a href="https://about.fb.com/news/2026/11/whatsapp-events-brings-people-together-beyond-the-group-chat/">Meta event announcement</a></p>
+<p>Nepal’s payment activity demonstrates familiar digital rails, not demand for Jhamgat. NRB’s mid-September–mid-October 2026 table reports approximately 78.1 million QR, 54.9 million wallet and 66.0 million mobile-banking transactions. These overlap and are not unique people or an addressable-market estimate. <a href="https://www.nrb.org.np/contents/uploads/2026/11/PSD_06.2083.pdf">NRB Asoj 2083 indicators</a></p>
+<h3>A 90-day learning plan</h3>
+<p>The following are proposed decision gates, not benchmarks. Report raw counts with percentages because small pilots are noisy.</p>
+<table>
+<thead>
+<tr>
+<th>Period</th>
+<th>Work</th>
+<th>Proposed gate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Days 1–30</td>
+<td>Interview 12 organizers; observe 10 existing groups; fix sign-in and the full plan/split/payment journey</td>
+<td>At least 8/10 organizers finish core tasks without coaching; zero unresolved money-integrity defects</td>
+</tr>
+<tr>
+<td>Days 31–60</td>
+<td>Expand to 30 groups across two recruiting networks; test useful invitations in existing messaging apps</td>
+<td>At least 40% of activated groups with a full 30-day window create a second real plan without founder prompting</td>
+</tr>
+<tr>
+<td>Days 61–90</td>
+<td>Interview 10 venues; test a small paid referral offer only if group repeat behavior holds</td>
+<td>Three venues agree to explicit paid pilots; two renew after seeing attributable results; user trust/completion does not deteriorate</td>
+</tr>
+</tbody></table>
+<p>This uses one consistent set of pilot gates for the mockup and handoff; the research notes contain alternative thresholds for discussion. Do not change the definition halfway through a cohort to improve a chart.</p>
+<p><strong>Activation:</strong> at least three genuine participating members and one shared plan or bill that another member responds to. <strong>Qualified outing:</strong> people acknowledge it happened and another participant reviews a shared expense, where one exists. Track no-cost outings separately. <strong>Repeat:</strong> a second real plan within 30 days among groups with a complete observation window, separating founder-prompted activity.</p>
+<p>Also track invitation-open → join conversion, time to first plan, place-selection → plan conversion, share-review completion, payment-report → recipient-confirmation time, dispute rate, crash-free core journeys and cost per activated/retained group. Downloads, AI messages and feed impressions are supporting metrics.</p>
+<p>For distribution, give the organizer immediate utility and a useful invitation to share. Run small opt-in demos through clubs, coworkers and sports organizers; these are potential channels, not existing partnerships. Test two short demonstrations: “Find three places under your budget, pick one, split once,” and “I sent it versus I received it.” Compare activated groups per channel. Avoid cash rewards for raw installs while learning whether the habit is real.</p>
+<h2>6. Revenue: charge for demonstrated value</h2>
+<p>Keep viewing balances, basic splitting, reporting/confirming repayments and accessing financial history free. A group product loses its loop if the invited friend must pay to understand a debt.</p>
+<table>
+<thead>
+<tr>
+<th>Revenue experiment</th>
+<th>Proposed offer</th>
+<th>What must be proven first</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Confirmed venue referral</td>
+<td>Hypothesis: NPR 50–100 per completed party visit, with a pilot cap</td>
+<td>Independent attribution, merchant agreement, duplicate/cancellation rules and useful demand</td>
+</tr>
+<tr>
+<td>Merchant promotion package</td>
+<td>Alternative hypothesis: NPR 1,500–3,000/month for clearly labeled local placement and aggregate results</td>
+<td>Venue renewal and user relevance; do not stack fees without extra value</td>
+</tr>
+<tr>
+<td>Explore Plus</td>
+<td>Current prototype hypothesis: NPR 199/month for 50 successful AI answers per subscription month</td>
+<td>Measured cost, repeat usage, willingness to pay and valid digital billing eligibility</td>
+</tr>
+</tbody></table>
+<p>The current offer charges only for a larger AI-answer allowance. Conversation history, saved places, group plans and financial records remain free. Do not move existing receipt scanning behind a new paywall without a migration decision. Richer trip organization or advanced exports are possible later experiments, not benefits promised by this mockup. A paid tier must not lock someone out of an existing financial obligation.</p>
+<p><strong>Important eligibility dependency:</strong> Google’s current table supports Nepal developer registration but not merchant registration. The actual developer entity and payments profile were not verified. Resolve the applicable setup and Play billing requirements before promising subscriptions; the friend-payment wallet flow is not an approved workaround for selling digital features. <a href="https://support.google.com/googleplay/android-developer/answer/9306917?hl=en">Country table</a>, <a href="https://support.google.com/googleplay/android-developer/answer/9858738?hl=en">Payments policy</a></p>
+<h3>Transparent unit economics</h3>
+<p>Illustration, not a forecast: <strong>1,000 active groups × 2 outings/month × 20% partner visits × NPR 75 = NPR 30,000 gross monthly referral revenue.</strong> Every input needs evidence. Five merchants paying NPR 2,000 each would produce NPR 10,000 gross; that is an alternative scenario, not revenue to assume on top automatically.</p>
+<p>Deduct API usage, SMS, infrastructure, storage, moderation/support, merchant sales/service time, disputes/credits, taxes and applicable store/payment costs. Measure contribution per completed outing and per retained group before buying significant traffic.</p>
+<p>A sample discovery workload illustrates why AI limits matter: one Text Search Enterprise request ($0.035), three Place Details Enterprise requests (3 × $0.020), and 3,000 input/600 output Sonnet 5.5 tokens at the retrieved $2/$10 per million rates ($0.012) total <strong>$0.107 per session</strong> at initial marginal paid rates. This ignores free allowances, retries, photos, other tools, hosting, SMS and tax. It is not a measurement of the current implementation. A permitted Maps grounding route may have different economics. Recheck pricing and available models before implementation. <a href="https://developers.google.com/maps/billing-and-pricing/pricing">Maps pricing</a>, <a href="https://platform.claude.com/docs/en/about-claude/pricing">Claude pricing</a></p>
+<p>Use field masks tied to the UI, fetch details on interaction, cap tool calls and retries, and maintain a global spend ceiling. “Open now,” ratings and reviews can change the Maps SKU. Cache only what the provider terms allow. The right metric is cost per useful plan, not cost per impressive answer. <a href="https://developers.google.com/maps/documentation/places/web-service/data-fields">Places fields and SKUs</a></p>
+<h2>7. Implementation order and handoff</h2>
+<ol>
+<li><strong>Baseline and trust:</strong> document the current production build/configuration, review uncommitted work, run staging money/permission tests and measure authentication/provider latency. Fix the release blockers above.</li>
+<li><strong>Navigation and design system:</strong> introduce the four destinations and reusable tokens/components behind a feature flag. Redirect existing Home/Dashboard/Profile/Money links to compatible destinations. Preserve history and drafts.</li>
+<li><strong>Core journey:</strong> promote Explore, add create-group-and-continue, simplify plan cards, unify bill/claim states and promote receiving details. Keep established services wherever possible.</li>
+<li><strong>Private Money polish:</strong> expose Shared/Personal, preserve source-linked accounting, add clear reconciliation status and complete migration checks for existing journals.</li>
+<li><strong>Focused Community:</strong> ship ordinary friend posts and a small moderated circle pilot, with optional place tips and editorial collections. Add public participation only after audience controls and moderation are working.</li>
+<li><strong>Pilot and learn:</strong> compare task completion and repeat groups against the old journey, then decide whether a vote, premium tool or merchant referral solves an observed problem.</li>
+</ol>
+<p>Do not promise a calendar estimate until team capacity and production debt are known. The 90-day schedule is a learning/rollout plan, not a guaranteed engineering completion estimate.</p>
+<h3>Prototype coverage and limits</h3>
+<p>The original 45 routes, now extended to 68, cover onboarding/invitation, AI exploration and conversation history, browse/detail/save/area selection, chats, plan creation/RSVP/voting, receipt review, equal/exact splits, bill review, external payment handoff, report/pending/recipient confirmation/dispute, shared Money, private records/accounts/budget, receiving details, community creation/detail, profile/privacy/attention and eight recovery-state variants.</p>
+<p>Local interactions demonstrate form validation, plan creation, saved state, AI threads and follow-ups, friend chat messages, exact/equal arithmetic, payment reports and explicit recipient confirmation, partial repayments, private records, transfers, balance checks and Unicode receiving names. Role switching is a visible prototype-only control. Production must enforce permissions server-side.</p>
+<p>Provider calls, real SMS, invitations, moderation, bank-app launches, QR validation, file upload persistence, account deletion and exports of live data are not implemented by this prototype. Advanced settings and historical feature migrations are specified rather than rebuilt in the concept. Refreshing/resetting returns to sample data; no live user records are changed.</p>
+<p>See <a href="review/verification.json">local prototype verification</a> for the exact interaction and responsive checks performed. Those results do not certify the production app. The most useful next review is to have an organizer and an invited friend each complete the prototype without guidance, then prioritize the steps where they hesitate.</p>
+<h2>Supporting evidence</h2>
+<ul>
+<li><a href="evidence/implementation.html">Implementation audit and source references</a></li>
+<li><a href="evidence/market.html">Market, distribution and revenue research</a></li>
+<li><a href="evidence/platform.html">Platform, source attribution and trust research</a></li>
+<li><a href="index.html">Interactive prototype</a></li>
+</ul>
+</main></body></html>

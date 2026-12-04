@@ -79,12 +79,35 @@ public final class CommunityEntities {
         private Long id;
         private Long postId;
         private Long authorId;
-        @Column(length = 1000, nullable = false)
+        @Column(length = 1000)
         private String body;
         @Column(nullable = false)
         private Instant createdAt = Instant.now();
         private Instant deletedAt;
         private Instant hiddenAt;
+        /** The top-level comment this replies to (replies are one level deep, like Facebook). */
+        private Long parentId;
+        /** Whose comment was answered, when replying to a reply. */
+        private Long replyToUserId;
+        private Long imageFileId;
+        @Column(length = 512)
+        private String gif;
+        @Column(length = 32)
+        private String sticker;
+    }
+
+    @Entity(name = "CommentReaction")
+    @Table(name = "comment_reaction", uniqueConstraints = @UniqueConstraint(name = "uk_comment_reaction_comment_id_user_id", columnNames = {"commentId", "userId"}))
+    @Getter @Setter @NoArgsConstructor
+    public static class CommentReaction {
+        @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Long id;
+        private Long commentId;
+        private Long userId;
+        @Column(length = 16, nullable = false)
+        private String emoji;
+        @Column(nullable = false)
+        private Instant createdAt = Instant.now();
     }
 
     @Entity(name = "PostAudience")
@@ -161,6 +184,18 @@ public final class CommunityEntities {
     public interface PostCommentRepository extends JpaRepository<PostComment, Long> {
         List<PostComment> findByPostIdAndDeletedAtIsNullOrderByIdAsc(Long postId);
 
+        List<PostComment> findByParentIdAndDeletedAtIsNull(Long parentId);
+
+        List<PostComment> findByImageFileId(Long imageFileId);
+
         long countByAuthorIdAndCreatedAtAfter(Long authorId, Instant after);
+    }
+
+    public interface CommentReactionRepository extends JpaRepository<CommentReaction, Long> {
+        List<CommentReaction> findByCommentIdIn(Collection<Long> commentIds);
+
+        List<CommentReaction> findByCommentIdOrderByIdDesc(Long commentId);
+
+        Optional<CommentReaction> findByCommentIdAndUserId(Long commentId, Long userId);
     }
 }

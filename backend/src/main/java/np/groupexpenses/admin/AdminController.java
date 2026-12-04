@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import np.groupexpenses.admin.AdminRepos.AdminAuditRepository;
 import np.groupexpenses.admin.AdminRepos.AdminUserRepository;
 import np.groupexpenses.expense.Expense;
-import np.groupexpenses.sms.SmsLog;
 import np.groupexpenses.support.SupportEntities.ContentReport;
 import np.groupexpenses.support.SupportEntities.SupportTicket;
 import org.flywaydb.core.Flyway;
@@ -29,7 +28,7 @@ import java.time.Duration;
 import java.util.*;
 import java.util.stream.Stream;
 
-/** Dashboard, sign-in, own account, SMS log, audit log and system status. */
+/** Dashboard, sign-in, own account, audit log and system status. */
 @Controller
 @RequestMapping("/admin")
 @RequiredArgsConstructor
@@ -93,21 +92,7 @@ public class AdminController {
         admins.save(u);
         audit.log("PASSWORD_CHANGED", "ADMIN", u.getId(), null);
         flash.addFlashAttribute("ok", "Password changed.");
-        return "redirect:/admin";
-    }
-
-    // ---- SMS log ----
-
-    @GetMapping("/sms")
-    public String sms(@RequestParam(required = false) String q, @RequestParam(required = false) String status,
-                      @RequestParam(defaultValue = "0") int page, Model model) {
-        AdminQueries.Filter f = new AdminQueries.Filter()
-                .and("s.phone like :q", "q", q == null || q.isBlank() ? null : "%" + q.trim() + "%")
-                .and("s.status = :st", "st", status);
-        model.addAttribute("page", this.q.page(SmsLog.class, "s", "from SmsLog s" + f.where(), "s.id desc", f.params(), page));
-        model.addAttribute("q", q);
-        model.addAttribute("status", status);
-        return "admin/sms";
+        return "redirect:" + u.home();
     }
 
     // ---- Audit log ----

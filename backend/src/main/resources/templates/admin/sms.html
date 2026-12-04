@@ -1,35 +1,136 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('SMS log', ~{::main}, 'sms')}">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{admin/layout :: page('SMS', ~{::main}, 'sms')}">
 <body>
 <main>
-  <div class="head"><div><h1>SMS log</h1>
-    <p class="muted">Every text message the app sends. Until Sparrow SMS is connected, messages are only logged here (status "Logged").</p></div></div>
-  <form id="filters" class="filters" method="get" th:action="@{/admin/sms}">
-    <input type="search" name="q" th:value="${q}" placeholder="Phone number" aria-label="Phone">
-    <select name="status" data-autosubmit aria-label="Status">
-      <option value="">Any status</option>
-      <option value="LOGGED" th:selected="${status == 'LOGGED'}">Logged (not sent)</option>
-      <option value="SENT" th:selected="${status == 'SENT'}">Sent</option>
-      <option value="FAILED" th:selected="${status == 'FAILED'}">Failed</option>
-    </select>
-    <button class="btn" type="submit">Search</button>
+  <link rel="stylesheet" th:href="@{/admin/assets/sms.css}">
+  <script th:src="@{/admin/assets/sms.js}" defer></script>
+
+  <div class="head"><div><h1>SMS</h1>
+    <p class="muted">Text one person or thousands through Sparrow SMS. Messages arrive from <b>TheAlert</b>.</p></div></div>
+  <nav class="sms-tabs">
+    <a class="on" th:href="@{/admin/sms}">Send</a>
+    <a th:href="@{/admin/sms/log}">Delivery log</a>
+  </nav>
+
+  <div class="notice bad" th:if="${!live}">Sparrow SMS isn't configured on this server (SPARROW_TOKEN), so nothing can be sent.</div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="l">Gateway</div>
+      <div class="v sms-status" th:classappend="${live and credit != null and credit.ok} ? 'up' : 'down'">
+        <i></i><span th:text="${live and credit != null and credit.ok} ? 'Live' : (${live} ? 'Unreachable' : 'Off')">Live</span></div>
+      <div class="s">Sparrow SMS · TheAlert</div>
+    </div>
+    <div class="kpi" th:classappend="${credit != null and credit.ok and credit.credits != null and T(java.lang.Double).parseDouble(credit.credits) < 500} ? 'alert'">
+      <div class="l">Credits left</div>
+      <div class="v" id="credits" th:attr="data-credits=${credit != null and credit.ok ? credit.credits : ''}"
+           th:text="${credit != null and credit.ok and credit.credits != null} ? ${#numbers.formatInteger(T(java.lang.Double).parseDouble(credit.credits), 1, 'COMMA')} : '—'">5,000</div>
+      <div class="s" th:if="${credit != null and credit.ok and credit.consumed != null}"
+           th:text="${#numbers.formatInteger(T(java.lang.Double).parseDouble(credit.consumed), 1, 'COMMA')} + ' used so far'">0 used</div>
+      <div class="s" th:if="${credit != null and !credit.ok}" th:text="${credit.message}"></div>
+    </div>
+    <a class="kpi" th:href="@{/admin/sms/log(status='SENT')}"><div class="l">Sent today</div><div class="v" th:text="${sentToday}">0</div><div class="s">numbers delivered to Sparrow</div></a>
+    <a class="kpi" th:href="@{/admin/sms/log(status='FAILED')}" th:classappend="${failedToday > 0} ? 'alert'">
+      <div class="l">Failed today</div><div class="v" th:text="${failedToday}">0</div><div class="s">open the log for reasons</div></a>
+  </div>
+
+  <form id="sms-form" method="post" th:action="@{/admin/sms}" class="sms-grid"
+        th:attr="data-max-chars=${maxChars},data-max-recipients=${maxRecipients},data-users=${usersWithPhone}">
+    <input type="hidden" name="mode" id="mode" value="single">
+    <div class="card sms-compose">
+      <div class="seg" role="tablist" aria-label="Send to">
+        <button type="button" class="on" data-mode="single" role="tab">Single SMS</button>
+        <button type="button" data-mode="bulk" role="tab">Bulk SMS</button>
+      </div>
+
+      <section data-pane="single">
+        <label for="to">Mobile number</label>
+        <div class="phone-in"><span>+977</span>
+          <input id="to" type="text" name="to" inputmode="numeric" autocomplete="off" placeholder="98XXXXXXXX" th:value="${to}"></div>
+        <p class="small hint" id="to-hint">Any Nepali mobile: NTC, Ncell or Smart.</p>
+      </section>
+
+      <section data-pane="bulk" hidden>
+        <div sec:authorize="hasRole('SUPPORT')" class="notice wait">Only super admins and SMS senders can send bulk SMS.</div>
+        <div class="audience">
+          <label class="opt"><input type="radio" name="audience" value="list" checked>
+            <span><b>Paste or import numbers</b><small>From a list, Excel or a CSV file</small></span></label>
+          <label class="opt" sec:authorize="hasRole('SUPER_ADMIN')"><input type="radio" name="audience" value="users">
+            <span><b>All Jhamgat users</b><small><span th:text="${usersWithPhone}">0</span> active accounts with a number</small></span></label>
+        </div>
+        <div id="list-pane">
+          <div class="row-between">
+            <label for="numbers">Numbers</label>
+            <span class="tools">
+              <label class="btn ghost small file-btn">Import CSV / TXT<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain"></label>
+              <button type="button" class="btn ghost small" id="clean">Remove invalid &amp; duplicates</button>
+            </span>
+          </div>
+          <textarea id="numbers" name="numbers" class="mono" rows="6" placeholder="9812345678, 9801234567&#10;one per line, or separated by commas"></textarea>
+          <div class="chips" id="num-stats">
+            <span class="chip ok"><b id="n-valid">0</b> valid</span>
+            <span class="chip bad"><b id="n-invalid">0</b> invalid</span>
+            <span class="chip"><b id="n-dupe">0</b> duplicates</span>
+          </div>
+          <p class="small sms-err" id="invalid-list"></p>
+        </div>
+      </section>
+
+      <div class="row-between msg-head">
+        <label for="message">Message</label>
+        <select id="template" aria-label="Insert a template">
+          <option value="">Templates…</option>
+          <option value="Namaste! Jhamgat has a new update with new features. Update from Play Store: https://play.google.com/store/apps/details?id=np.jhamgat.app">App update</option>
+          <option value="Namaste! Split bills, track who owes what and settle up with friends on Jhamgat. Download free: https://play.google.com/store/apps/details?id=np.jhamgat.app">Invite to Jhamgat</option>
+          <option value="Jhamgat will be under maintenance tonight from 11 PM to 12 AM. Sorry for the trouble. - Team Jhamgat">Maintenance notice</option>
+          <option value="Namaste! Thank you for contacting Jhamgat support. Your issue has been resolved. - Team Jhamgat">Support follow-up</option>
+        </select>
+      </div>
+      <textarea id="message" name="message" rows="6" required th:maxlength="${maxChars}" placeholder="Write your message…"></textarea>
+      <div class="meter-row">
+        <span id="m-chars">0</span> characters · <span id="m-parts">0</span> SMS each · <span id="m-enc">Plain text</span>
+        <span class="right small muted" id="m-left"></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" id="m-bar"></div></div>
+      <p class="small muted">Nepali (Unicode) and emoji messages use 70 characters per SMS; plain English uses 160.</p>
+    </div>
+
+    <aside class="sms-side">
+      <div class="phone">
+        <div class="phone-top"><span class="dot"></span><b>TheAlert</b><small>Text message</small></div>
+        <div class="phone-body"><div class="bubble" id="preview">Your message will appear here.</div>
+          <small class="when">now</small></div>
+      </div>
+      <div class="card summary">
+        <h2>Summary</h2>
+        <dl>
+          <dt>Recipients</dt><dd id="s-rec">0</dd>
+          <dt>SMS per person</dt><dd id="s-parts">0</dd>
+          <dt>Credits needed</dt><dd id="s-cost">0</dd>
+          <dt>Credits after</dt><dd id="s-after">—</dd>
+        </dl>
+        <p class="small sms-err" id="s-warn"></p>
+        <button class="btn send" type="submit" id="send" th:disabled="${!live}">Send SMS</button>
+        <p class="small muted center">You'll be asked to confirm. Texts can't be recalled once sent.</p>
+      </div>
+    </aside>
   </form>
+
   <div class="card flush">
+    <h2>Recent sends</h2>
     <div class="table-wrap"><table>
-      <thead><tr><th>When</th><th>Phone</th><th>Purpose</th><th>Message</th><th>Provider</th><th>Status</th></tr></thead>
+      <thead><tr><th>When</th><th>By</th><th>Type</th><th>Details</th></tr></thead>
       <tbody>
-      <tr th:each="s : ${page.items}">
-        <td class="nowrap" th:text="${@fmt.time(s.createdAt)}">–</td>
-        <td class="mono" th:text="${s.phone}">+977</td>
-        <td th:text="${@fmt.label(s.purpose)}">Login</td>
-        <td><span th:text="${s.message}">Message</span><div class="small" th:if="${s.error}" th:text="${s.error}"></div></td>
-        <td th:text="${@fmt.label(s.provider)}">Log only</td>
-        <td><span th:replace="~{admin/parts :: badge(${s.status})}">Logged</span></td>
+      <tr th:each="a : ${campaigns}">
+        <td class="nowrap" th:text="${@fmt.time(a.createdAt)}">–</td>
+        <td th:text="${a.adminUsername}">admin</td>
+        <td><span class="badge" th:classappend="${a.action == 'SMS_BULK'} ? 'teal'" th:text="${a.action == 'SMS_BULK'} ? 'Bulk' : 'Single'">Single</span></td>
+        <td th:text="${a.detail}">details</td>
       </tr>
-      <tr th:if="${page.items.isEmpty()}"><td colspan="6" class="empty">No messages.</td></tr>
+      <tr th:if="${campaigns.isEmpty()}"><td colspan="4" class="empty">Nothing sent from the admin panel yet.</td></tr>
       </tbody>
     </table></div>
-    <div th:replace="~{admin/parts :: pager(${page})}"></div>
   </div>
 </main>
 </body>

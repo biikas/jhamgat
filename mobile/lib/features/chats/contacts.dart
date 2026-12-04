@@ -24,6 +24,9 @@ class PhoneContact {
 class ContactBook {
   static (List<PhoneContact>, List<PhoneContact>)? _cache;
 
+  /// Forget the cached match (after a contact was added), so the next [load] reads the address book again.
+  static void reset() => _cache = null;
+
   /// Nepali mobiles only, as 10 digits (98XXXXXXXX), so the same person isn't listed twice.
   static String? _key(String raw) {
     var d = raw.replaceAll(RegExp(r'[^0-9]'), '');

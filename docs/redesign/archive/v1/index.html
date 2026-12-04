@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123e35">
+  <title>Jhamgat — A little less planning. A lot more together.</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="review-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#explore"><img src="assets/logo.png" alt=""><span>Jhamgat<span class="brand-sub">THE NEXT CHAPTER</span></span></a>
+    <div class="sidebar-label">PRODUCT DESIGN · V1</div>
+    <button class="view-button active" data-view="prototype"><span data-icon="Compass"></span>Interactive prototype</button>
+    <button class="view-button" data-view="journey"><span data-icon="ArrowRight"></span>The complete journey</button>
+    <button class="view-button" data-view="strategy"><span data-icon="TrendingUp"></span>Launch & revenue</button>
+    <a class="view-button" style="text-decoration:none" href="screens.html"><span data-icon="LayoutGrid"></span>All screens at a glance</a>
+    <div class="sidebar-label screen-heading">EXPLORE THE SCREENS <span id="screen-count"></span></div>
+    <nav id="catalog" aria-label="Prototype screens"></nav>
+    <div class="sidebar-footer"><span class="tiny-dot"></span>Local concept · no live transactions<br><span>Prepared for Jhamgat · December 2026</span></div>
+  </aside>
+  <main class="workspace">
+    <header class="review-header"><div class="review-breadcrumb">JHAMGAT <span>/</span> PRODUCT REIMAGINED</div><div class="header-actions"><button id="reset-demo" class="small-button"><span data-icon="RefreshCw"></span>Reset demo</button><button id="notes-toggle" class="small-button"><span data-icon="FileText"></span>Design notes</button></div></header>
+    <div class="mobile-controls"><select id="mobile-screen" aria-label="Choose a prototype screen"></select><button class="small-button" data-view="journey">Journey</button><button class="small-button" data-view="strategy">Strategy</button></div>
+    <div id="prototype-view">
+      <section class="review-intro"><div><div class="eyebrow">GOOD COMPANY. GREAT PLANS.</div><h1>Life happens<br><em>when we get together.</em></h1><p>Find your place. Bring your people. Make the money part easy.</p></div><div class="concept-stamp"><span>01</span><div>ONE CONNECTED JOURNEY<br>Four clear destinations</div></div></section>
+      <div class="stage">
+        <div class="phone-column"><div class="device-label"><span class="tiny-dot"></span><span id="screen-label">Explore / Your daily starting point</span><span>ANDROID</span></div><div class="phone" id="phone"><div class="statusbar"><b>9:41</b><span><span data-icon="WifiOff" class="hidden"></span>▂▄▆ <b>▰</b></span></div><div id="app"></div><div id="toast" role="status" aria-live="polite"></div><div class="gesture-bar"></div></div><p class="demo-caption">Interactive concept. Demo people, places, prices & balances.<br>AI, SMS, maps and payment apps are simulated.</p></div>
+        <aside id="design-notes" class="design-notes"></aside>
+      </div>
+    </div>
+    <div id="journey-view" hidden></div>
+    <div id="strategy-view" hidden></div>
+    <footer class="review-footer">Designed around one useful habit: getting together. <span>JHAMGAT / 2026</span></footer>
+  </main>
+</div>
+<script src="assets/icons.js"></script><script src="app.js"></script>
+</body>
+</html>

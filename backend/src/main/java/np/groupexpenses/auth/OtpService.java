@@ -16,8 +16,8 @@ import java.util.Map;
 
 /**
  * One-time codes for sign-in, re-authentication and phone change.
- * SMS delivery is an integration dependency (Sparrow SMS / Aakash SMS); until wired, codes are logged
- * and, in the dev profile only, returned in the response.
+ * Codes go out by SMS through Sparrow when it is configured; otherwise they are only logged (and, in the dev
+ * profile, returned in the response).
  */
 @Slf4j
 @Service
@@ -35,9 +35,25 @@ public class OtpService {
     @Value("${app.otp.expose-in-response:false}")
     private boolean exposeCode;
 
-    /** When set (e.g. 123456), every code is this value. Temporary until real SMS delivery is connected. */
+    /**
+     * A fixed code (e.g. 123456). While SMS is not live it applies to every phone; once Sparrow is live it applies
+     * only to {@link #fixedCodePhones} (the Play Store reviewer's test number), and no SMS is sent to those.
+     */
     @Value("${app.otp.fixed-code:}")
     private String fixedCode;
+
+    /** Comma-separated E.164 numbers that keep the fixed code when SMS is live. */
+    @Value("${app.otp.fixed-code-phones:}")
+    private String fixedCodePhones;
+
+    private boolean usesFixedCode(String phone) {
+        if (fixedCode == null || !fixedCode.matches("\\d{6}")) return false;
+        if (!sms.isLive()) return true;
+        for (String p : fixedCodePhones.split(",")) {
+            if (!p.isBlank() && p.trim().equals(phone)) return true;
+        }
+        return false;
+    }
 
     /** Normalises Nepali mobile numbers to E.164 (+977 9XXXXXXXXX). */
     public static String normalisePhone(String raw) {
@@ -72,7 +88,8 @@ public class OtpService {
                         Map.of("retryAfterSeconds", RESEND_COOLDOWN_SECONDS - since));
             }
         }
-        String code = fixedCode != null && fixedCode.matches("\\d{6}") ? fixedCode : Hashing.randomDigits(6);
+        boolean fixed = usesFixedCode(phone);
+        String code = fixed ? fixedCode : Hashing.randomDigits(6);
         OtpChallenge c = new OtpChallenge();
         c.setPhone(phone);
         c.setPurpose(purpose);
@@ -80,8 +97,12 @@ public class OtpService {
         c.setCodeHash(Hashing.sha256(phone + ":" + code));
         c.setExpiresAt(now.plusSeconds(CODE_TTL_SECONDS));
         challenges.save(c);
-        sms.send(phone, "Your Jhamgat code is " + code + ". It expires in " + (CODE_TTL_SECONDS / 60)
-                + " minutes. Don't share it with anyone.", purpose);
+        if (fixed && sms.isLive()) {
+            log.info("Fixed-code test number {} signed in for {}; no SMS sent", phone, purpose);
+        } else {
+            sms.send(phone, "Your Jhamgat code is " + code + ". It expires in " + (CODE_TTL_SECONDS / 60)
+                    + " minutes. Don't share it with anyone.", purpose);
+        }
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("phone", phone);

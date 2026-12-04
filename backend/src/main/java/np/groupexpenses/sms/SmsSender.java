@@ -1,10 +1,12 @@
 package np.groupexpenses.sms;
 
 /**
- * Sends a text message. The current implementation ({@link LogOnlySmsSender}) only records it in sms_log.
- * To go live, add a Sparrow SMS implementation (mark it @Primary or make LogOnlySmsSender conditional) that
- * calls the provider and updates the same log row with status SENT/FAILED and the provider reference.
+ * Sends a text message and records it in sms_log. {@link SparrowSmsSender} delivers through Sparrow SMS when
+ * app.sms.sparrow.token is set, and otherwise only logs the message.
  */
 public interface SmsSender {
     void send(String phone, String message, String purpose);
+
+    /** True when messages really go out (a provider is configured), false when they are only logged. */
+    default boolean isLive() { return false; }
 }

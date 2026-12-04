@@ -68,6 +68,7 @@ class _Sidebar extends StatelessWidget {
     ('/groups', Icons.chat_bubble_rounded, 'Chats', C.chat),
     ('/dashboard', Icons.space_dashboard_rounded, 'Dashboard', C.accent),
     ('/money', Icons.account_balance_wallet_rounded, 'My Money', Color(0xFF3B5BDB)),
+    ('/explore', Icons.auto_awesome_rounded, 'Explore places', Color(0xFFFF7A1A)),
     ('/activity', Icons.notifications_rounded, 'Activity', C.activity),
     ('/profile', Icons.person_rounded, 'Profile & settings', C.profile),
   ];
@@ -112,7 +113,7 @@ class _Sidebar extends StatelessWidget {
             color: color,
             active: _active(path),
             badge: path == '/activity' ? s.waitingCount : path == '/groups' ? s.unreadCount : 0,
-            onTap: () => path == '/money' ? router.push(path) : router.go(path),
+            onTap: () => path == '/money' || path == '/explore' ? router.push(path) : router.go(path),
           ),
         const Divider(height: 28),
         _NavItem(icon: Icons.group_add_rounded, label: 'New group', color: C.groups, onTap: () => router.push('/chats/new-group')),

@@ -153,6 +153,45 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   String _h(int h) => h == 0 ? '12 AM' : h < 12 ? '$h AM' : h == 12 ? '12 PM' : '${h - 12} PM';
 }
 
+/// Who sees my phone number: people I share a chat or group with (like WhatsApp), or nobody.
+class _PhoneVisibility extends StatefulWidget {
+  @override
+  State<_PhoneVisibility> createState() => _PhoneVisibilityState();
+}
+
+class _PhoneVisibilityState extends State<_PhoneVisibility> {
+  bool saving = false;
+
+  Future<void> _set(String v) async {
+    setState(() => saving = true);
+    try {
+      final me = await apiOf(context).put('/api/me', {'phoneVisibility': v});
+      if (mounted) sessionOf(context).setMe(Map<String, dynamic>.from(me));
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cur = sessionOf(context).me?['phoneVisibility'] ?? 'CHATS';
+    return AppCard(gap: 0, padding: const EdgeInsets.symmetric(vertical: 4), children: [
+      for (final (v, t, sub) in const [
+        ('CHATS', 'My chats and groups', 'People you share a chat or group with'),
+        ('NOBODY', 'Nobody', 'Friends can still message you and pay you here'),
+      ])
+        ListTile(
+          leading: Icon(v == cur ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: v == cur ? C.accent : C.text2),
+          onTap: saving || v == cur ? null : () => _set(v),
+          title: Text(t, style: T.body.copyWith(fontWeight: FontWeight.w600)),
+          subtitle: Text(sub, style: T.cap),
+        ),
+    ]);
+  }
+}
+
 /// U02 · Privacy: what others see, blocked people, report. Blocking hides messages, never bills.
 class PrivacyScreen extends StatefulWidget {
   const PrivacyScreen({super.key});
@@ -177,14 +216,18 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             for (final (t, s) in const [
               ('Group members', 'Your name, the bills you share, your payment details if you add them'),
               ('Only you and the other person', 'Payment reports, proofs and confirmations'),
-              ('Nobody else', 'Your phone number is used to sign in and isn\'t shown in chats'),
             ])
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(t, style: T.body.copyWith(fontWeight: FontWeight.w600)), Text(s, style: T.cap)]),
           ]),
           const Gap(16),
+          const SectionLabel('Who can see my phone number'),
+          _PhoneVisibility(),
+          const Gap(6),
+          Text('People who can see your number can save it to their phone\'s contacts. Jhamgat never shows it to strangers or in posts.', style: T.cap),
+          const Gap(16),
           SectionLabel('Blocked people · ${blocks.length}'),
           if (blocks.isEmpty)
-            Text('You haven\'t blocked anyone. Block someone from a group\'s member list.', style: T.cap)
+            Text('You haven\'t blocked anyone. To block someone, open their profile from a chat or a group\'s member list.', style: T.cap)
           else
             AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
               for (final b in blocks)

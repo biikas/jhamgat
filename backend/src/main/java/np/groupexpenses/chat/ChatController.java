@@ -263,6 +263,27 @@ public class ChatController {
         return list.stream().filter(x -> x.getId() > cleared && !gone.contains(x.getId())).toList();
     }
 
+    /** Who reacted to a message and with what, newest first (WhatsApp's reaction list). Any member of the chat can ask. */
+    @GetMapping("/messages/{id}/reactions")
+    public List<Map<String, Object>> reactors(@Auth Long userId, @PathVariable Long id) {
+        Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
+        access.requireActive(m.getGroupId(), userId);
+        List<Reaction> list = reactions.findByMessageIdOrderByIdDesc(id);
+        Map<Long, np.groupexpenses.user.UserSummary> people = users.summaries(list.stream().map(Reaction::getUserId).toList());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Reaction r : list) {
+            if (!people.containsKey(r.getUserId())) continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("emoji", r.getEmoji());
+            row.put("user", people.get(r.getUserId()));
+            row.put("mine", r.getUserId().equals(userId));
+            out.add(row);
+        }
+        // Your own reactions first, like WhatsApp ("You · Tap to remove").
+        out.sort(Comparator.comparing(x -> !(Boolean) x.get("mine")));
+        return out;
+    }
+
     @PostMapping("/messages/{id}/reactions")
     public Map<String, Object> react(@Auth Long userId, @PathVariable Long id, @RequestBody React in) {
         Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));

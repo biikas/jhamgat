@@ -35,7 +35,7 @@ public class AdminLoginEvents implements AuthenticationSuccessHandler, Authentic
         u.setLastLoginAt(Instant.now());
         admins.save(u);
         audit.log(u.getId(), u.getUsername(), "SIGN_IN", "ADMIN", u.getId(), null);
-        res.sendRedirect(req.getContextPath() + (u.isMustChangePassword() ? "/admin/account/password" : "/admin"));
+        res.sendRedirect(req.getContextPath() + (u.isMustChangePassword() ? "/admin/account/password" : u.home()));
     }
 
     @Override

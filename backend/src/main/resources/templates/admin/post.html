@@ -51,7 +51,7 @@
       <tr th:each="c : ${comments}">
         <td class="nowrap" th:text="${@fmt.time(c.createdAt)}">–</td>
         <td><a th:replace="~{admin/parts :: user(${users}, ${c.authorId})}">Name</a></td>
-        <td class="pre" th:text="${c.body}">Comment</td>
+        <td class="pre" th:text="${(c.parentId != null ? '↳ reply: ' : '') + (c.body ?: (c.gif != null ? '[GIF]' : (c.sticker != null ? '[Sticker]' : '[Photo]')))}">Comment</td>
         <td>
           <span class="badge" th:if="${c.deletedAt != null}">Deleted</span>
           <span class="badge bad" th:if="${c.hiddenAt != null}">Hidden</span>

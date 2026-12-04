@@ -1,0 +1,74 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright');
+const base = process.env.PROTOTYPE_URL || 'http://127.0.0.1:4173';
+(async()=>{
+ const browser=await chromium.launch({headless:true,channel:'chrome'});
+ const page=await browser.newPage({viewport:{width:1440,height:1250}});
+ const errors=[], checks=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const root=path.join(__dirname,'review');fs.mkdirSync(path.join(root,'screens'),{recursive:true});
+ await page.goto(base);await page.locator('#app .wordmark').waitFor();
+ const ids=await page.evaluate(()=>window.JhamgatDemo.screens);
+ for(const width of [1440,390,320]){
+   await page.setViewportSize({width,height:width===1440?1250:1100});
+   for(const id of ids){
+     await page.evaluate(id=>window.JhamgatDemo.go(id),id);
+     assert((await page.locator('#app').innerText()).trim().length>25,`Empty ${id}`);
+     const over=await page.evaluate(()=>({body:document.body.scrollWidth>innerWidth+1,app:document.querySelector('.app-scroll').scrollWidth>document.querySelector('.app-scroll').clientWidth+1}));
+     assert(!over.body&&!over.app,`Overflow ${width} ${id} ${JSON.stringify(over)}`);
+     if(width===1440) await page.locator('#phone').screenshot({path:path.join(root,'screens',id+'.png')});
+   }
+   checks.push(`${ids.length} screens render without horizontal overflow at ${width}px`);
+ }
+ await page.setViewportSize({width:1440,height:1250});
+ await page.click('#reset-demo');
+ await page.locator('#ask-form textarea').fill('A café for four in Patan');await page.locator('#ask-form button[type=submit]').click();
+ assert.equal(await page.evaluate(()=>JhamgatDemo.getState().screen),'answer');
+ await page.locator('#app [data-go="create-plan"]').click();
+ await page.locator('#plan-title').fill('Saturday courtyard catch-up');await page.locator('#plan-date').fill('2026-12-05');
+ await page.locator('#plan-form button[type=submit]').click();
+ assert((await page.locator('#app').innerText()).includes('Sat, 5 Dec'));
+ await page.locator('#app [data-go="add-bill"]').click();
+ await page.locator('#bill-total').fill('100');await page.locator('#bill-form button[type=submit]').click();
+ await page.locator('input[name=member][value=Riya]').uncheck();
+ await page.locator('#split-form button[type=submit]').click();
+ let s=await page.evaluate(()=>JhamgatDemo.getState());assert.deepEqual(s.shares,[3334,3333,3333]);
+ await page.locator('#app [data-action="post-bill"]').click();
+ assert((await page.locator('#app').innerText()).includes('Posted'));
+ checks.push('Discovery → edited plan → equal split conserves NPR 100 across 3 members → review → post');
+ await page.click('#reset-demo');await page.evaluate(()=>JhamgatDemo.go('add-bill'));await page.locator('#bill-form button[type=submit]').click();
+ await page.locator('[data-action="split-mode"][data-value="Exact amounts"]').click();await page.locator('input[name="share-Bikash"]').fill('500');await page.locator('#split-form button[type=submit]').click();
+ assert((await page.locator('#form-error').innerText()).includes('must add up'));
+ checks.push('Invalid exact split is blocked');
+ await page.click('#reset-demo');await page.evaluate(()=>JhamgatDemo.go('bill'));
+ await page.locator('#app [data-go="pay"]').click();await page.locator('#app [data-go="handoff"]').click();await page.locator('#app [data-go="report-payment"]').click();
+ await page.locator('#report-form button[type=submit]').click();
+ s=await page.evaluate(()=>JhamgatDemo.getState());assert.equal(s.ashaPayment,'pending');
+ await page.locator('#app [data-go="money"]').click();assert((await page.locator('#app').innerText()).includes('600 awaiting confirmation'));
+ await page.evaluate(()=>JhamgatDemo.go('pending'));await page.locator('#app [data-action="demo-recipient"]').click();
+ assert((await page.locator('#app').innerText()).includes('Asha’s view'));
+ await page.locator('#app [data-action="confirm-receipt"]').click();assert.equal(await page.evaluate(()=>JhamgatDemo.getState().ashaPayment),'confirmed');
+ checks.push('External payment handoff does not settle; report remains outstanding; explicit recipient confirms');
+ await page.click('#reset-demo');await page.evaluate(()=>JhamgatDemo.go('report-payment'));await page.locator('#payment-amount').fill('250');await page.locator('#report-form button[type=submit]').click();await page.locator('#app [data-action="demo-recipient"]').click();await page.locator('#app [data-action="confirm-receipt"]').click();
+ assert((await page.locator('#app').innerText()).includes('NPR 350'));
+ await page.evaluate(()=>JhamgatDemo.go('money'));assert((await page.locator('#app').innerText()).includes('350'));
+ checks.push('Partial confirmation leaves NPR 350 outstanding after NPR 250 of NPR 600');
+ await page.click('#reset-demo');await page.evaluate(()=>JhamgatDemo.go('add-record'));await page.locator('#record-amount').fill('120');await page.locator('#record-title').fill('Tea');await page.locator('#record-form button[type=submit]').click();
+ assert((await page.locator('#app').innerText()).includes('28,330'));
+ await page.evaluate(()=>JhamgatDemo.go('add-record'));await page.locator('[data-action="record-type"][data-value="Transfer"]').click();await page.locator('#record-amount').fill('500');await page.locator('#record-title').fill('Cash to bank');await page.locator('#record-form button[type=submit]').click();
+ assert((await page.locator('#app').innerText()).includes('28,330'));
+ await page.evaluate(()=>JhamgatDemo.go('accounts'));assert((await page.locator('#app').innerText()).includes('NPR 2,830'));
+ checks.push('Private expense changes total/account; transfer preserves total and spending');
+ await page.locator('#checked-balance').fill('2800');await page.locator('#reconcile-form button[type=submit]').click();assert((await page.locator('#app').innerText()).includes('NPR 2,800'));checks.push('Reconciliation changes recorded balance with adjustment history');
+ await page.click('#reset-demo');await page.evaluate(()=>JhamgatDemo.go('join'));await page.locator('#app [data-action="accept-invite"]').click();await page.locator('#phone-form button[type=submit]').click();await page.locator('#otp-code').fill('111111');await page.locator('#otp-form button[type=submit]').click();assert((await page.locator('#form-error').innerText()).includes('doesn’t match'));await page.locator('#otp-code').fill('123456');await page.locator('#otp-form button[type=submit]').click();await page.locator('#setup-form button[type=submit]').click();assert.equal(await page.evaluate(()=>JhamgatDemo.getState().screen),'group');checks.push('Invite destination survives sign-in; incorrect code is rejected');
+ await page.evaluate(()=>JhamgatDemo.go('receiving-add'));await page.locator('#receiving-name').fill('बिकाश शाह');await page.locator('#reauth-code').fill('123456');await page.locator('#receiving-form button[type=submit]').click();assert((await page.locator('#app').innerText()).includes('बिकाश शाह'));checks.push('Receiving details preserve Nepali name and require demo reauthentication');
+ await page.evaluate(()=>JhamgatDemo.go('community-post'));await page.locator('#app [data-action="block-author"]').click();await page.evaluate(()=>JhamgatDemo.go('community'));assert(!(await page.locator('#app').innerText()).includes('A courtyard worth'));checks.push('Blocked author is hidden in community');
+ for(const v of ['journey','strategy']){await page.locator(`.sidebar [data-view=${v}]`).click();assert((await page.locator(`#${v}-view`).innerText()).length>500);}
+ await page.click('#reset-demo');await page.screenshot({path:path.join(root,'prototype-desktop.png'),fullPage:true});
+ await page.setViewportSize({width:390,height:1150});await page.screenshot({path:path.join(root,'prototype-mobile.png'),fullPage:true});
+ assert.deepEqual(errors,[]);
+ fs.writeFileSync(path.join(root,'verification.json'),JSON.stringify({date:new Date().toISOString(),checks,consoleErrors:errors,screens:ids.length,scope:'Local mockup only; production backend and external integrations not tested'},null,2));
+ console.log(JSON.stringify({passed:checks.length,checks,consoleErrors:errors},null,2));await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});

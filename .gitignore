@@ -28,3 +28,11 @@ node_modules/
 # Rendered video builds and screen recordings (large; re-made by the render scripts)
 brand/*/build/
 brand/*/clips/
+
+# Research inputs and scratch output (large; kept on disk)
+tmp/
+chat gpt/
+/Jhamgat-UI-Mockups.pdf
+output/pdf/Jhamgat-Complete-Handoff.pdf
+output/pdf/Jhamgat-UI-Mockups.pdf
+docs/redesign/review/

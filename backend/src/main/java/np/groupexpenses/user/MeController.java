@@ -58,7 +58,7 @@ public class MeController {
         this.access = access;
     }
 
-    public record Update(String displayName, Boolean acceptTerms) {}
+    public record Update(String displayName, Boolean acceptTerms, String phoneVisibility) {}
     public record Prefs(Boolean plans, Boolean messages, Boolean expenses, Boolean payments, Boolean reminders,
                         Boolean maskLockScreen, Integer quietStartHour, Integer quietEndHour) {}
     public record Phone(String newPhone, String code) {}
@@ -73,6 +73,7 @@ public class MeController {
         m.put("initials", UserSummary.of(u).initials());
         m.put("avatarFileId", u.getAvatarFileId());
         m.put("termsAccepted", u.getTermsAcceptedAt() != null);
+        m.put("phoneVisibility", u.getPhoneVisibility());
         m.put("hasReceivingProfile", !profiles.findByUserIdAndRetiredAtIsNullOrderByIdAsc(u.getId()).isEmpty());
         // Features in early access for this person.
         m.put("features", stories.enabled(u.getId()) ? List.of("STORIES") : List.of());
@@ -94,6 +95,10 @@ public class MeController {
             u.setDisplayName(n);
         }
         if (Boolean.TRUE.equals(in.acceptTerms()) && u.getTermsAcceptedAt() == null) u.setTermsAcceptedAt(Instant.now());
+        if (in.phoneVisibility() != null) {
+            if (!Set.of("CHATS", "NOBODY").contains(in.phoneVisibility())) throw ApiException.bad("VALIDATION", "Choose who can see your number.");
+            u.setPhoneVisibility(in.phoneVisibility());
+        }
         return view(users.save(u));
     }
 

@@ -61,6 +61,10 @@ class Api {
 
   Future<dynamic> post(String path, [Object? body]) => _run(() => dio.post(path, data: body ?? {}));
 
+  /// A POST that may take a while to answer (Explore searching Google Maps): waits up to [timeout].
+  Future<dynamic> longPost(String path, Object? body, {Duration timeout = const Duration(seconds: 75)}) =>
+      _run(() => dio.post(path, data: body ?? {}, options: Options(receiveTimeout: timeout)));
+
   Future<dynamic> put(String path, [Object? body]) => _run(() => dio.put(path, data: body ?? {}));
 
   Future<dynamic> patch(String path, [Object? body]) => _run(() => dio.patch(path, data: body ?? {}));

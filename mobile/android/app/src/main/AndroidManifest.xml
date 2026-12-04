@@ -2,6 +2,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Asked only when the person chooses "Take a photo". -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Explore: find places near you (only while the app is open) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- New chat: find which contacts use Jhamgat. Numbers are compared on the server, never stored. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Asked after explaining the benefit; denial never blocks use. -->

@@ -115,7 +115,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
         automaticallyImplyLeading: !(isDesktop(context) && !context.canPop()),
         leading: context.canPop() || isDesktop(context) ? null : IconButton(tooltip: 'Home', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/home')),
         title: InkWell(
-          onTap: direct ? null : () => context.push('/groups/${widget.groupId}/members').then((_) => _load()),
+          onTap: direct && g['peer'] == null ? null : () => context.push(direct ? '/people/${g['peer']['id']}' : '/groups/${widget.groupId}/members').then((_) => _load()),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [

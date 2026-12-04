@@ -68,7 +68,8 @@ public class FileService {
         if (purpose == StoredFile.Purpose.QR && type.equals("application/pdf")) {
             throw ApiException.bad("FILE_TYPE", "Upload the QR as an image (JPG or PNG).");
         }
-        if ((purpose == StoredFile.Purpose.AVATAR || purpose == StoredFile.Purpose.POST_IMAGE || purpose == StoredFile.Purpose.STORY_IMAGE) && !type.startsWith("image/")) {
+        if ((purpose == StoredFile.Purpose.AVATAR || purpose == StoredFile.Purpose.POST_IMAGE || purpose == StoredFile.Purpose.STORY_IMAGE
+                || purpose == StoredFile.Purpose.COMMENT_IMAGE) && !type.startsWith("image/")) {
             throw ApiException.bad("FILE_TYPE", "Choose a photo (JPG or PNG).");
         }
         return save(ownerId, purpose, type, file);

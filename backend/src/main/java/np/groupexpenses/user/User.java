@@ -43,6 +43,9 @@ public class User {
     private boolean notifyPayments = true;
     private boolean notifyReminders = true;
     private boolean maskLockScreen = true;
+    /** CHATS (people I share an active group or direct chat with) or NOBODY. */
+    @Column(length = 10, nullable = false)
+    private String phoneVisibility = "CHATS";
     private int quietStartHour = 21;
     private int quietEndHour = 8;
 

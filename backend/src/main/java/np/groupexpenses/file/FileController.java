@@ -79,6 +79,8 @@ public class FileController {
             // Community photos: whoever can see the post (public posts: everyone signed in).
             case POST_IMAGE -> community.canViewImage(userId, f.getId());
             case POST_VIDEO -> community.canViewVideo(userId, f.getId());
+            // Comment photos: whoever can see the post the comment is on.
+            case COMMENT_IMAGE -> community.canViewCommentImage(userId, f.getId());
             // Story photos and videos: the people it's shared with, until it expires.
             case STORY_IMAGE, STORY_VIDEO -> stories.canViewFile(userId, f.getId());
             case CHAT_IMAGE -> messages.findByImageFileId(f.getId()).stream()

@@ -13,7 +13,7 @@ import java.util.Map;
 public class CommunityController {
     private final CommunityService community;
 
-    public record CommentIn(String body) {}
+    public record ReactIn(String emoji) {}
     public record ViewsIn(List<Long> ids) {}
 
     /** scope: ALL (public + my groups), PUBLIC, GROUPS, MINE. Or groupId for one group. Paged with {@code before}. */
@@ -61,8 +61,19 @@ public class CommunityController {
     }
 
     @PostMapping("/posts/{id}/comments")
-    public Map<String, Object> comment(@Auth Long userId, @PathVariable Long id, @RequestBody CommentIn in) {
-        return community.comment(userId, id, in.body());
+    public Map<String, Object> comment(@Auth Long userId, @PathVariable Long id, @RequestBody CommunityService.CommentIn in) {
+        return community.comment(userId, id, in);
+    }
+
+    /** One reaction per person per comment; the same emoji again (or none) removes it. */
+    @PostMapping("/comments/{id}/react")
+    public Map<String, Object> reactToComment(@Auth Long userId, @PathVariable Long id, @RequestBody ReactIn in) {
+        return community.reactToComment(userId, id, in.emoji());
+    }
+
+    @GetMapping("/comments/{id}/reactions")
+    public List<Map<String, Object>> commentReactors(@Auth Long userId, @PathVariable Long id) {
+        return community.commentReactors(userId, id);
     }
 
     @DeleteMapping("/comments/{id}")
