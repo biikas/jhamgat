@@ -25,7 +25,7 @@ import java.util.*;
 @Slf4j
 @Component
 public class ExploreAssistant {
-    static final int MAX_STEPS = 6;
+    static final int MAX_STEPS = 5;
 
     static final String SYSTEM = """
             You are Explore, the local guide inside Jhamgat, an app people in Nepal use to share costs with friends and plan outings.
@@ -51,6 +51,8 @@ public class ExploreAssistant {
             - If the person gives a group size or budget, prefer places marked good for groups and with a fitting price level.
             - If their location is unknown and they didn't name an area, ask which area they are in instead of guessing.
             - If nothing fits, say so honestly and suggest a broader search.
+            - Your earlier replies in this conversation came from tool results too. Don't apologise for or "correct" them;
+              just answer the new question.
             - You only help with finding and choosing places. For anything else, say briefly that Explore is for finding places.
             """;
 
@@ -61,7 +63,7 @@ public class ExploreAssistant {
 
     public ExploreAssistant(PlacesClient places, ObjectMapper json,
                             @Value("${app.explore.anthropic-key:}") String apiKey,
-                            @Value("${app.explore.model:claude-opus-5-5}") String model,
+                            @Value("${app.explore.model:claude-haiku-5-5}") String model,
                             @Value("${app.explore.anthropic-url:}") String baseUrl) {
         this.places = places;
         this.json = json;
@@ -90,8 +92,10 @@ public class ExploreAssistant {
 
         MessageCreateParams.Builder req = MessageCreateParams.builder()
                 .model(model)
-                .maxTokens(4000L)
+                .maxTokens(2500L)
                 .system(SYSTEM)
+                // Each tool step re-sends the conversation so far: cache it, so later steps read it at a tenth of the price.
+                .cacheControl(CacheControlEphemeral.builder().build())
                 .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
                 .addTool(searchTool())
                 .addTool(detailsTool())
@@ -125,7 +129,9 @@ public class ExploreAssistant {
 
         for (int step = 0; step < MAX_STEPS; step++) {
             Message res = call(req.build());
-            in += res.usage().inputTokens();
+            // All input the model read, cached or not (cache reads cost a tenth, so the admin estimate is an upper bound).
+            in += res.usage().inputTokens() + res.usage().cacheCreationInputTokens().orElse(0L)
+                    + res.usage().cacheReadInputTokens().orElse(0L);
             out += res.usage().outputTokens();
             StopReason stop = res.stopReason().orElse(null);
             if (StopReason.REFUSAL.equals(stop)) {
@@ -148,7 +154,8 @@ public class ExploreAssistant {
                             searches++;
                             List<Map<String, Object>> found = search(input, lat, lng);
                             found.forEach(p -> seen.put((String) p.get("id"), p));
-                            result = json.writeValueAsString(found.stream().map(ExploreAssistant::forModel).toList());
+                            // The model sees the top 8 only, in a compact form; all 10 stay available as cards.
+                            result = json.writeValueAsString(found.stream().limit(8).map(ExploreAssistant::forModel).toList());
                         }
                         case "get_place_details" -> {
                             Map<String, Object> d = places.details(String.valueOf(input.get("place_id")), lat, lng);
@@ -239,11 +246,12 @@ public class ExploreAssistant {
         List<Map<String, Object>> rv = new ArrayList<>();
         if (d.get("reviews") instanceof List<?> list) {
             for (Object o : list) {
+                if (rv.size() >= 3) break; // three reviews are enough to judge a place
                 if (!(o instanceof Map<?, ?> r)) continue;
                 String t = r.get("text") == null ? "" : r.get("text").toString();
                 rv.add(Map.of("rating", r.get("rating") == null ? "" : r.get("rating"),
                         "when", r.get("when") == null ? "" : r.get("when"),
-                        "text", t.length() > 350 ? t.substring(0, 350) + "…" : t));
+                        "text", t.length() > 220 ? t.substring(0, 220) + "…" : t));
             }
         }
         m.put("reviews", rv);

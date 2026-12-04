@@ -86,8 +86,10 @@ public class ExploreController {
         boolean located = body.lat() != null && body.lng() != null && validCoords(body.lat(), body.lng());
         List<ExploreAssistant.Turn> history = body.history() == null ? List.of()
                 : body.history().stream().filter(t -> t != null && t.text() != null)
-                .map(t -> new ExploreAssistant.Turn(t.role(), t.text().length() > 1500 ? t.text().substring(0, 1500) : t.text()))
-                .skip(Math.max(0, body.history().size() - 8)).toList();
+                // Only the last few turns, shortened: enough for follow-ups ("only ones open now"), far fewer tokens.
+                .map(t -> new ExploreAssistant.Turn(t.role(), t.text().length() > 600 ? t.text().substring(0, 600) : t.text()))
+                .toList();
+        if (history.size() > 4) history = history.subList(history.size() - 4, history.size());
 
         ExploreQuery log = new ExploreQuery();
         log.setUserId(me);

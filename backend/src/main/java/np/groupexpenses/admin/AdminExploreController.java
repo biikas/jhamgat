@@ -24,10 +24,10 @@ public class AdminExploreController {
 
     @Value("${app.admin.zone:Asia/Kathmandu}")
     private String zone;
-    /** US dollars per million tokens for the configured model (Claude Opus 5.5 list price by default). */
-    @Value("${app.explore.price-in:4}")
+    /** US dollars per million tokens for the configured model (Claude Haiku 5.5 list price by default). */
+    @Value("${app.explore.price-in:0.10}")
     private double priceIn;
-    @Value("${app.explore.price-out:20}")
+    @Value("${app.explore.price-out:0.50}")
     private double priceOut;
 
     @GetMapping

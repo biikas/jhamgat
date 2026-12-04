@@ -55,7 +55,7 @@ app:
     # Explore (find places by asking): off until both keys are set. Keys live only in setenv.sh on the server.
     anthropic-key: ${ANTHROPIC_API_KEY:}
     google-key: ${GOOGLE_MAPS_API_KEY:}
-    model: ${EXPLORE_MODEL:claude-opus-5-5}
+    model: ${EXPLORE_MODEL:claude-haiku-5-5}
     signing-secret: ${EXPLORE_SIGNING_SECRET:}
     daily-questions: ${EXPLORE_DAILY_QUESTIONS:40}
     daily-browses: ${EXPLORE_DAILY_BROWSES:300}
