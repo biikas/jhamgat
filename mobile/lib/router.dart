@@ -145,7 +145,7 @@ GoRouter buildRouter(Session session) {
                 prefillType: s.uri.queryParameters['type'],
                 prefillMapLink: s.uri.queryParameters['map'],
               )),
-      GoRoute(path: '/posts/new', builder: (c, s) => NewPostScreen(groupId: _q(s, 'groupId'))),
+      GoRoute(path: '/posts/new', builder: (c, s) => NewPostScreen(groupId: _q(s, 'groupId'), kind: s.uri.queryParameters['kind'])),
       GoRoute(path: '/posts/:id', builder: (c, s) => PostScreen(postId: _id(s))),
       GoRoute(path: '/outings/:id', builder: (c, s) => OutingScreen(outingId: _id(s))),
       GoRoute(path: '/outings/:id/edit', builder: (c, s) => OutingFormScreen(outingId: _id(s))),
@@ -188,7 +188,8 @@ GoRouter buildRouter(Session session) {
               correctId: _q(s, 'correct'),
               kind: s.uri.queryParameters['kind'],
               copyId: _q(s, 'copy'),
-              date: s.uri.queryParameters['date'])),
+              date: s.uri.queryParameters['date'],
+              scan: s.uri.queryParameters['scan'] == '1')),
       GoRoute(path: '/money/search', builder: (c, s) => MoneySearchScreen(category: s.uri.queryParameters['category'])),
       GoRoute(path: '/money/tx/:id', builder: (c, s) => MoneyTxScreen(id: _id(s))),
       GoRoute(

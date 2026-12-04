@@ -16,7 +16,10 @@ import 'money_common.dart';
 /// record. Unfinished entries are kept (encrypted) on this phone, and the request id travels with them,
 /// so tapping again after a timeout can never save twice.
 class AddMoneyScreen extends StatefulWidget {
-  const AddMoneyScreen({super.key, this.accountId, this.refundOf, this.correctId, this.kind, this.copyId, this.date});
+  const AddMoneyScreen({super.key, this.accountId, this.refundOf, this.correctId, this.kind, this.copyId, this.date, this.scan = false});
+
+  /// Open the camera to scan a bill as soon as the form is ready.
+  final bool scan;
   final int? accountId;
   final int? refundOf;
   final int? correctId;
@@ -126,6 +129,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
       }
       if (mounted) setState(() => ready = true);
       if (!correcting && !refund) _loadRecent(api);
+      if (widget.scan && mounted && !correcting && !refund) WidgetsBinding.instance.addPostFrameCallback((_) => _scan(true));
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
     }

@@ -8,7 +8,20 @@ import '../../core/formats.dart';
 import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/saved_posts.dart';
 import 'post_video.dart';
+
+/// What kind of post it is, as written in the card's meta line (null for a plain post).
+String? postKind(Map p) => switch (p['topic']) {
+      'PLAN_IDEA' => 'Place tip',
+      'QUESTION' => 'Question',
+      'TRIP' => 'Trip',
+      'FOOD' => 'Food',
+      'MONEY_TIP' => 'Money tip',
+      _ => null,
+    };
 
 /// Who can see a post, as an icon and a short label.
 (IconData, String) audienceOf(Map p) => switch (p['visibility']) {
@@ -113,6 +126,12 @@ class _PostCardState extends State<PostCard> {
               onTap: () => Navigator.pop(c, 'insights'),
             ),
           ListTile(
+            leading: IconBadge(SavedPosts.isSaved(p) ? Icons.bookmark_remove_rounded : Icons.bookmark_add_rounded, color: C.community, size: 36),
+            title: Text(SavedPosts.isSaved(p) ? 'Remove from Saved' : 'Save post'),
+            subtitle: const Text('Kept on this phone only'),
+            onTap: () => Navigator.pop(c, 'save'),
+          ),
+          ListTile(
             leading: const IconBadge(Icons.event_available_rounded, color: C.plans, size: 36),
             title: const Text('Plan this with a group'),
             subtitle: const Text('Start a plan from this post'),
@@ -144,6 +163,9 @@ class _PostCardState extends State<PostCard> {
     if (choice == null || !mounted) return;
     try {
       switch (choice) {
+        case 'save':
+          final on = await SavedPosts.toggle(sessionOf(context).myId, p);
+          if (mounted) toast(context, on ? 'Saved. Find it in Community → Saved.' : 'Removed from Saved');
         case 'insights':
           await showPostInsights(context, p);
         case 'plan':
@@ -182,7 +204,7 @@ class _PostCardState extends State<PostCard> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: S.card,
         border: official ? Border.all(color: C.tint(C.accent, 0.35), width: 1.2) : null,
       ),
@@ -206,13 +228,17 @@ class _PostCardState extends State<PostCard> {
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 4, 0),
               child: Row(children: [
-                Avatar.of(p['author'], size: 44),
+                Avatar.of(p['author'], size: 40),
                 const SizedBox(width: 11),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     PersonName(p['author'], suffix: mine ? ' · You' : null, style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 15.5)),
                     const SizedBox(height: 2),
                     Row(children: [
+                      if (postKind(p) != null) ...[
+                        Text(postKind(p)!, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, color: C.community)),
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text('·', style: T.cap)),
+                      ],
                       Text(fmtAgo(p['createdAt']), style: T.cap.copyWith(fontSize: 12.5)),
                       Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text('·', style: T.cap)),
                       Icon(audIcon, size: 13, color: C.text2),
@@ -247,6 +273,36 @@ class _PostCardState extends State<PostCard> {
                       ),
                     ),
                 ]),
+              ),
+            if ((p['place'] as String?)?.trim().isNotEmpty == true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Material(
+                    color: C.bg,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => launchUrl(
+                          Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeQueryComponent(p['place'] as String)}'),
+                          mode: LaunchMode.externalApplication),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.location_on_rounded, size: 18, color: C.community),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text('${p['place']}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14)),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.open_in_new_rounded, size: 14, color: C.text2),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             if (p['videoFileId'] != null) ...[
               Padding(
@@ -305,12 +361,24 @@ class _PostCardState extends State<PostCard> {
                 ),
                 _Action(
                   icon: Icons.mode_comment_outlined,
-                  label: 'Comment',
+                  label: p['topic'] == 'QUESTION' ? 'Answer' : 'Comment',
                   count: (p['commentCount'] as num).toInt(),
                   color: C.chat,
                   onTap: open ?? () {},
                   semantics: 'Comments',
                 ),
+                if (p['topic'] == 'PLAN_IDEA')
+                  _Action(
+                    icon: Icons.event_available_rounded,
+                    label: 'Plan here',
+                    count: 0,
+                    color: C.community,
+                    active: true,
+                    onTap: () => planFromPost(context, p).catchError((e) {
+                      if (mounted) showErr(context, e);
+                    }),
+                    semantics: 'Make a plan here with a group',
+                  ),
               ]),
             ),
           ]),
@@ -506,7 +574,10 @@ Future<void> planFromPost(BuildContext context, Map p) async {
   if (g == null || !context.mounted) return;
   final body = (p['body'] as String?) ?? '';
   final firstLine = body.split('\n').first;
-  final title = firstLine.length > 40 ? '${firstLine.substring(0, 40)}…' : firstLine;
+  final place = (p['place'] as String?)?.trim();
+  final title = place != null && place.isNotEmpty
+      ? (place.length > 40 ? '${place.substring(0, 40)}…' : place)
+      : firstLine.length > 40 ? '${firstLine.substring(0, 40)}…' : firstLine;
   context.push(Uri(path: '/groups/${g['id']}/outings/new', queryParameters: {
     'title': title,
     if (p['place'] != null) 'location': p['place'],

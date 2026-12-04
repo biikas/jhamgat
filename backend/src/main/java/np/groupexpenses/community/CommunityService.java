@@ -186,6 +186,9 @@ public class CommunityService {
         p.setVisibility(vis);
         p.setTopic(topic);
         p.setBody(body.isEmpty() ? null : body);
+        // A place tip names the place (shown as a chip, never looked up or tracked).
+        String place = in.place() == null ? "" : in.place().trim();
+        p.setPlace(place.isEmpty() ? null : place.length() > 200 ? place.substring(0, 200) : place);
         posts.save(p);
         for (Long id : audience) audiences.save(new PostAudience(p.getId(), id));
         return views(userId, List.of(p)).get(0);

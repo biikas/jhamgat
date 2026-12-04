@@ -15,8 +15,11 @@ import '../expenses/receipt.dart' show pickAndCropImage;
 /// Write a post for your contacts, like a WhatsApp status: everyone in your contacts who's on Jhamgat, or only
 /// the people you choose. Contacts are matched on the server and never stored; the post keeps its audience list.
 class NewPostScreen extends StatefulWidget {
-  const NewPostScreen({super.key, this.groupId});
+  const NewPostScreen({super.key, this.groupId, this.kind});
   final int? groupId; // older links; posts are no longer for one group
+
+  /// 'tip' (a place tip), 'ask' (a question to friends), 'photo' (opens the photo picker) or null.
+  final String? kind;
 
   @override
   State<NewPostScreen> createState() => _NewPostScreenState();
@@ -24,6 +27,10 @@ class NewPostScreen extends StatefulWidget {
 
 class _NewPostScreenState extends State<NewPostScreen> {
   final body = TextEditingController();
+  final place = TextEditingController();
+  late String kind = widget.kind == 'tip' || widget.kind == 'ask' ? widget.kind! : 'post';
+
+  String get _topic => switch (kind) { 'tip' => 'PLAN_IDEA', 'ask' => 'QUESTION', _ => 'OTHER' };
   String audience = 'CONTACTS';
   List<PhoneContact>? contacts; // on Jhamgat
   final chosen = <int>{};
@@ -39,6 +46,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
   void initState() {
     super.initState();
     _loadContacts();
+    if (widget.kind == 'photo') WidgetsBinding.instance.addPostFrameCallback((_) => _photo());
   }
 
   Future<void> _loadContacts({bool ask = true}) async {
@@ -149,6 +157,8 @@ class _NewPostScreenState extends State<NewPostScreen> {
         'visibility': audience,
         'audienceIds': _audienceIds,
         'imageFileId': photoId,
+        'topic': _topic,
+        if (kind == 'tip' && place.text.trim().isNotEmpty) 'place': place.text.trim(),
       });
       if (!mounted) return;
       toast(context, audience == 'CONTACTS' ? 'Shared with your contacts' : 'Shared with ${chosen.length} ${chosen.length == 1 ? 'person' : 'people'}');
@@ -164,14 +174,14 @@ class _NewPostScreenState extends State<NewPostScreen> {
   Widget build(BuildContext context) {
     final me = context.watch<Session>().me ?? {};
     final ready = contacts != null;
-    final canPost = ready && (body.text.trim().isNotEmpty || photoId != null) && progress == null && !busy;
+    final canPost = ready && (body.text.trim().isNotEmpty || photoId != null) && (kind != 'tip' || place.text.trim().isNotEmpty) && progress == null && !busy;
     final audienceLabel = audience == 'CONTACTS' ? 'My contacts' : '${chosen.length} ${chosen.length == 1 ? 'person' : 'people'}';
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         leading: const CloseButton(),
-        title: const Text('Create post'),
+        title: Text(switch (kind) { 'tip' => 'Place tip', 'ask' => 'Ask friends', _ => 'Create post' }),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -216,6 +226,37 @@ class _NewPostScreenState extends State<NewPostScreen> {
                 ),
               ]),
               const Gap(14),
+              // What kind of post: changes the prompt, and a place tip names the place.
+              Wrap(spacing: 8, children: [
+                for (final (k, i, l) in [('post', Icons.edit_rounded, 'Post'), ('tip', Icons.location_on_rounded, 'Place tip'), ('ask', Icons.help_rounded, 'Ask')])
+                  ChoiceChip(
+                    avatar: Icon(i, size: 16, color: kind == k ? Colors.white : const Color(0xFFB0106E)),
+                    label: Text(l),
+                    selected: kind == k,
+                    showCheckmark: false,
+                    selectedColor: C.community,
+                    backgroundColor: const Color(0xFFFDE6F2),
+                    side: BorderSide.none,
+                    labelStyle: T.cap.copyWith(fontWeight: FontWeight.w800, color: kind == k ? Colors.white : const Color(0xFFB0106E)),
+                    onSelected: (_) => setState(() => kind = k),
+                  ),
+              ]),
+              if (kind == 'tip') ...[
+                const Gap(12),
+                TextField(
+                  controller: place,
+                  maxLength: 200,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Which place?',
+                    hintText: 'e.g. Thakali Bhanchha, Jhamsikhel',
+                    prefixIcon: Icon(Icons.location_on_rounded, color: C.community),
+                    counterText: '',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+              const Gap(6),
               TextField(
                 controller: body,
                 minLines: 5,
@@ -224,8 +265,12 @@ class _NewPostScreenState extends State<NewPostScreen> {
                 autofocus: true,
                 textCapitalization: TextCapitalization.sentences,
                 style: T.body.copyWith(fontSize: body.text.length < 90 && photoPath == null ? 20 : 16, height: 1.45),
-                decoration: const InputDecoration(
-                  hintText: 'What\'s on your mind?',
+                decoration: InputDecoration(
+                  hintText: switch (kind) {
+                    'tip' => 'What\'s good there? What should friends order?',
+                    'ask' => 'What do you want to know? e.g. Good morning bus to Pokhara?',
+                    _ => 'What\'s on your mind?',
+                  },
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
