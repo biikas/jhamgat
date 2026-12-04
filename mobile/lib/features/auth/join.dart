@@ -102,7 +102,7 @@ class _InvitePreviewScreenState extends State<InvitePreviewScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Invitation'),
-        leading: context.canPop() ? null : IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => context.go('/home')),
+        leading: context.canPop() ? null : IconButton(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => context.go('/explore')),
       ),
       body: Loader<Map<String, dynamic>>(
         load: () async => Map<String, dynamic>.from(await session.api.get('/api/invites/preview', {'code': widget.code})),
@@ -149,7 +149,7 @@ class _InvitePreviewScreenState extends State<InvitePreviewScreen> {
         const Gap(8),
         Text('An admin of ${p['groupName']} needs to approve you. We\'ll let you know in Activity.', style: T.body),
         const Gap(20),
-        Btn('Go to Home', kind: BtnKind.secondary, onPressed: () => context.go('/home')),
+        Btn('Go to Jhamgat', kind: BtnKind.secondary, onPressed: () => context.go('/explore')),
       ]);
 
   Widget _unavailable(Map p, Session session) {

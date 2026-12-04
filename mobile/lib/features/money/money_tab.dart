@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../../core/top_bar.dart';
-import '../home/home.dart';
+import 'shared_money.dart';
 import 'my_money.dart';
 
 /// The Money tab: Shared (what you owe and will get back with friends) and Personal (My Money, only you).
@@ -44,7 +44,7 @@ class _MoneyTabState extends State<MoneyTab> with SingleTickerProviderStateMixin
     final onPersonal = tabs.index == 1;
     return Scaffold(
       appBar: AppBar(
-        leadingWidth: 54,
+        leadingWidth: 56,
         leading: const MeButton(),
         titleSpacing: 12,
         title: Text('Money', style: T.screen),
@@ -89,7 +89,7 @@ class _MoneyTabState extends State<MoneyTab> with SingleTickerProviderStateMixin
       body: TabBarView(
         controller: tabs,
         children: [
-          const DashboardScreen(embedded: true),
+          const SharedMoney(),
           MyMoneyScreen(
             key: personal,
             embedded: true,

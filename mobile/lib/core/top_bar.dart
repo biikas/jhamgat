@@ -16,17 +16,22 @@ class MeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = context.watch<Session>().me ?? {};
-    return Padding(
-      padding: const EdgeInsets.only(left: 14),
-      child: Semantics(
-        button: true,
-        label: 'Profile and settings',
-        child: Pressable(
-          scale: 0.9,
-          child: GestureDetector(
-            onTap: () => context.push('/profile'),
-            child: Avatar((me['initials'] ?? '?').toString(),
-                size: size, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt()),
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16),
+        child: Semantics(
+          button: true,
+          label: 'Profile and settings',
+          child: Pressable(
+            scale: 0.9,
+            child: GestureDetector(
+              onTap: () => context.push('/profile'),
+              child: SizedBox.square(
+                dimension: size,
+                child: Avatar((me['initials'] ?? '?').toString(),
+                    size: size, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt()),
+              ),
+            ),
           ),
         ),
       ),

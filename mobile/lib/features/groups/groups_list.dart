@@ -186,7 +186,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   Widget _list(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leadingWidth: 54,
+        leadingWidth: 56,
         leading: const MeButton(),
         titleSpacing: 12,
         title: Text(_onCalls ? 'Calls' : 'Chats', style: T.screen),

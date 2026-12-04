@@ -230,7 +230,7 @@ class _OutingScreenState extends State<OutingScreen> {
         return Scaffold(
           appBar: AppBar(
             title: const Text('Outing'),
-            leading: context.canPop() ? null : IconButton(tooltip: 'Home', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/home')),
+            leading: context.canPop() ? null : IconButton(tooltip: 'Chats', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/groups')),
             actions: [if (o['canManage'] == true) IconButton(tooltip: 'Outing options', icon: const Icon(Icons.more_vert), onPressed: () => _menu(o))],
           ),
           body: RefreshIndicator(

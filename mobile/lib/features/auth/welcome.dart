@@ -70,8 +70,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> with TickerProviderStateM
                       const Gap(22),
                       Semantics(
                         header: true,
-                        child: const Text('Good plans.\nBetter company.',
-                            style: TextStyle(fontFamily: 'JhamgatWordmark', fontSize: 38, height: 1.05, color: C.text, letterSpacing: -0.5)),
+                        child: Text.rich(
+                          TextSpan(children: [
+                            const TextSpan(text: 'Good plans.\n'),
+                            TextSpan(text: 'Better company.', style: TextStyle(color: C.accent)),
+                          ]),
+                          style: T.hero.copyWith(fontSize: 40),
+                        ),
                       ),
                       const Gap(10),
                       Text('Pick a place, agree a time, split the bill once and see who has paid.',

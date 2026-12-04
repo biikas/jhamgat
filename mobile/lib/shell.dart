@@ -29,7 +29,7 @@ class AppShell extends StatelessWidget {
     // Jhamgat Web on a computer: the sidebar (desktop.dart) replaces these tabs.
     if (isDesktop(context)) return Scaffold(body: shell);
     return Scaffold(
-      body: shell,
+      body: TabEntrance(index: shell.currentIndex, child: shell),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -82,36 +82,39 @@ class _Pop extends StatelessWidget {
       );
 }
 
-/// Keeps every tab alive (scroll position, drafts) like an IndexedStack, but the tab you pick fades in and
-/// rises a few pixels instead of cutting. Hidden tabs stop animating and can't be tapped.
-class TabFade extends StatelessWidget {
-  const TabFade({super.key, required this.index, required this.children});
+/// When you switch tabs, the new tab fades in and rises a few pixels instead of cutting.
+/// It animates the shell as a whole, so tab state (scroll, drafts) is kept by the standard IndexedStack.
+class TabEntrance extends StatefulWidget {
+  const TabEntrance({super.key, required this.index, required this.child});
   final int index;
-  final List<Widget> children;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.of(context).disableAnimations;
-    const d = Duration(milliseconds: 220);
-    return Stack(fit: StackFit.expand, children: [
-      for (var i = 0; i < children.length; i++)
-        IgnorePointer(
-          ignoring: i != index,
-          child: TickerMode(
-            enabled: i == index,
-            child: AnimatedOpacity(
-              opacity: i == index ? 1 : 0,
-              duration: still ? Duration.zero : d,
-              curve: Curves.easeOut,
-              child: AnimatedSlide(
-                offset: i == index ? Offset.zero : const Offset(0, 0.015),
-                duration: still ? Duration.zero : d,
-                curve: Curves.easeOutCubic,
-                child: children[i],
-              ),
-            ),
-          ),
-        ),
-    ]);
+  State<TabEntrance> createState() => _TabEntranceState();
+}
+
+class _TabEntranceState extends State<TabEntrance> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 240), value: 1);
+
+  @override
+  void didUpdateWidget(TabEntrance old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index && !MediaQuery.of(context).disableAnimations) c.forward(from: 0);
   }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: c,
+        child: widget.child,
+        builder: (context, child) {
+          final t = Curves.easeOutCubic.transform(c.value);
+          return Opacity(opacity: 0.55 + 0.45 * t, child: Transform.translate(offset: Offset(0, 8 * (1 - t)), child: child));
+        },
+      );
 }

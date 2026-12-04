@@ -1,7 +1,7 @@
 name: group_expenses
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.1.22+25
+version: 0.1.22+26
 
 environment:
   sdk: ^3.13.5
@@ -60,6 +60,22 @@ flutter:
     - assets/providers/
     - assets/sounds/
   fonts:
+    # The app's text face, bundled in every weight so bold really is bold (and nothing waits for a download).
+    # Figtree is under the SIL Open Font License (assets/fonts/OFL.txt).
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Figtree-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Figtree-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Figtree-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Figtree-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Figtree-Black.ttf
+          weight: 900
     - family: JhamgatWordmark
       fonts:
         - asset: assets/brand/Fredoka-JhamgatWordmark.ttf

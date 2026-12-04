@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -75,7 +76,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       asking = false;
       if (!mounted) return;
       if (!ok) {
-        context.canPop() ? context.pop() : context.go('/home');
+        context.canPop() ? context.pop() : context.go('/groups');
         return;
       }
       ChatLock.opened(widget.groupId);
@@ -113,7 +114,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
         titleSpacing: 0,
         // Beside the chat list on a computer there is nothing to go back to.
         automaticallyImplyLeading: !(isDesktop(context) && !context.canPop()),
-        leading: context.canPop() || isDesktop(context) ? null : IconButton(tooltip: 'Home', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/home')),
+        leading: context.canPop() || isDesktop(context) ? null : IconButton(tooltip: 'Chats', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/groups')),
         title: InkWell(
           onTap: direct ? null : () => context.push('/groups/${widget.groupId}/members').then((_) => _load()),
           child: Padding(
@@ -195,14 +196,13 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             ),
           ),
         if (g['restricted'] != true) NeedsYouStrip(groupId: widget.groupId),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Seg<String>(
-            options: const [('chat', 'Chat'), ('outings', 'Outings'), ('money', 'Money')],
-            value: tab,
-            color: switch (tab) { 'outings' => C.plans, 'money' => C.owed, _ => C.chat },
-            onChanged: (v) => setState(() => tab = v),
-          ),
+        _UnderlineTabs(
+          value: tab,
+          options: const [('chat', 'Chat'), ('outings', 'Plans'), ('money', 'Bills')],
+          onChanged: (v) {
+            if (v != tab) HapticFeedback.selectionClick();
+            setState(() => tab = v);
+          },
         ),
         Expanded(
           child: IndexedStack(index: ['chat', 'outings', 'money'].indexOf(tab), children: [
@@ -228,7 +228,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     if (typing.length == 1) return '${typing.first['name']} is typing…';
     if (typing.length > 1) return '${typing.length} people are typing…';
     final online = presence.values.where((p) => p['online'] == true).length;
-    return '${g['memberCount']} members${online > 0 ? ' · $online online' : ''}$muted';
+    final n = (g['memberCount'] as num?)?.toInt() ?? 0;
+    return '$n ${n == 1 ? 'member' : 'members'}${online > 0 ? ' · $online online' : ''}$muted';
   }
 
   bool _peerOnline(Map g) {
@@ -284,7 +285,30 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Says plainly who can read this chat. It does not claim encryption the app doesn't have.
+  Widget _privacyLine(Map g) {
+    final direct = g['kind'] == 'DIRECT';
+    final text = direct
+        ? 'Only you and ${firstName(g['peer'])} can see these messages.'
+        : (g['memberCount'] as num? ?? 0) <= 1
+            ? 'Only you can see these messages until someone joins.'
+            : 'Only the ${g['memberCount']} members of this group can see these messages.';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(40, 2, 40, 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: C.waitBg, borderRadius: BorderRadius.circular(12)),
+        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(direct ? Icons.person_rounded : Icons.group_rounded, size: 14, color: C.waitNote),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, textAlign: TextAlign.center, style: T.cap.copyWith(fontSize: 12, color: C.waitNote))),
+        ]),
+      ),
+    );
+  }
+
   Widget _chatTab(Map g) => Column(children: [
+        _privacyLine(g),
         if (GoRouterState.of(context).uri.queryParameters['new'] == '1' && g['kind'] != 'DIRECT')
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -713,27 +737,39 @@ class _NeedsYouStripState extends State<NeedsYouStrip> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(items.length == 1 ? '${items.first['title']}' : '${items.length} things need you here',
+                    child: Text('${items.first['title']}',
                         maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14, color: Color.lerp(C.activity, Colors.black, 0.45))),
                   ),
-                  if (items.length == 1)
-                    TextButton(
-                      onPressed: () => openRef(context, items.first['refType'], items.first['refId']),
-                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: Color.lerp(C.activity, Colors.black, 0.35)),
-                      child: const Text('Open'),
-                    )
-                  else
-                    AnimatedRotation(
-                      turns: open ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 250),
-                      child: const Icon(Icons.expand_more_rounded, color: C.text2),
+                  if (items.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: open ? C.activity : Colors.white, borderRadius: BorderRadius.circular(99)),
+                        child: Text('+${items.length - 1}',
+                            style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: open ? Colors.white : C.activity)),
+                      ),
                     ),
+                  const SizedBox(width: 6),
+                  Material(
+                    color: C.activity,
+                    borderRadius: BorderRadius.circular(99),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () => openRef(context, items.first['refType'], items.first['refId']),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Text('Open', style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                      ),
+                    ),
+                  ),
                 ]),
               ),
             ),
             if (open && items.length > 1)
-              for (final it in items)
+              for (final it in items.skip(1))
                 InkWell(
                   onTap: () => openRef(context, it['refType'], it['refId']),
                   child: Padding(
@@ -754,6 +790,56 @@ class _NeedsYouStripState extends State<NeedsYouStrip> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// Chat · Plans · Bills, with an underline that slides to the selected tab.
+class _UnderlineTabs extends StatelessWidget {
+  const _UnderlineTabs({required this.value, required this.options, required this.onChanged});
+  final String value;
+  final List<(String, String)> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = options.indexWhere((o) => o.$1 == value);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth / options.length;
+        return Stack(children: [
+          Row(children: [
+            for (final (v, label) in options)
+              Expanded(
+                child: Semantics(
+                  selected: v == value,
+                  button: true,
+                  child: InkWell(
+                    onTap: () => onChanged(v),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 200),
+                        style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 15, color: v == value ? C.text : C.text2),
+                        child: Text(label, textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            left: i * w + w * 0.28,
+            width: w * 0.44,
+            bottom: 0,
+            child: Container(height: 3, decoration: BoxDecoration(color: C.chat, borderRadius: BorderRadius.circular(3))),
+          ),
+        ]);
+      }),
     );
   }
 }

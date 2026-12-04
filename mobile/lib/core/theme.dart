@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Design tokens. Jhamgat teal stays the brand colour; everything around it is vivid and
 /// each area of the app has its own hue so screens, states and people are easy to tell apart.
@@ -100,9 +99,10 @@ class S {
 }
 
 class T {
-  static TextStyle base = GoogleFonts.figtree();
+  /// Figtree, bundled with the app in every weight (pubspec fonts), so copyWith(fontWeight: …) uses the real cut.
+  static const TextStyle base = TextStyle(fontFamily: 'Figtree');
 
-  /// Rounded, friendly display face (bundled with the brand assets, so it renders offline).
+  /// The Jhamgat wordmark's rounded face. Only for the logo itself, never for titles or text.
   static const display = TextStyle(fontFamily: 'JhamgatWordmark', fontWeight: FontWeight.w700, color: C.text);
 
   static TextStyle t1 = base.copyWith(fontSize: 26, fontWeight: FontWeight.w800, height: 1.2, color: C.text, letterSpacing: -0.4);
@@ -116,8 +116,11 @@ class T {
   static TextStyle amt = base.copyWith(fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()], color: C.text);
   static TextStyle big = base.copyWith(fontSize: 30, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()], color: C.text, letterSpacing: -0.5);
 
-  /// Large screen titles (Home, Groups, …).
-  static TextStyle screen = display.copyWith(fontSize: 25, letterSpacing: -0.2, height: 1.1);
+  /// Large screen titles (Explore, Chats, Money…): the text face at its heaviest, set tight, like the rest of the app.
+  static TextStyle screen = base.copyWith(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.7, height: 1.1, color: C.text);
+
+  /// The one big headline on a screen (welcome, empty states).
+  static TextStyle hero = base.copyWith(fontSize: 36, fontWeight: FontWeight.w800, letterSpacing: -1.2, height: 1.04, color: C.text);
 }
 
 ThemeData buildTheme() {
@@ -133,7 +136,7 @@ ThemeData buildTheme() {
       error: C.errInk,
     ),
     scaffoldBackgroundColor: C.bg,
-    fontFamily: GoogleFonts.figtree().fontFamily,
+    fontFamily: 'Figtree',
     appBarTheme: AppBarTheme(
       backgroundColor: C.bg,
       foregroundColor: C.text,

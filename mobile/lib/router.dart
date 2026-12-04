@@ -91,9 +91,8 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/avatar', builder: (c, s) => const AvatarPickerScreen()),
       GoRoute(path: '/join', builder: (c, s) => const JoinCodeScreen()),
       GoRoute(path: '/join/:code', builder: (c, s) => InvitePreviewScreen(code: s.pathParameters['code']!)),
-      StatefulShellRoute(
+      StatefulShellRoute.indexedStack(
         builder: (c, s, shell) => AppShell(shell: shell),
-        navigatorContainerBuilder: (c, shell, children) => TabFade(index: shell.currentIndex, children: children),
         // Four destinations around one loop: find a place, plan and chat, share news, settle money.
         // Profile sits behind your photo and Activity behind the bell, on every tab.
         branches: [

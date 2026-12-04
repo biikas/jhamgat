@@ -91,7 +91,7 @@ class PermissionScreen extends StatelessWidget {
 
   void _next(BuildContext context) {
     final s = sessionOf(context);
-    final dest = s.pendingDestination ?? '/home';
+    final dest = s.pendingDestination ?? '/explore';
     s.pendingDestination = null;
     context.go(dest);
   }

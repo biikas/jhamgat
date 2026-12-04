@@ -82,6 +82,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
   String? locProblem;
   List<String> recent = [];
 
+  /// The next plan in any of your groups ("Continue your plan"), from the home summary.
+  Map? nextPlan;
+
+  /// A few places open now near you, fetched once per app session (Google charges per search).
+  static List<Map>? _nearCache;
+  List<Map>? near;
+
   _Mode mode = _Mode.home;
   final msgs = <_Msg>[];
   bool asking = false;
@@ -125,12 +132,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (mounted) setState(() => statusError = e);
       return;
     }
-    _locate(ask: true);
+    _locate(ask: true).then((_) => _loadNear());
+    api.get('/api/home').then((h) {
+      final plans = ((h as Map)['plans'] as List? ?? []);
+      if (mounted && plans.isNotEmpty) setState(() => nextPlan = Map.of(plans.first as Map));
+    }).catchError((_) {});
     api.get('/api/explore/recent').then((r) {
       if (mounted) setState(() => recent = (r as List).map((e) => e.toString()).toList());
     }).catchError((_) {});
     final q = widget.initialQuery?.trim();
     if (q != null && q.isNotEmpty) _ask(q);
+  }
+
+  Future<void> _loadNear() async {
+    if (_nearCache != null) {
+      if (mounted) setState(() => near = _nearCache);
+      return;
+    }
+    final p = pos;
+    if (p == null || !_enabled) return;
+    try {
+      final r = await apiOf(context).get('/api/explore/nearby',
+          {'q': 'restaurant', 'lat': p.latitude, 'lng': p.longitude, 'openNow': true, 'sort': 'rating', 'radiusKm': 3}) as Map;
+      final list = [for (final x in (r['places'] as List).take(3)) Map.of(x as Map)];
+      _nearCache = list;
+      if (mounted) setState(() => near = list);
+    } catch (_) {}
   }
 
   Future<void> _locate({bool ask = false}) async {
@@ -283,7 +310,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               ),
             ),
           ]),
-          leadingWidth: mode == _Mode.home && widget.isTab ? 54 : null,
+          leadingWidth: mode == _Mode.home && widget.isTab ? 56 : null,
           leading: mode == _Mode.home
               ? (widget.isTab ? const MeButton() : null)
               : IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded), onPressed: _home),
@@ -358,43 +385,113 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _homeView() {
+    final plan = nextPlan;
     return ListView(
       key: const ValueKey('home'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      children: [
-        Appear(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-            decoration: BoxDecoration(gradient: exploreGradient, borderRadius: BorderRadius.circular(22)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('What are you looking for?', style: T.t1.copyWith(color: Colors.white, fontSize: 24)),
-              const SizedBox(height: 6),
-              Text(
-                _ai
-                    ? 'Ask like you\'d ask a friend. Explore searches Google Maps and tells you which place is worth it.'
-                    : 'Tap a category to see what\'s around you on Google Maps.',
-                style: T.body.copyWith(color: Colors.white.withValues(alpha: 0.92), fontSize: 14),
-              ),
-            ]),
+      children: staggered([
+        // Where shall we go? — the question box with quick chips.
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: () => focus.requestFocus(),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Where shall we go?', style: T.screen.copyWith(fontSize: 22)),
+                const Gap(10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(14)),
+                  child: Row(children: [
+                    const Icon(Icons.search_rounded, color: C.text2),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(_ai ? 'Momo for 4 under NPR 800 near Patan…' : 'Search, e.g. "momo in Baneshwor"',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(color: const Color(0xFF8A93A6))),
+                    ),
+                  ]),
+                ),
+                if (_ai) ...[
+                  const Gap(10),
+                  Wrap(spacing: 7, runSpacing: 7, children: [
+                    for (final (i, t) in [(Icons.schedule_rounded, 'Tonight'), (Icons.group_rounded, 'For 4 people'), (Icons.payments_rounded, 'Under NPR 800')])
+                      _QuickChip(i, t, onTap: () {
+                        final cur = input.text.trim();
+                        input.text = cur.isEmpty ? t : '$cur, ${t.toLowerCase()}';
+                        input.selection = TextSelection.collapsed(offset: input.text.length);
+                        focus.requestFocus();
+                      }),
+                  ]),
+                  if (questionsLeft != null) ...[
+                    const Gap(10),
+                    Row(children: [
+                      const Icon(Icons.bolt_rounded, size: 16, color: exploreColor),
+                      const SizedBox(width: 4),
+                      Expanded(child: Text('$questionsLeft questions left today', style: T.cap.copyWith(fontSize: 12.5))),
+                    ]),
+                  ],
+                ],
+              ]),
+            ),
           ),
         ),
         const Gap(12),
         _locationNote(),
-        const Gap(6),
-        const SectionLabel('BROWSE NEARBY'),
+        if (plan != null) ...[
+          const Gap(4),
+          Material(
+            color: const Color(0xFFFFF4EA),
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => context.push('/outings/${plan['id']}'),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(gradient: exploreGradient, borderRadius: BorderRadius.circular(14)),
+                    child: const Icon(Icons.event_rounded, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Continue your plan', style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: const Color(0xFFC2560B))),
+                      Text('${plan['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w800)),
+                      Text([plan['groupName'], if (plan['goingCount'] != null) '${plan['goingCount']} going'].whereType<Object>().join(' · '),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12.5)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, color: C.text2),
+                ]),
+              ),
+            ),
+          ),
+        ],
+        const Gap(18),
+        const SectionLabel('Browse nearby'),
         const Gap(8),
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.86,
-          children: [for (final c in _cats) _CatTile(c, onTap: () => _openCat(c))],
+        SizedBox(
+          height: 92,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _cats.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (_, i) => SizedBox(width: 74, child: _CatTile(_cats[i], onTap: () => _openCat(_cats[i]))),
+          ),
         ),
-        if (_ai) ...[
+        if (near != null && near!.isNotEmpty) ...[
           const Gap(18),
-          SectionLabel('TRY ASKING'),
+          SectionLabel('Open now near you', trailing: TextButton(onPressed: () => _openCat(_cats.first), child: const Text('See all'))),
+          for (final p in near!) ...[PlaceCard(p), const Gap(10)],
+        ],
+        if (_ai) ...[
+          const Gap(14),
+          const SectionLabel('Try asking'),
           const Gap(8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final i in _ideas) _SuggestChip(i, icon: Icons.auto_awesome_rounded, onTap: () => _ask(i)),
@@ -403,7 +500,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (recent.isNotEmpty) ...[
           const Gap(18),
           SectionLabel(
-            'RECENT',
+            'Your recent questions',
             trailing: TextButton(
               onPressed: () async {
                 final api = apiOf(context);
@@ -413,7 +510,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: const Text('Clear'),
             ),
           ),
-          for (final r in recent.take(5))
+          for (final r in recent.take(4))
             ListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
@@ -425,7 +522,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ],
         const Gap(12),
         const GoogleCredit(),
-      ],
+      ]),
     );
   }
 
@@ -701,6 +798,33 @@ class _CatTile extends StatelessWidget {
               Text(c.label, style: T.cap.copyWith(fontSize: 12, color: C.text, fontWeight: FontWeight.w700),
                   textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
             ]),
+          ),
+        ),
+      );
+}
+
+class _QuickChip extends StatelessWidget {
+  const _QuickChip(this.icon, this.text, {required this.onTap});
+  final IconData icon;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+        child: Material(
+          color: Colors.white,
+          shape: const StadiumBorder(side: BorderSide(color: C.border)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 16, color: C.text2),
+                const SizedBox(width: 5),
+                Text(text, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.text)),
+              ]),
+            ),
           ),
         ),
       );

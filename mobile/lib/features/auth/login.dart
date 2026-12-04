@@ -157,7 +157,7 @@ class _OtpScreenState extends State<OtpScreen> {
       if (session.needsProfile) {
         context.go('/setup/profile');
       } else {
-        final dest = session.pendingDestination ?? '/home';
+        final dest = session.pendingDestination ?? '/explore';
         session.pendingDestination = null;
         context.go(dest);
       }

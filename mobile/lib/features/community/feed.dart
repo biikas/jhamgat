@@ -114,7 +114,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   /// Your photo (Profile), the tab's name, search and the bell: the same bar as every main tab.
   PreferredSizeWidget _header() {
     return AppBar(
-      leadingWidth: 54,
+      leadingWidth: 56,
       leading: const MeButton(),
       titleSpacing: 12,
       title: Text('Community', style: T.screen),
