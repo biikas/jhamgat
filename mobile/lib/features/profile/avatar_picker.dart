@@ -75,7 +75,7 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
       if (!mounted) return;
       toast(context, 'Looking good! Friends see it next to your name.');
       if (widget.required) {
-        context.go('/home');
+        context.go('/explore');
       } else {
         context.pop(true);
       }

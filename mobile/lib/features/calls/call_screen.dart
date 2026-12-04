@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,6 +11,18 @@ import '../../core/widgets.dart';
 
 /// Full-screen voice call: the other person, the call's state and timer, and mute / speaker / hang up.
 /// For an incoming call: Answer and Decline.
+/// Showing Jhamgat above the lock screen is allowed only while a call screen is open (like the phone app);
+/// the rest of the app always needs the phone unlocked.
+class LockScreen {
+  static const _window = MethodChannel('jhamgat/window');
+  static Future<void> showCall(bool on) async {
+    if (kIsWeb) return;
+    try {
+      await _window.invokeMethod('showOverLockScreen', on);
+    } catch (_) {}
+  }
+}
+
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key, this.groupId, this.callId, this.peer, this.answerNow = false});
 
@@ -44,6 +58,7 @@ class _CallScreenState extends State<CallScreen> {
     }
     call.addListener(_changed);
     CallSession.screens.value++;
+    LockScreen.showCall(true);
     tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (call.phase == CallPhase.connected && mounted) setState(() {});
     });
@@ -67,6 +82,7 @@ class _CallScreenState extends State<CallScreen> {
 
   @override
   void dispose() {
+    LockScreen.showCall(false);
     CallSession.screens.value--;
     tick?.cancel();
     call.removeListener(_changed);

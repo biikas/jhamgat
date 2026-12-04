@@ -12,14 +12,26 @@ import 'money_common.dart';
 /// My Money: a private view of your own accounts next to your group dues. Overview, Accounts and
 /// Transactions. Every total says what it's based on; nothing here is ever visible to friends.
 class MyMoneyScreen extends StatefulWidget {
-  const MyMoneyScreen({super.key, this.initialTab = 0});
+  const MyMoneyScreen({super.key, this.initialTab = 0, this.embedded = false, this.onReady});
   final int initialTab;
 
+  /// Tells the Money tab when My Money is set up, so it can show search and the menu.
+  final ValueChanged<bool>? onReady;
+
+  /// Inside the Money tab (Personal): the Money tab's own bar carries search and the menu.
+  final bool embedded;
+
   @override
-  State<MyMoneyScreen> createState() => _MyMoneyScreenState();
+  State<MyMoneyScreen> createState() => MyMoneyScreenState();
 }
 
-class _MyMoneyScreenState extends State<MyMoneyScreen> {
+class MyMoneyScreenState extends State<MyMoneyScreen> {
+  /// Opens one of My Money's pages from the Money tab's bar, then refreshes.
+  Future<void> open(String path) => _open(path);
+
+  bool get ready => status?['enabled'] == true && overview != null;
+  bool? _toldReady;
+
   late int tab = widget.initialTab;
   Map<String, dynamic>? status;
   Map<String, dynamic>? overview;
@@ -94,8 +106,13 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
   @override
   Widget build(BuildContext context) {
     final enabled = status?['enabled'] == true;
+    if (widget.onReady != null && _toldReady != ready) {
+      _toldReady = ready;
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onReady?.call(ready));
+    }
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: widget.embedded ? Colors.transparent : null,
+      appBar: widget.embedded ? null : AppBar(
         title: Text('My Money', style: T.screen),
         actions: [
           if (enabled && overview != null) ...[
@@ -562,7 +579,12 @@ class MyMoneyCardState extends State<MyMoneyCard> {
     }
   }
 
-  Future<void> _open([String path = '/money']) async {
+  Future<void> _open([String? path]) async {
+    if (path == null) {
+      // My Money is the Personal side of the Money tab.
+      context.go('/money?view=personal');
+      return;
+    }
     await context.push(path);
     reload();
   }

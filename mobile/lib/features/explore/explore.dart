@@ -7,14 +7,18 @@ import 'package:go_router/go_router.dart';
 import '../../core/api.dart';
 import '../../core/location.dart';
 import '../../core/theme.dart';
+import '../../core/top_bar.dart';
 import '../../core/widgets.dart';
 import 'places_ui.dart';
 
 /// Explore: find any place by asking in plain words ("best thakali near me", "ATM open now") or by tapping a
 /// category. Claude searches Google Maps and explains its pick; categories and filters search Google directly.
 class ExploreScreen extends StatefulWidget {
-  const ExploreScreen({super.key, this.initialQuery});
+  const ExploreScreen({super.key, this.initialQuery, this.isTab = false});
   final String? initialQuery;
+
+  /// The Explore tab (photo and bell in the bar) rather than a pushed page.
+  final bool isTab;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -279,7 +283,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
               ),
             ),
           ]),
-          leading: mode == _Mode.home ? null : IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded), onPressed: _home),
+          leadingWidth: mode == _Mode.home && widget.isTab ? 54 : null,
+          leading: mode == _Mode.home
+              ? (widget.isTab ? const MeButton() : null)
+              : IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded), onPressed: _home),
           actions: [
             if (mode == _Mode.chat)
               IconButton(tooltip: 'New search', icon: const Icon(Icons.add_comment_outlined), onPressed: _home),
@@ -288,7 +295,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               icon: const Icon(Icons.bookmarks_outlined),
               onPressed: () => context.push('/explore/saved'),
             ),
-            const SizedBox(width: 4),
+            if (widget.isTab) const BellButton() else const SizedBox(width: 4),
           ],
         ),
         body: statusError != null
@@ -374,6 +381,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
         const Gap(12),
         _locationNote(),
         const Gap(6),
+        const SectionLabel('BROWSE NEARBY'),
+        const Gap(8),
         GridView.count(
           crossAxisCount: 4,
           shrinkWrap: true,

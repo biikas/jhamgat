@@ -8,6 +8,7 @@ import '../../core/chat_lock.dart';
 import '../../core/formats.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
+import '../../core/top_bar.dart';
 import '../../core/widgets.dart';
 import '../calls/calls_log.dart';
 import 'mute.dart';
@@ -185,6 +186,9 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   Widget _list(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leadingWidth: 54,
+        leading: const MeButton(),
+        titleSpacing: 12,
         title: Text(_onCalls ? 'Calls' : 'Chats', style: T.screen),
         actions: [
           if (!_onCalls) ...[
@@ -193,16 +197,14 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               icon: const Icon(Icons.group_add_rounded, color: C.groups),
               onPressed: () => _go('/chats/new-group'),
             ),
-            IconButton(
-              tooltip: 'Join with a code',
-              icon: const Icon(Icons.link_rounded, color: C.groups),
-              onPressed: () => _go('/join'),
-            ),
-            if (!kIsWeb) PopupMenuButton<String>(
+            PopupMenuButton<String>(
               tooltip: 'More',
               icon: const Icon(Icons.more_vert),
               onSelected: (v) => _go(v),
-              itemBuilder: (_) => const [PopupMenuItem(value: '/linked-devices', child: Text('Linked devices'))],
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: '/join', child: Text('Join with a code or link')),
+                if (!kIsWeb) const PopupMenuItem(value: '/linked-devices', child: Text('Linked devices')),
+              ],
             ),
           ] else if (calls?.isNotEmpty == true)
             PopupMenuButton<String>(
@@ -211,7 +213,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               onSelected: (_) => _clearCalls(),
               itemBuilder: (_) => const [PopupMenuItem(value: 'clear', child: Text('Clear call log'))],
             ),
-          const SizedBox(width: 8),
+          const BellButton(),
         ],
         bottom: kIsWeb ? null : TabBar(
           controller: tabs,
@@ -447,7 +449,15 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                 const SizedBox(height: 3),
                 Row(children: [
                   if (g['muted'] == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.volume_off_rounded, size: 14, color: C.text2)),
-                  if (mineLast) const Padding(padding: EdgeInsets.only(right: 3), child: Icon(Icons.done_rounded, size: 15, color: C.text2)),
+                  if (mineLast)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 3),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack), child: c),
+                        child: KeyedSubtree(key: ValueKey(last?['tick']), child: _tick(last?['tick'] as String?)),
+                      ),
+                    ),
                   Expanded(
                     child: Text(
                       last != null ? '${last['text']}' : direct ? 'Say hi 👋' : '${g['memberCount']} members',
@@ -484,6 +494,15 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
           const SizedBox(width: 2),
           Text(text, style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Color.lerp(c, Colors.black, 0.3))),
         ]),
+      );
+
+  /// The same ticks as inside the chat: one grey = sent, two grey = delivered, two blue = seen.
+  /// Older servers don't send a state, so it shows a single grey tick, as before.
+  static Widget _tick(String? state) => Icon(
+        state == 'SEEN' || state == 'DELIVERED' ? Icons.done_all_rounded : Icons.done_rounded,
+        size: 16,
+        color: state == 'SEEN' ? seenBlue : C.text2,
+        semanticLabel: state == 'SEEN' ? 'Seen' : state == 'DELIVERED' ? 'Delivered' : 'Sent',
       );
 
   Widget _tile(dynamic g) {

@@ -622,7 +622,7 @@ class MoneySettingsScreen extends StatelessWidget {
                   MoneyStatus.invalidate();
                   if (!context.mounted) return;
                   toast(context, 'My Money is off and its records are deleted.');
-                  context.go('/dashboard');
+                  context.go('/money');
                 } on ApiError catch (e) {
                   if (context.mounted) showErr(context, e);
                 }

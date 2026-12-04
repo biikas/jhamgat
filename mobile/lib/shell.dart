@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -6,24 +7,24 @@ import 'core/session.dart';
 import 'core/theme.dart';
 import 'desktop.dart';
 
-/// Five top-level destinations. Focused flows (add bill, pay, confirm) open above this shell,
-/// so they never compete with global navigation.
+/// Four destinations around one loop: Explore (find a place), Chats (plan and talk), Community (friends' news)
+/// and Money (settle up). Profile is behind your photo and Activity behind the bell on every tab.
+/// Focused flows (add bill, pay, confirm) open above this shell, so they never compete with global navigation.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
 
   /// Each tab has its own colour, so you always know where you are.
   static const _tabs = [
-    (Icons.home_outlined, Icons.home_rounded, 'Home', C.community),
+    (Icons.explore_outlined, Icons.explore_rounded, 'Explore', C.explore),
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Chats', C.chat),
-    (Icons.account_balance_wallet_rounded, Icons.account_balance_wallet_rounded, 'Dashboard', C.home),
-    (Icons.notifications_outlined, Icons.notifications_rounded, 'Activity', C.activity),
-    (Icons.person_outline_rounded, Icons.person_rounded, 'Profile', C.profile),
+    (Icons.diversity_3_outlined, Icons.diversity_3_rounded, 'Community', C.community),
+    (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, 'Money', C.home),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final waiting = context.watch<Session>().waitingCount;
+    final unread = context.watch<Session>().unreadCount;
     final current = _tabs[shell.currentIndex].$4;
     // Jhamgat Web on a computer: the sidebar (desktop.dart) replaces these tabs.
     if (isDesktop(context)) return Scaffold(body: shell);
@@ -37,39 +38,31 @@ class AppShell extends StatelessWidget {
         child: NavigationBar(
           selectedIndex: shell.currentIndex,
           height: 70,
-          indicatorColor: shell.currentIndex == _dashboard ? Colors.transparent : C.tint(current, 0.16),
+          indicatorColor: C.tint(current, 0.16),
           animationDuration: const Duration(milliseconds: 450),
-          onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+          onDestinationSelected: (i) {
+            if (i != shell.currentIndex) HapticFeedback.selectionClick();
+            shell.goBranch(i, initialLocation: i == shell.currentIndex);
+          },
           destinations: [
             for (var i = 0; i < _tabs.length; i++)
-              _destination(i, badge: i == 3 && waiting > 0 ? waiting : 0),
+              _destination(i, badge: i == 1 ? unread : 0),
           ],
         ),
       ),
     );
   }
 
-  /// Index of the Dashboard tab, which always stands out with a bright, bold button.
-  static const _dashboard = 2;
-
   NavigationDestination _destination(int i, {int badge = 0}) {
     final (icon, selected, label, color) = _tabs[i];
-    if (i == _dashboard) {
-      return NavigationDestination(
-        icon: const _DashboardIcon(selected: false),
-        selectedIcon: _Pop(key: ValueKey(i), child: const _DashboardIcon(selected: true)),
-        label: label,
-        tooltip: 'Dashboard: balances, what needs you, plans',
-      );
-    }
     Widget wrap(Widget w) => badge > 0
-        ? Badge(backgroundColor: C.err, label: Text('$badge'), child: w)
+        ? Badge(backgroundColor: C.chat, label: Text(badge > 99 ? '99+' : '$badge'), child: w)
         : w;
     return NavigationDestination(
       icon: wrap(Icon(icon, color: C.text2)),
       selectedIcon: wrap(_Pop(key: ValueKey(i), child: Icon(selected, color: color))),
       label: label,
-      tooltip: badge > 0 ? '$label, $badge waiting on you' : label,
+      tooltip: badge > 0 ? '$label, $badge unread' : label,
     );
   }
 }
@@ -89,22 +82,36 @@ class _Pop extends StatelessWidget {
       );
 }
 
-/// The Dashboard tab's icon: a solid brand-teal tile with a bold white wallet, bright even when another
-/// tab is open.
-class _DashboardIcon extends StatelessWidget {
-  const _DashboardIcon({required this.selected});
-  final bool selected;
+/// Keeps every tab alive (scroll position, drafts) like an IndexedStack, but the tab you pick fades in and
+/// rises a few pixels instead of cutting. Hidden tabs stop animating and can't be tapped.
+class TabFade extends StatelessWidget {
+  const TabFade({super.key, required this.index, required this.children});
+  final int index;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        width: selected ? 50 : 46,
-        height: selected ? 34 : 32,
-        decoration: BoxDecoration(
-          color: selected ? C.accent : C.accentBright,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [BoxShadow(color: C.accent.withValues(alpha: selected ? 0.45 : 0.3), blurRadius: 8, offset: const Offset(0, 3))],
+  Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
+    const d = Duration(milliseconds: 220);
+    return Stack(fit: StackFit.expand, children: [
+      for (var i = 0; i < children.length; i++)
+        IgnorePointer(
+          ignoring: i != index,
+          child: TickerMode(
+            enabled: i == index,
+            child: AnimatedOpacity(
+              opacity: i == index ? 1 : 0,
+              duration: still ? Duration.zero : d,
+              curve: Curves.easeOut,
+              child: AnimatedSlide(
+                offset: i == index ? Offset.zero : const Offset(0, 0.015),
+                duration: still ? Duration.zero : d,
+                curve: Curves.easeOutCubic,
+                child: children[i],
+              ),
+            ),
+          ),
         ),
-        child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 21),
-      );
+    ]);
+  }
 }

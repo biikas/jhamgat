@@ -64,12 +64,11 @@ class _Sidebar extends StatelessWidget {
   final String location;
 
   static const _items = [
-    ('/home', Icons.dynamic_feed_rounded, 'News feed', C.community),
+    ('/explore', Icons.explore_rounded, 'Explore', C.explore),
     ('/groups', Icons.chat_bubble_rounded, 'Chats', C.chat),
-    ('/dashboard', Icons.space_dashboard_rounded, 'Dashboard', C.accent),
-    ('/money', Icons.account_balance_wallet_rounded, 'My Money', Color(0xFF3B5BDB)),
-    ('/explore', Icons.auto_awesome_rounded, 'Explore places', Color(0xFFFF7A1A)),
-    ('/activity', Icons.notifications_rounded, 'Activity', C.activity),
+    ('/home', Icons.diversity_3_rounded, 'Community', C.community),
+    ('/money', Icons.account_balance_wallet_rounded, 'Money', C.accent),
+    ('/activity', Icons.notifications_rounded, 'Updates', C.activity),
     ('/profile', Icons.person_rounded, 'Profile & settings', C.profile),
   ];
 
@@ -113,11 +112,11 @@ class _Sidebar extends StatelessWidget {
             color: color,
             active: _active(path),
             badge: path == '/activity' ? s.waitingCount : path == '/groups' ? s.unreadCount : 0,
-            onTap: () => path == '/money' || path == '/explore' ? router.push(path) : router.go(path),
+            onTap: () => path == '/activity' || path == '/profile' ? router.push(path) : router.go(path),
           ),
         const Divider(height: 28),
         _NavItem(icon: Icons.group_add_rounded, label: 'New group', color: C.groups, onTap: () => router.push('/chats/new-group')),
-        _NavItem(icon: Icons.receipt_long_rounded, label: 'Add a bill', color: C.owe, onTap: () => router.go('/dashboard')),
+        _NavItem(icon: Icons.receipt_long_rounded, label: 'Add a bill', color: C.owe, onTap: () => router.go('/money')),
         _NavItem(icon: Icons.link_rounded, label: 'Join with a code', color: C.groups, onTap: () => router.push('/join')),
         const Spacer(),
         Container(

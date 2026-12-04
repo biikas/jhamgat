@@ -178,7 +178,32 @@ public class GroupService {
         out.put("text", who + text);
         out.put("at", msg.getCreatedAt());
         out.put("mine", viewerId.equals(msg.getSenderId()));
+        if (viewerId.equals(msg.getSenderId()) && msg.getKind() != Message.Kind.SYSTEM && msg.getDeletedAt() == null) {
+            out.put("tick", tick(msg, viewerId));
+        }
         return out;
+    }
+
+    /**
+     * The chat list's tick for my own last message, by the same rule as the ticks inside the chat:
+     * SEEN once every other member (who was there when it was sent) has read it, DELIVERED once their apps have
+     * been open since, otherwise SENT.
+     */
+    private String tick(Message msg, Long viewerId) {
+        Map<Long, Long> lastRead = new HashMap<>();
+        chatReads.findByGroupId(msg.getGroupId()).forEach(r -> lastRead.put(r.getUserId(), r.getLastReadId()));
+        int total = 0, seen = 0, delivered = 0;
+        for (Membership mem : memberships.findByGroupIdAndStatus(msg.getGroupId(), Membership.Status.ACTIVE)) {
+            if (mem.getUserId().equals(viewerId)) continue;
+            if (mem.getJoinedAt() != null && mem.getJoinedAt().isAfter(msg.getCreatedAt())) continue;
+            total++;
+            boolean s = lastRead.getOrDefault(mem.getUserId(), 0L) >= msg.getId();
+            if (s) seen++;
+            java.time.Instant at = presence.lastSeen(mem.getUserId());
+            if (s || (at != null && !at.isBefore(msg.getCreatedAt()))) delivered++;
+        }
+        if (total == 0) return "SENT";
+        return seen >= total ? "SEEN" : delivered >= total ? "DELIVERED" : "SENT";
     }
 
     @Transactional

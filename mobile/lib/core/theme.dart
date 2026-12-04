@@ -3,6 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 /// Design tokens. Jhamgat teal stays the brand colour; everything around it is vivid and
 /// each area of the app has its own hue so screens, states and people are easy to tell apart.
+/// Colour of a "seen" double tick, in the chat list and inside chats.
+const seenBlue = Color(0xFF1D9BF0);
+
 class C {
   // Surfaces and ink.
   static const bg = Color(0xFFF4F6FB);
@@ -50,6 +53,7 @@ class C {
   static const profile = Color(0xFF7A5AF8);
   static const plans = Color(0xFF7A5AF8);
   static const chat = Color(0xFF2F6BFF);
+  static const explore = Color(0xFFFF7A1A);
 
   /// Vivid pairs for people and groups. The same name always gets the same colour.
   static const people = <(Color, Color)>[

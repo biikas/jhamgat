@@ -12,7 +12,10 @@ import '../outings/outing.dart';
 /// Dashboard: balances, what needs you, drafts and plans. (Was Home; Home is now the community feed.)
 /// H01 empty · H02 organiser · H03 participant. Same screen; content follows the person's records.
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.embedded = false});
+
+  /// Inside the Money tab (Shared): no title bar of its own.
+  final bool embedded;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -34,7 +37,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final s = sessionOf(context);
     return Scaffold(
-      appBar: AppBar(
+      backgroundColor: widget.embedded ? Colors.transparent : null,
+      appBar: widget.embedded ? null : AppBar(
         title: Text('Dashboard', style: T.screen),
         actions: [
           Padding(
@@ -61,7 +65,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: staggered([
-              MyMoneyCard(key: moneyKey),
+              // In the Money tab, My Money has its own Personal tab right beside this one.
+              if (!widget.embedded) MyMoneyCard(key: moneyKey),
               const Gap(12),
               _balances(h),
               if (drafts.isNotEmpty)

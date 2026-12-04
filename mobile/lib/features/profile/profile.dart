@@ -16,7 +16,9 @@ class ProfileScreen extends StatelessWidget {
     final s = context.watch<Session>();
     final me = s.me ?? {};
     Widget row(IconData i, Color c, String t, String path, {String? sub}) =>
-        RowTile(leading: IconBadge(i, color: c, filled: true, size: 36), title: t, subtitle: sub, onTap: () => context.push(path));
+        RowTile(leading: IconBadge(i, color: c, filled: true, size: 36), title: t, subtitle: sub,
+            // Main tabs are switched to, not stacked on top of Profile.
+            onTap: () => path.startsWith('/money?') ? context.go(path) : context.push(path));
     return Scaffold(
       appBar: AppBar(title: Text('Profile', style: T.screen)),
       body: RefreshIndicator(
@@ -66,7 +68,7 @@ class ProfileScreen extends StatelessWidget {
           const Gap(20),
           const SectionLabel('Money', color: C.owed),
           AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
-            row(Icons.account_balance_wallet_rounded, const Color(0xFF3B5BDB), 'My Money', '/money', sub: 'Your own accounts, privately'),
+            row(Icons.account_balance_wallet_rounded, const Color(0xFF3B5BDB), 'My Money', '/money?view=personal', sub: 'Your own accounts, privately'),
             row(Icons.qr_code_2_rounded, C.owed, 'How friends pay you', '/profile/receiving', sub: me['hasReceivingProfile'] == true ? 'Payment QR and account details' : 'Not set up · optional'),
           ]),
           const Gap(16),

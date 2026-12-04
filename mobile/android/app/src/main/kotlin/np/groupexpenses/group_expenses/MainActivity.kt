@@ -40,6 +40,12 @@ class MainActivity : FlutterActivity() {
                     window.setBackgroundDrawable(ColorDrawable(argb))
                     result.success(null)
                 }
+                // Only while an incoming or ongoing call is on screen: show above the lock screen and wake it.
+                // Never for the rest of the app, so chats and money are never visible on a locked phone.
+                "showOverLockScreen" -> {
+                    setOverLockScreen(call.arguments == true)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -52,6 +58,24 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setOverLockScreen(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(on)
+            setTurnScreenOn(on)
+        } else {
+            val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (on) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
+    override fun onStop() {
+        // Leaving the app (or the phone locking) always drops the call-only permission.
+        if (isFinishing) setOverLockScreen(false)
+        super.onStop()
     }
 
     private fun playRingtone() {

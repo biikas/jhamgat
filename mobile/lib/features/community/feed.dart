@@ -7,7 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../stories/story_tray.dart';
 import 'post_card.dart';
-import '../explore/explore_entry.dart';
+import '../../core/top_bar.dart';
 
 /// Home · News feed: posts your contacts shared with you, your own, and news from the verified Jhamgat
 /// account (everyone follows it). One feed, newest first.
@@ -111,52 +111,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
     }
   }
 
-  /// Greeting, a shortcut to whatever needs you on the Dashboard, and search.
+  /// Your photo (Profile), the tab's name, search and the bell: the same bar as every main tab.
   PreferredSizeWidget _header() {
-    final s = context.watch<Session>();
-    final me = s.me ?? {};
-    final h = DateTime.now().hour;
     return AppBar(
-      toolbarHeight: 68,
-      titleSpacing: 16,
-      title: Row(children: [
-        GestureDetector(
-          onTap: () => context.go('/profile'),
-          child: Avatar((me['initials'] ?? '?').toString(), size: 42, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt()),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening', style: T.cap.copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
-            Text(s.firstName, style: T.screen.copyWith(fontSize: 22), overflow: TextOverflow.ellipsis),
-          ]),
-        ),
-      ]),
+      leadingWidth: 54,
+      leading: const MeButton(),
+      titleSpacing: 12,
+      title: Text('Community', style: T.screen),
       actions: [
-        if (s.waitingCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ActionChip(
-              avatar: const Icon(Icons.bolt_rounded, size: 18, color: Colors.white),
-              label: Text('${s.waitingCount} need you'),
-              labelStyle: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
-              backgroundColor: C.activity,
-              onPressed: () => context.go('/dashboard'),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: ExploreButton(onTap: () => context.push('/explore')),
+        IconButton(
+          tooltip: 'Search',
+          icon: const Icon(Icons.search_rounded, color: C.text),
+          onPressed: () => context.push('/search'),
         ),
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: IconButton.filledTonal(
-            tooltip: 'Search',
-            style: IconButton.styleFrom(backgroundColor: Colors.white),
-            icon: const Icon(Icons.search_rounded, color: C.text),
-            onPressed: () => context.push('/search'),
-          ),
-        ),
+        const BellButton(),
       ],
     );
   }
@@ -194,7 +162,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           if (i == 0) {
                             return Column(mainAxisSize: MainAxisSize.min, children: [
                               StoryTraySlot(trayKey: _tray),
-                              const ExploreBanner(),
                               _Composer(onTap: _newPost),
                             ]);
                           }

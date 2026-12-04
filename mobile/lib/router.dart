@@ -21,12 +21,10 @@ import 'features/groups/invite.dart';
 import 'features/groups/members.dart';
 import 'features/groups/restricted.dart';
 import 'features/groups/settings.dart';
-import 'features/home/home.dart';
 import 'features/home/search.dart';
 import 'features/money/accounts.dart';
 import 'features/money/diary.dart';
 import 'features/money/more.dart';
-import 'features/money/my_money.dart';
 import 'features/money/place.dart';
 import 'features/money/transactions.dart';
 import 'features/outings/discussion.dart';
@@ -48,6 +46,7 @@ import 'features/devices/linked_devices.dart';
 import 'features/explore/explore.dart';
 import 'features/explore/place.dart';
 import 'features/explore/saved.dart';
+import 'features/money/money_tab.dart';
 import 'shell.dart';
 
 const _public = ['/welcome', '/login', '/join', '/recovery'];
@@ -57,7 +56,7 @@ int? _q(GoRouterState s, String name) => int.tryParse(s.uri.queryParameters[name
 
 GoRouter buildRouter(Session session) {
   return GoRouter(
-    initialLocation: '/home',
+    initialLocation: '/explore',
     refreshListenable: session,
     redirect: (context, state) {
       final loc = state.uri.toString();
@@ -65,7 +64,7 @@ GoRouter buildRouter(Session session) {
       if (!session.signedIn) {
         if (isPublic) return null;
         // Preserve where the person was going (deep link, or the screen open when the session expired).
-        if (loc != '/home') session.pendingDestination = loc;
+        if (loc != '/explore') session.pendingDestination = loc;
         return '/welcome';
       }
       if (session.needsProfile && !state.matchedLocation.startsWith('/setup')) return '/setup/profile';
@@ -77,7 +76,7 @@ GoRouter buildRouter(Session session) {
       if (state.matchedLocation.startsWith('/welcome') || state.matchedLocation.startsWith('/login')) {
         final dest = session.pendingDestination;
         session.pendingDestination = null;
-        return dest ?? '/home';
+        return dest ?? '/explore';
       }
       return null;
     },
@@ -92,20 +91,29 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/avatar', builder: (c, s) => const AvatarPickerScreen()),
       GoRoute(path: '/join', builder: (c, s) => const JoinCodeScreen()),
       GoRoute(path: '/join/:code', builder: (c, s) => InvitePreviewScreen(code: s.pathParameters['code']!)),
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
         builder: (c, s, shell) => AppShell(shell: shell),
+        navigatorContainerBuilder: (c, shell, children) => TabFade(index: shell.currentIndex, children: children),
+        // Four destinations around one loop: find a place, plan and chat, share news, settle money.
+        // Profile sits behind your photo and Activity behind the bell, on every tab.
         branches: [
-          // Home is the community feed; balances, "needs you" and plans live on the Dashboard tab.
-          StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (c, s) => const CommunityScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/explore', builder: (c, s) => ExploreScreen(initialQuery: s.uri.queryParameters['q'], isTab: true))]),
           StatefulShellBranch(routes: [GoRoute(path: '/groups', builder: (c, s) => const GroupsScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/dashboard', builder: (c, s) => const DashboardScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/activity', builder: (c, s) => const ActivityScreen())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen())]),
+          // The community feed keeps its old address so existing links and notifications still land here.
+          StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (c, s) => const CommunityScreen())]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+                path: '/money',
+                builder: (c, s) => MoneyTab(view: s.uri.queryParameters['view'] ?? (s.uri.queryParameters['tab'] != null ? 'personal' : null))),
+          ]),
         ],
       ),
+      // Old tab addresses, still used by notifications and older links.
+      GoRoute(path: '/dashboard', redirect: (c, s) => '/money'),
+      GoRoute(path: '/activity', builder: (c, s) => const ActivityScreen()),
+      GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen()),
       GoRoute(path: '/community', redirect: (c, s) => '/home'),
       GoRoute(path: '/search', builder: (c, s) => const SearchScreen()),
-      GoRoute(path: '/explore', builder: (c, s) => ExploreScreen(initialQuery: s.uri.queryParameters['q'])),
       GoRoute(path: '/explore/saved', builder: (c, s) => const SavedPlacesScreen()),
       GoRoute(path: '/explore/place/:id', builder: (c, s) => PlaceScreen(placeId: s.pathParameters['id']!, preview: s.extra as Map?)),
       GoRoute(path: '/groups-new', builder: (c, s) => const GroupFormScreen()),
@@ -170,7 +178,6 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/delete', builder: (c, s) => const DeleteAccountScreen()),
       GoRoute(path: '/profile/later', builder: (c, s) => const LaterFeaturesScreen()),
       // My Money: private to the signed-in person.
-      GoRoute(path: '/money', builder: (c, s) => MyMoneyScreen(initialTab: _q(s, 'tab') ?? 0)),
       GoRoute(path: '/money/accounts/new', builder: (c, s) => AccountFormScreen(step: int.tryParse(s.uri.queryParameters['first'] ?? '') ?? 0)),
       GoRoute(path: '/money/accounts/:id', builder: (c, s) => AccountDetailScreen(accountId: _id(s))),
       GoRoute(path: '/money/check/:id', builder: (c, s) => ReconcileScreen(accountId: _id(s))),
