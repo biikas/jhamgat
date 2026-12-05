@@ -65,7 +65,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       if (widget.draftId != null) {
         draft = (await DraftStore.byId(widget.draftId!)) ?? ExpenseDraft.fresh(widget.groupId ?? 0);
       } else {
-        draft = ExpenseDraft.fresh(widget.groupId!);
+        // Opened without a group (e.g. Money → Add a bill): ask which group or chat the bill belongs to.
+        final groupId = widget.groupId ?? await _pickGroup();
+        if (groupId == null) return;
+        draft = ExpenseDraft.fresh(groupId);
         draft.outingId = widget.outingId;
         draft.payerId = me;
       }
@@ -91,6 +94,45 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     } catch (e) {
       setState(() => loadError = e);
     }
+  }
+
+  /// Which group or chat is this bill for? One choice is taken without asking; none closes the screen with a hint.
+  Future<int?> _pickGroup() async {
+    final groups = (await api.get('/api/groups') as List).where((g) => g['archived'] != true).toList();
+    if (!mounted) return null;
+    String name(g) => g['kind'] == 'DIRECT' ? '${g['peer']?['name'] ?? g['name'] ?? 'Chat'}' : '${g['name'] ?? 'Group'}';
+    if (groups.isEmpty) {
+      toast(context, 'Start a chat or make a group first, then add the bill there.');
+      Navigator.of(context).maybePop();
+      return null;
+    }
+    if (groups.length == 1) return (groups.first['id'] as num).toInt();
+    final picked = await showModalBottomSheet<Map>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+          child: ListView(shrinkWrap: true, children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Add the bill to which group or chat?', style: T.t2)),
+            for (final g in groups)
+              ListTile(
+                leading: g['kind'] == 'DIRECT' ? Avatar.of(g['peer'], size: 40) : Avatar(name(g).substring(0, 1).toUpperCase(), size: 40, label: name(g)),
+                title: Text(name(g)),
+                subtitle: g['kind'] == 'DIRECT' ? const Text('Chat') : null,
+                onTap: () => Navigator.pop(c, g as Map),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null) {
+      if (mounted) Navigator.of(context).maybePop();
+      return null;
+    }
+    return (picked['id'] as num).toInt();
   }
 
   /// Suggest participants from who was Going; the author still reviews the list explicitly.
