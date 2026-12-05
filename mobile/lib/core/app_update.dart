@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'review_prompt.dart';
 import 'theme.dart';
 
 /// Keeps people on a supported app. The server says which version codes are allowed (set in the admin panel):
@@ -83,17 +84,30 @@ class _UpdateGateState extends State<UpdateGate> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(children: [
-      widget.child,
-      if (offered)
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: 12 + MediaQuery.paddingOf(context).bottom + 70,
-          child: _OfferCard(message: message, onUpdate: _openStore, onLater: _later),
-        ),
-      if (required) Positioned.fill(child: _RequiredScreen(message: message, onUpdate: _openStore)),
-    ]);
+    return Stack(
+      children: [
+        widget.child,
+        if (offered)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12 + MediaQuery.paddingOf(context).bottom + 70,
+            child: _OfferCard(message: message, onUpdate: _openStore, onLater: _later),
+          ),
+        // "Rate Jhamgat", now and then (never together with the update card).
+        if (!offered && !required)
+          ValueListenableBuilder<bool>(
+            valueListenable: ReviewPrompt.card,
+            builder: (context, show, _) => show
+                ? Positioned(left: 12, right: 12, bottom: 12 + MediaQuery.paddingOf(context).bottom + 70, child: const RateCard())
+                : const SizedBox.shrink(),
+          ),
+        if (required)
+          Positioned.fill(
+            child: _RequiredScreen(message: message, onUpdate: _openStore),
+          ),
+      ],
+    );
   }
 }
 
@@ -105,38 +119,55 @@ class _OfferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
-          decoration: BoxDecoration(
-            color: C.text,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: const [BoxShadow(color: Color(0x33101828), blurRadius: 24, offset: Offset(0, 8))],
+    color: Colors.transparent,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+      decoration: BoxDecoration(
+        color: C.text,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [BoxShadow(color: Color(0x33101828), blurRadius: 24, offset: Offset(0, 8))],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(gradient: C.brandGradient, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.system_update_rounded, color: Colors.white, size: 22),
           ),
-          child: Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(gradient: C.brandGradient, borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.system_update_rounded, color: Colors.white, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'A new Jhamgat is ready',
+                  style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  message?.isNotEmpty == true ? message! : 'Update for the latest fixes and features.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.cap.copyWith(color: Colors.white70),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text('A new Jhamgat is ready', style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-                Text(message?.isNotEmpty == true ? message! : 'Update for the latest fixes and features.',
-                    maxLines: 2, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(color: Colors.white70)),
-              ]),
-            ),
-            TextButton(onPressed: onLater, style: TextButton.styleFrom(foregroundColor: Colors.white70), child: const Text('Later')),
-            FilledButton(
-              onPressed: onUpdate,
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 40), backgroundColor: C.accentBright, foregroundColor: C.text),
-              child: const Text('Update'),
-            ),
-          ]),
-        ),
-      );
+          ),
+          TextButton(
+            onPressed: onLater,
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: onUpdate,
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 40), backgroundColor: C.accentBright, foregroundColor: C.text),
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Full screen, no way around it: this version no longer works with the server.
@@ -147,55 +178,64 @@ class _RequiredScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: false,
-        child: Material(
-          child: Container(
-            decoration: const BoxDecoration(gradient: C.brandGradient),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
-                child: Column(children: [
-                  const Spacer(),
+    canPop: false,
+    child: Material(
+      child: Container(
+        decoration: const BoxDecoration(gradient: C.brandGradient),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+            child: Column(
+              children: [
+                const Spacer(),
+                Container(
+                  width: 108,
+                  height: 108,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(32)),
+                  child: Image.asset('assets/brand/symbol.png'),
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  'Update Jhamgat',
+                  textAlign: TextAlign.center,
+                  style: T.screen.copyWith(color: Colors.white, fontSize: 30),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'This version is no longer supported. Update from Google Play to keep using Jhamgat. '
+                  'Your groups, bills and money records are safe.',
+                  textAlign: TextAlign.center,
+                  style: T.body.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 16, height: 1.5),
+                ),
+                if (message?.isNotEmpty == true) ...[
+                  const SizedBox(height: 18),
                   Container(
-                    width: 108,
-                    height: 108,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(32)),
-                    child: Image.asset('assets/brand/symbol.png'),
-                  ),
-                  const SizedBox(height: 28),
-                  Text('Update Jhamgat', textAlign: TextAlign.center, style: T.screen.copyWith(color: Colors.white, fontSize: 30)),
-                  const SizedBox(height: 12),
-                  Text(
-                    'This version is no longer supported. Update from Google Play to keep using Jhamgat. '
-                    'Your groups, bills and money records are safe.',
-                    textAlign: TextAlign.center,
-                    style: T.body.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 16, height: 1.5),
-                  ),
-                  if (message?.isNotEmpty == true) ...[
-                    const SizedBox(height: 18),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(18)),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(18)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text("WHAT'S NEW", style: T.lab.copyWith(color: Colors.white70)),
                         const SizedBox(height: 6),
                         Text(message!, style: T.body.copyWith(color: Colors.white)),
-                      ]),
+                      ],
                     ),
-                  ],
-                  const Spacer(),
-                  FilledButton.icon(
-                    onPressed: onUpdate,
-                    style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: C.accentInk),
-                    icon: const Icon(Icons.shop_rounded),
-                    label: const Text('Update on Google Play'),
                   ),
-                ]),
-              ),
+                ],
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: onUpdate,
+                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: C.accentInk),
+                  icon: const Icon(Icons.shop_rounded),
+                  label: const Text('Update on Google Play'),
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }

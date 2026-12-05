@@ -70,6 +70,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
       ReviewPrompt.maybeAsk(() => _calm && _path == at);
     } else {
       ReviewPrompt.cancel();
+      ReviewPrompt.later(); // leaving the main tabs hides the rating card
     }
   }
   bool _ready = false;

@@ -13,7 +13,7 @@ import java.util.Map;
 public class CommunityController {
     private final CommunityService community;
 
-    public record CommentIn(String body) {}
+    public record CommentIn(String body, Long parentId) {}
     public record ViewsIn(List<Long> ids) {}
 
     /** scope: ALL (public + my groups), PUBLIC, GROUPS, MINE. Or groupId for one group. Paged with {@code before}. */
@@ -62,7 +62,7 @@ public class CommunityController {
 
     @PostMapping("/posts/{id}/comments")
     public Map<String, Object> comment(@Auth Long userId, @PathVariable Long id, @RequestBody CommentIn in) {
-        return community.comment(userId, id, in.body());
+        return community.comment(userId, id, in.body(), in.parentId());
     }
 
     @DeleteMapping("/comments/{id}")

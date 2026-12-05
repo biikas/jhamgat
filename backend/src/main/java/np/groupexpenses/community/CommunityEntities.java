@@ -78,6 +78,8 @@ public final class CommunityEntities {
         @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
         private Long id;
         private Long postId;
+        /** The top-level comment this replies to; null for a top-level comment. */
+        private Long parentId;
         private Long authorId;
         @Column(length = 1000, nullable = false)
         private String body;

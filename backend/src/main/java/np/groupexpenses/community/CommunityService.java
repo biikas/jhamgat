@@ -129,6 +129,7 @@ public class CommunityService {
         m.put("comments", cs.stream().map(c -> {
             Map<String, Object> x = new LinkedHashMap<>();
             x.put("id", c.getId());
+            x.put("parentId", c.getParentId());
             x.put("body", c.getBody());
             x.put("createdAt", c.getCreatedAt());
             x.put("author", authors.get(c.getAuthorId()));
@@ -232,7 +233,11 @@ public class CommunityService {
     }
 
     @Transactional
-    public Map<String, Object> comment(Long userId, Long postId, String text) {
+    public Map<String, Object> comment(Long userId, Long postId, String text) { return comment(userId, postId, text, null); }
+
+    /** A comment, or with [parentId] a reply to a comment (replies to a reply attach to the same top-level comment). */
+    @Transactional
+    public Map<String, Object> comment(Long userId, Long postId, String text, Long parentId) {
         Post p = requireVisible(userId, postId);
         if (p.getHiddenAt() != null) throw ApiException.conflict("POST_HIDDEN", "This post was hidden by moderators, so it can't get new comments.");
         String body = text == null ? "" : text.trim();
@@ -241,13 +246,29 @@ public class CommunityService {
         if (comments.countByAuthorIdAndCreatedAtAfter(userId, Instant.now().minus(Duration.ofHours(1))) >= MAX_COMMENTS_PER_HOUR) {
             throw ApiException.conflict("TOO_MANY_COMMENTS", "You've commented a lot in the last hour. Try again a bit later.");
         }
+        PostComment parent = null;
+        if (parentId != null) {
+            parent = comments.findById(parentId)
+                    .filter(x -> x.getPostId().equals(postId) && x.getDeletedAt() == null && x.getHiddenAt() == null)
+                    .orElseThrow(() -> ApiException.notFound("Comment"));
+            if (parent.getParentId() != null) parent = comments.findById(parent.getParentId()).orElse(parent);
+        }
         PostComment c = new PostComment();
         c.setPostId(postId);
+        c.setParentId(parent == null ? null : parent.getId());
         c.setAuthorId(userId);
         c.setBody(body);
         comments.save(c);
         posts.recountComments(postId);
-        if (!p.getAuthorId().equals(userId) && !blockedBy(p.getAuthorId()).contains(userId)) {
+        String quote = "\"" + (body.length() > 80 ? body.substring(0, 80) + "…" : body) + "\"";
+        // The person being replied to hears about it (the one tapped, which may be a reply in the thread).
+        PostComment answered = parentId == null ? null : comments.findById(parentId).orElse(null);
+        Long repliedTo = answered == null ? null : answered.getAuthorId();
+        if (repliedTo != null && !repliedTo.equals(userId) && !blockedBy(repliedTo).contains(userId)) {
+            activity.notify(repliedTo, "COMMUNITY", "COMMENT_REPLY", users.get(userId).firstName() + " replied to your comment",
+                    quote, p.getGroupId(), userId, "POST", p.getId(), false);
+        }
+        if (!p.getAuthorId().equals(userId) && !p.getAuthorId().equals(repliedTo) && !blockedBy(p.getAuthorId()).contains(userId)) {
             activity.notify(p.getAuthorId(), "COMMUNITY", "POST_COMMENT", users.get(userId).firstName() + " commented on your post",
                     "\"" + (body.length() > 80 ? body.substring(0, 80) + "…" : body) + "\"", p.getGroupId(), userId, "POST", p.getId(), false);
         }

@@ -290,6 +290,20 @@ class ScenarioTest {
         assertEquals(1, d.get("commentCount").asInt());
         assertTrue(call(bikash, "GET", "/api/activity", null, 200).toString().contains("commented on your post"));
         long commentId = d.get("comments").get(0).get("id").asLong();
+
+        // Replies: attach to the comment, notify the person replied to, and a reply to a reply stays in the same thread.
+        JsonNode r = call(bikash, "POST", "/api/posts/" + pub + "/comments", "{\"body\":\"Thanks, will try!\",\"parentId\":" + commentId + "}", 200);
+        assertEquals(2, r.get("commentCount").asInt());
+        long replyId = r.get("comments").get(1).get("id").asLong();
+        assertEquals(commentId, r.get("comments").get(1).get("parentId").asLong());
+        assertTrue(call(outsider, "GET", "/api/activity", null, 200).toString().contains("replied to your comment"));
+        JsonNode r2 = call(outsider, "POST", "/api/posts/" + pub + "/comments", "{\"body\":\"Go early\",\"parentId\":" + replyId + "}", 200);
+        assertEquals(commentId, r2.get("comments").get(2).get("parentId").asLong());
+        assertTrue(call(bikash, "GET", "/api/activity", null, 200).toString().contains("replied to your comment"));
+        call(milan, "POST", "/api/posts/" + pub + "/comments", "{\"body\":\"x\",\"parentId\":999999}", 404);
+        call(bikash, "DELETE", "/api/comments/" + replyId, null, 200);
+        call(outsider, "DELETE", "/api/comments/" + r2.get("comments").get(2).get("id").asLong(), null, 200);
+
         call(milan, "DELETE", "/api/comments/" + commentId, null, 403); // not theirs, not their post
         call(bikash, "DELETE", "/api/comments/" + commentId, null, 200); // post author can tidy their post
         assertEquals(0, call(bikash, "GET", "/api/posts/" + pub, null, 200).get("commentCount").asInt());
