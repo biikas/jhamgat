@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { AvatarWall, CountUp, DownloadPhone, Faq, FeatureShow, Gallery, HeroSection, MoneyVisual, Nav, NewsPhoto, Rise, ScrollWords, SplitPlayground } from '../components/Sections';
+import { ExploreDemo, ExploreHero, ExploreNepal } from '../components/Explore';
 import { avatarKeys, getContent, getNews, type Block } from '../lib/content';
 
 // Rendered per request from the database (cached 15 s in lib/content), so a fresh deploy never shows an empty page.
@@ -29,6 +30,10 @@ export default async function Home() {
       {ann?.enabled && ann.text && <div className="announce">{ann.text} {ann.link && <a href={ann.link} className="chev">Learn more</a>}</div>}
       <Nav playUrl={playUrl} />
       <main>
+        <ExploreHero playUrl={playUrl} />
+        <ExploreDemo />
+        <ExploreNepal />
+
         <HeroSection h={{ ...hero, playUrl }} />
 
         {c.statement?.text && (
@@ -169,7 +174,7 @@ export default async function Home() {
         <div className="wrap">
           <div className="note">Jhamgat never moves money and never asks for your bank login. Payments happen in your own banking or wallet app; Jhamgat records them and asks the other person to confirm. My Money is visible only to you.</div>
           <div className="cols">
-            <div><h4>Explore</h4><a href="#features">Features</a><a href="#split">Split a bill</a><a href="#money">My Money</a><a href="#nepal">Made for Nepal</a></div>
+            <div><h4>Explore</h4><a href="#explore">Explore with AI</a><a href="#features">Features</a><a href="#split">Split a bill</a><a href="#money">My Money</a><a href="#nepal">Made for Nepal</a></div>
             <div><h4>Get Jhamgat</h4><a href={playUrl} target="_blank" rel="noopener">Google Play</a><a href="#faq">Questions</a></div>
             <div><h4>Legal</h4>{foot.privacyUrl && <a href={foot.privacyUrl}>Privacy policy</a>}{foot.termsUrl && <a href={foot.termsUrl}>Terms of use</a>}{foot.deleteUrl && <a href={foot.deleteUrl}>Delete your account</a>}</div>
             <div>

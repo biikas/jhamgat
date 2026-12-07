@@ -10,7 +10,7 @@ const ease = [0.25, 0.1, 0.25, 1] as const;
 
 export function Nav({ playUrl }: { playUrl: string }) {
   const [open, setOpen] = useState(false);
-  const links = [['#features', 'Features'], ['#split', 'Split'], ['#money', 'My Money'], ['#nepal', 'Made for Nepal'], ['#faq', 'Support']];
+  const links = [['#explore', 'Explore AI'], ['#features', 'Features'], ['#split', 'Split'], ['#money', 'My Money'], ['#nepal', 'Made for Nepal'], ['#faq', 'Support']];
   return (
     <>
       <nav className="nav">
