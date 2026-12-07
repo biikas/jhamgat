@@ -383,7 +383,7 @@ class _LudoScreenState extends State<LudoScreen> with SingleTickerProviderStateM
         ]),
       ),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 16), children: [
+        child: centredScroll(padding: const EdgeInsets.fromLTRB(6, 4, 6, 16), children: [
           if (h.error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Note(text: h.error!)),
           _players(me),
           const SizedBox(height: 10),

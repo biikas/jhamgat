@@ -192,22 +192,30 @@ class GameHost extends ChangeNotifier {
 }
 
 /// The computer's face: a clean badge, never a made-up person.
+/// A computer player: a quiet slate monogram with a thin ring in its level's colour.
 class BotAvatar extends StatelessWidget {
-  const BotAvatar({super.key, required this.level, this.size = 36});
+  const BotAvatar({super.key, required this.level, this.size = 36, this.name});
   final String level;
   final double size;
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
     final c = levelColor[level] ?? C.groups;
+    final letter = (name == null || name!.isEmpty) ? 'C' : name![0].toUpperCase();
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(colors: [Color.lerp(c, Colors.white, 0.15)!, Color.lerp(c, Colors.black, 0.25)!], begin: Alignment.topLeft, end: Alignment.bottomRight),
+      padding: EdgeInsets.all(size * 0.05),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: c.withValues(alpha: 0.85)),
+      child: Container(
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(colors: [Color(0xFF4A5261), Color(0xFF262B34)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        ),
+        alignment: Alignment.center,
+        child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.42, height: 1)),
       ),
-      child: Icon(Icons.memory_rounded, color: Colors.white, size: size * 0.52),
     );
   }
 }
@@ -222,7 +230,7 @@ class SeatAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (seat.user != null) return Avatar.of(seat.user, size: size);
     if (seat.localName != null && me != null) return Avatar.of(me, size: size);
-    if (seat.bot != null) return BotAvatar(level: seat.bot!, size: size);
+    if (seat.bot != null) return BotAvatar(level: seat.bot!, size: size, name: seat.name);
     return Container(
       width: size,
       height: size,
@@ -443,3 +451,14 @@ class SwitchRow extends StatelessWidget {
         onChanged: onChanged,
       );
 }
+
+/// Game screens: the board as wide as the phone allows, everything centred in the height that's left.
+Widget centredScroll({required EdgeInsets padding, required List<Widget> children}) => LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: padding,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - padding.vertical)),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        ),
+      ),
+    );

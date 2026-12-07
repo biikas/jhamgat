@@ -334,3 +334,112 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
         ]),
       ];
 }
+
+/// Play with friends from anywhere: pick the game, then the chat (a person or a group) it goes into.
+Future<void> playWithFriends(BuildContext context, {String? kind}) async {
+  final k = kind ??
+      await showModalBottomSheet<String>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Play with friends', style: T.t2),
+              const SizedBox(height: 4),
+              Text('Pick a game, then who to play with.', style: T.cap),
+              const SizedBox(height: 8),
+              for (final g in ['CHESS', 'LUDO', 'CALLBREAK'])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: IconBadge(gameIcon[g]!, color: gameColor[g]!, filled: true),
+                  title: Text(gameTitle[g]!, style: T.body.copyWith(fontWeight: FontWeight.w800)),
+                  subtitle: Text(switch (g) { 'CHESS' => 'One friend', 'LUDO' => '1 to 3 friends', _ => 'Up to 3 friends, computer fills the rest' }),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.pop(c, g),
+                ),
+            ]),
+          ),
+        ),
+      );
+  if (k == null || !context.mounted) return;
+  final chat = await Navigator.of(context).push<Map>(MaterialPageRoute(builder: (_) => _ChatPicker(kind: k)));
+  if (chat == null || !context.mounted) return;
+  await openGameSetup(context, k, groupId: (chat['id'] as num).toInt());
+}
+
+class _ChatPicker extends StatefulWidget {
+  const _ChatPicker({required this.kind});
+  final String kind;
+  @override
+  State<_ChatPicker> createState() => _ChatPickerState();
+}
+
+class _ChatPickerState extends State<_ChatPicker> {
+  List? chats;
+  Object? error;
+  String q = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await apiOf(context).get('/api/groups');
+      final list = (r as List)
+          .where((g) => g['archived'] != true && g['restricted'] != true && g['kind'] != 'OUTING')
+          .where((g) => widget.kind != 'CHESS' || g['kind'] == 'DIRECT' || ((g['memberCount'] as num?) ?? 2) >= 2)
+          .toList();
+      if (mounted) setState(() => chats = list);
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = (chats ?? []).where((g) => q.isEmpty || '${g['name']}'.toLowerCase().contains(q.toLowerCase())).toList();
+    final people = list.where((g) => g['kind'] == 'DIRECT').toList();
+    final groups = list.where((g) => g['kind'] != 'DIRECT').toList();
+    Widget tile(Map g) {
+      final direct = g['kind'] == 'DIRECT' && g['peer'] is Map;
+      return ListTile(
+        leading: direct ? Avatar.of(g['peer'], size: 44) : Avatar('${g['name']}'.trim().split(RegExp(r'\s+')).take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join(), size: 44),
+        title: Text('${g['name']}', style: T.body.copyWith(fontWeight: FontWeight.w800)),
+        subtitle: Text(direct ? 'Just the two of you' : '${g['memberCount'] ?? ''} members · anyone here can join', style: T.cap),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.pop(context, g),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text('${gameTitle[widget.kind]} with…')),
+      body: chats == null
+          ? (error != null ? ErrorPanel(error: error!, onRetry: _load) : const Center(child: CircularProgressIndicator()))
+          : ListView(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: TextField(
+                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search people and groups'),
+                  onChanged: (v) => setState(() => q = v),
+                ),
+              ),
+              if (list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('No chats yet. Start a chat with a friend first, then come back to play.', style: T.cap, textAlign: TextAlign.center),
+                ),
+              if (people.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: SectionLabel('People')),
+              for (final g in people) tile(g),
+              if (groups.isNotEmpty) const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: SectionLabel('Groups')),
+              for (final g in groups) tile(g),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                child: Text('The game goes into that chat as a card. Your friend opens it and taps Join.', style: T.cap, textAlign: TextAlign.center),
+              ),
+            ]),
+    );
+  }
+}

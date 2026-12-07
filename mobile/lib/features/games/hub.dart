@@ -6,14 +6,14 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
 import 'leaderboard.dart';
-import 'mela.dart';
+import 'kaath.dart';
 import 'setup.dart';
 import 'skins.dart';
 import 'studio.dart';
 import 'trek.dart';
 import 'trek_data.dart';
 
-/// Games: the solo trek (Mela Match), games against the computer, points, quests and the leaderboard.
+/// Games: the solo trek (Kaath), games against the computer, points, quests and the leaderboard.
 class GamesHubScreen extends StatefulWidget {
   const GamesHubScreen({super.key});
 
@@ -69,6 +69,15 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
               const SizedBox(height: 14),
               _trekCard(me),
               const SizedBox(height: 22),
+              const SectionLabel('Play with friends'),
+              const SizedBox(height: 10),
+              Row(children: [
+                for (final k in ['CHESS', 'LUDO', 'CALLBREAK']) ...[
+                  Expanded(child: _gameTile(k, friends: true)),
+                  if (k != 'CALLBREAK') const SizedBox(width: 10),
+                ],
+              ]),
+              const SizedBox(height: 22),
               const SectionLabel('Play against the computer'),
               const SizedBox(height: 10),
               Row(children: [
@@ -76,20 +85,6 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                   Expanded(child: _gameTile(k)),
                   if (k != 'CALLBREAK') const SizedBox(width: 10),
                 ],
-              ]),
-              const SizedBox(height: 12),
-              AppCard(onTap: () => context.go('/groups'), children: [
-                Row(children: [
-                  const IconBadge(Icons.groups_rounded, color: C.groups),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Play with friends', style: T.body.copyWith(fontWeight: FontWeight.w800)),
-                      Text('Open a chat, tap + and choose Play a game. Wins earn 50 points.', style: T.cap),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, color: C.text2),
-                ]),
               ]),
               const SizedBox(height: 22),
               _quests(me),
@@ -172,7 +167,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [Color(0xFFFFB547), Color(0xFFE0582B)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: const LinearGradient(colors: [Color(0xFF3A2718), Color(0xFF1A110A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
         boxShadow: S.card,
       ),
       padding: const EdgeInsets.all(18),
@@ -181,7 +176,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(8)),
-            child: Text('SOLO · JHAMGAT TREK', style: T.lab.copyWith(color: Colors.white, fontSize: 10.5)),
+            child: Text('SOLO · JHAMGAT TREK', style: T.lab.copyWith(color: const Color(0xFFD9A55B), fontSize: 10.5)),
           ),
           const Spacer(),
           GestureDetector(
@@ -193,16 +188,25 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           ),
         ]),
         const SizedBox(height: 12),
-        Text('Mela Match', style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
-        Text('Level $level · ${trekStops[i].$1}', style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Kaath', style: T.t1.copyWith(color: const Color(0xFFF3E6D3), fontSize: 26)),
+              Text('Wooden block puzzle', style: T.cap.copyWith(color: const Color(0xB3F3E6D3))),
+              const SizedBox(height: 6),
+              Text('Level $level · ${trekStops[i].$1}', style: T.body.copyWith(color: const Color(0xFFD9A55B), fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          const KaathPreview(size: 84),
+        ]),
         const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: ((level - from) / (to - from)).clamp(0.0, 1.0),
             minHeight: 7,
-            backgroundColor: Colors.white.withValues(alpha: 0.25),
-            valueColor: const AlwaysStoppedAnimation(Colors.white),
+            backgroundColor: Colors.white.withValues(alpha: 0.12),
+            valueColor: const AlwaysStoppedAnimation(Color(0xFFD9A55B)),
           ),
         ),
         const SizedBox(height: 6),
@@ -212,29 +216,29 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFFB4410E), padding: const EdgeInsets.symmetric(vertical: 14)),
-            onPressed: () => _push(const MelaScreen()),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD9A55B), foregroundColor: const Color(0xFF2A1A0E), padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: () => _push(const KaathScreen()),
             icon: const Icon(Icons.play_arrow_rounded),
-            label: Text('Play level $level', style: T.body.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFFB4410E))),
+            label: Text('Play level $level', style: T.body.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF2A1A0E))),
           ),
         ),
       ]),
     );
   }
 
-  Widget _gameTile(String kind) => Material(
+  Widget _gameTile(String kind, {bool friends = false}) => Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => openGameSetup(context, kind).then((_) => _load()),
+          onTap: () => (friends ? playWithFriends(context, kind: kind) : openGameSetup(context, kind)).then((_) => _load()),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(children: [
               IconBadge(gameIcon[kind]!, color: gameColor[kind]!, size: 48, filled: true),
               const SizedBox(height: 8),
               Text(gameTitle[kind]!, style: T.body.copyWith(fontWeight: FontWeight.w800)),
-              Text('+10 to +40', style: T.cap.copyWith(fontSize: 11.5)),
+              Text(friends ? 'Win +50' : '+10 to +40', style: T.cap.copyWith(fontSize: 11.5)),
             ]),
           ),
         ),

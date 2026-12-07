@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'cards.dart';
 import 'common.dart';
 import 'skins.dart';
 
@@ -359,111 +360,156 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
         },
       );
 
+  static const _felt1 = Color(0xFF1D4A3E), _felt2 = Color(0xFF0D241E), _brass = Color(0xFFCFA968), _ink = Color(0xFF0A1613);
+
   @override
   Widget build(BuildContext context) {
     final meUser = meAsUser(context);
     final left = (me + 1) % 4, top = (me + 2) % 4, right = (me + 3) % 4;
     final remaining = turnSeconds == 0 || !h.active ? null : math.max(0, turnSeconds - ((h.now - ((s['turnAt'] as num?)?.toInt() ?? h.now)) / 1000).floor());
+    final timeFrac = remaining == null ? null : remaining / turnSeconds;
     return Scaffold(
-      backgroundColor: const Color(0xFF0E3B33),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0E3B33),
-        foregroundColor: Colors.white,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Callbreak', style: T.t2.copyWith(color: Colors.white)),
-          Text('Round ${s['round']} of ${s['rounds']}${h.online ? '' : ' · vs Computer'}', style: T.cap.copyWith(fontSize: 12, color: Colors.white70)),
-        ]),
-        actions: [IconButton(tooltip: 'Scores', onPressed: _scoreboard, icon: const Icon(Icons.leaderboard_rounded))],
-      ),
+      backgroundColor: _ink,
       body: SafeArea(
         child: Column(children: [
+          // header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 8, 0),
+            child: Row(children: [
+              const BackButton(color: Colors.white),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Callbreak', style: T.t2.copyWith(color: Colors.white, fontSize: 18)),
+                  Text(h.online ? 'With friends' : 'Against the computer', style: T.cap.copyWith(fontSize: 12, color: Colors.white54)),
+                ]),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(border: Border.all(color: _brass.withValues(alpha: 0.5)), borderRadius: BorderRadius.circular(20)),
+                child: Text('ROUND ${s['round']} / ${s['rounds']}', style: T.lab.copyWith(color: _brass, fontSize: 11, letterSpacing: 1.2)),
+              ),
+              IconButton(tooltip: 'Scores', onPressed: _scoreboard, icon: const Icon(Icons.table_rows_rounded, color: Colors.white70)),
+            ]),
+          ),
           if (h.error != null) Padding(padding: const EdgeInsets.all(8), child: Note(text: h.error!)),
+          // the table: a leather rail around green baize
           Expanded(
             child: Container(
-              margin: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+              margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                gradient: const RadialGradient(colors: [Color(0xFF1E7A66), Color(0xFF125244)], radius: 0.9),
-                border: Border.all(color: const Color(0xFF2E9A80), width: 2),
+                borderRadius: BorderRadius.circular(40),
+                gradient: const LinearGradient(colors: [Color(0xFF3A2A1E), Color(0xFF17100B)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, offset: Offset(0, 10))],
               ),
-              child: LayoutBuilder(builder: (context, box) {
-                final w = box.maxWidth, ht = box.maxHeight;
-                return Stack(children: [
-                  Positioned(top: 10, left: 0, right: 0, child: Center(child: _seatBadge(top, meUser))),
-                  Positioned(left: 8, top: ht / 2 - 50, child: _seatBadge(left, meUser)),
-                  Positioned(right: 8, top: ht / 2 - 50, child: _seatBadge(right, meUser)),
-                  Positioned(bottom: 10, left: 0, right: 0, child: Center(child: _seatBadge(me, meUser, mine: true))),
-                  ..._trickCards(w, ht),
-                  if (phase == 'scored') Center(child: _roundSummary()),
-                ]);
-              }),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(32),
+                  gradient: const RadialGradient(colors: [_felt1, _felt2], radius: 0.95),
+                  border: Border.all(color: _brass.withValues(alpha: 0.35), width: 1),
+                ),
+                child: LayoutBuilder(builder: (context, box) {
+                  final w = box.maxWidth, ht = box.maxHeight;
+                  return Stack(children: [
+                    Center(
+                      child: Text('JHAMGAT', style: TextStyle(color: Colors.white.withValues(alpha: 0.05), fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 8)),
+                    ),
+                    Positioned(top: 14, left: 0, right: 0, child: Center(child: _seat(top, meUser, timeFrac))),
+                    Positioned(left: 10, top: ht / 2 - 62, child: _seat(left, meUser, timeFrac)),
+                    Positioned(right: 10, top: ht / 2 - 62, child: _seat(right, meUser, timeFrac)),
+                    Positioned(bottom: 12, left: 0, right: 0, child: Center(child: _seat(me, meUser, timeFrac, mine: true))),
+                    ..._trickCards(w, ht),
+                    if (phase == 'scored') Center(child: _roundSummary()),
+                  ]);
+                }),
+              ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           if (myTurn && phase == 'bid') _bidPanel(),
           if (!(myTurn && phase == 'bid'))
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(children: [
-                Expanded(
-                  child: Text(
-                    phase == 'bid'
-                        ? '${h.seatName(turn)} is bidding…'
-                        : phase == 'play'
-                            ? (myTurn ? 'Your turn: play a card' : '${h.seatName(turn)} to play')
-                            : '',
-                    style: T.body.copyWith(color: myTurn ? const Color(0xFFFFD66B) : Colors.white70, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                if (remaining != null && myTurn) Text('${remaining}s', style: T.amt.copyWith(color: remaining < 5 ? const Color(0xFFFF8A80) : Colors.white70)),
-              ]),
+            SizedBox(
+              height: 24,
+              child: Text(
+                phase == 'bid'
+                    ? '${h.seatName(turn)} is bidding'
+                    : phase == 'play'
+                        ? (myTurn ? 'Your turn${remaining != null ? ' · ${remaining}s' : ''}' : '${h.seatName(turn)} to play')
+                        : '',
+                style: T.body.copyWith(color: myTurn ? _brass : Colors.white60, fontWeight: FontWeight.w700, letterSpacing: 0.2),
+              ),
             ),
-          const SizedBox(height: 6),
-          if (h.mySeat >= 0) SizedBox(height: 118, child: _hand()),
-          const SizedBox(height: 8),
+          if (h.mySeat >= 0) SizedBox(height: 136, child: _hand()),
         ]),
       ),
     );
   }
 
-  Widget _seatBadge(int seat, Map meUser, {bool mine = false}) {
+  Widget _seat(int seat, Map meUser, double? timeFrac, {bool mine = false}) {
     final active = turn == seat && (phase == 'bid' || phase == 'play') && h.active;
     final bid = bids[seat];
+    final line = bid == null ? (phase == 'bid' ? (active ? 'Bidding' : 'Waiting') : '') : 'Bid $bid · Won ${won[seat]}';
+    const size = 46.0;
+    final avatar = SizedBox(
+      width: size + 8,
+      height: size + 8,
+      child: Stack(alignment: Alignment.center, children: [
+        if (active)
+          SizedBox(
+            width: size + 8,
+            height: size + 8,
+            child: CircularProgressIndicator(
+              value: timeFrac ?? 1,
+              strokeWidth: 2.5,
+              backgroundColor: Colors.white12,
+              valueColor: AlwaysStoppedAnimation(timeFrac != null && timeFrac < 0.3 ? const Color(0xFFE5735E) : _brass),
+            ),
+          ),
+        SeatAvatar(h.seats[seat], size: size, me: meUser),
+      ]),
+    );
+    final plate = Container(
+      constraints: const BoxConstraints(minWidth: 84),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: active ? _brass.withValues(alpha: 0.7) : Colors.white10),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(mine ? 'You' : h.seatName(seat), style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+        if (line.isNotEmpty) Text(line, style: T.cap.copyWith(color: bid != null && won[seat] >= bid ? const Color(0xFF8FD3A8) : Colors.white60, fontSize: 11, fontWeight: FontWeight.w600)),
+      ]),
+    );
+    if (mine) return Row(mainAxisSize: MainAxisSize.min, children: [avatar, const SizedBox(width: 6), plate]);
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-        padding: const EdgeInsets.all(2.5),
-        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? const Color(0xFFFFD66B) : Colors.transparent, width: 2.5)),
-        child: SeatAvatar(h.seats[seat], size: mine ? 34 : 40, me: meUser),
-      ),
-      if (!mine && phase != 'over') ...[const SizedBox(height: 3), CardFan(count: hand(seat).length)],
-      const SizedBox(height: 3),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(10)),
-        child: Text(
-          '${h.seatName(seat)}  ${bid == null ? (phase == 'bid' ? '…' : '') : '${won[seat]}/$bid'}',
-          style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
-        ),
-      ),
+      Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+        if (phase != 'over' && hand(seat).isNotEmpty) Positioned(top: -2, child: CardFan(count: hand(seat).length)),
+        avatar,
+      ]),
+      const SizedBox(height: 4),
+      plate,
     ]);
   }
 
   List<Widget> _trickCards(double w, double ht) {
     final trick = s['trick'] as List;
     final out = <Widget>[];
-    const cw = 54.0, ch = 76.0;
+    const cw = 68.0, ch = 96.0;
     final cx = w / 2 - cw / 2, cy = ht / 2 - ch / 2;
     for (final t in trick) {
       final seat = (t[0] as num).toInt();
       final rel = (seat - me + 4) % 4;
-      final off = switch (rel) { 0 => const Offset(0, 46), 1 => const Offset(-52, 0), 2 => const Offset(0, -46), _ => const Offset(52, 0) };
+      final off = switch (rel) { 0 => const Offset(0, 50), 1 => const Offset(-46, 0), 2 => const Offset(0, -50), _ => const Offset(46, 0) };
+      final card = t[1] as String;
+      final tilt = ((card.codeUnitAt(0) * 7 + card.codeUnitAt(1) * 13) % 11 - 5) * 0.012;
       out.add(TweenAnimationBuilder<Offset>(
-        key: ValueKey('${t[1]}'),
-        tween: Tween(begin: off * 3.2, end: off),
-        duration: const Duration(milliseconds: 280),
+        key: ValueKey(card),
+        tween: Tween(begin: off * 3.4, end: off),
+        duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutCubic,
         builder: (_, o, child) => Positioned(left: cx + o.dx, top: cy + o.dy, child: child!),
-        child: PlayingCard(t[1] as String, width: cw, height: ch),
+        child: Transform.rotate(angle: tilt, child: PlayingCard(card, width: cw, height: ch)),
       ));
     }
     return out;
@@ -472,23 +518,33 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
   Widget _roundSummary() {
     final scores = [for (final x in s['scores']) List<int>.from(x)];
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 40),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: S.card),
+      margin: const EdgeInsets.symmetric(horizontal: 36),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      decoration: BoxDecoration(
+        color: const Color(0xF20E1C18),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _brass.withValues(alpha: 0.4)),
+        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 20)],
+      ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Round ${s['round']} done', style: T.t2),
-        const SizedBox(height: 8),
+        Text('ROUND ${s['round']}', style: T.lab.copyWith(color: _brass, letterSpacing: 1.5)),
+        const SizedBox(height: 10),
         for (var i = 0; i < 4; i++)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(children: [
-              Expanded(child: Text(h.seatName(i), style: T.body.copyWith(fontWeight: FontWeight.w700))),
-              Text('${won[i]}/${bids[i]}  ', style: T.cap),
-              Text(fmtScore(scores[i].last), style: T.amt.copyWith(color: scores[i].last < 0 ? C.err : C.owedInk, fontWeight: FontWeight.w800)),
+              Expanded(child: Text(i == me ? 'You' : h.seatName(i), style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w700))),
+              Text('${won[i]} of ${bids[i]}   ', style: T.cap.copyWith(color: Colors.white54)),
+              SizedBox(
+                width: 48,
+                child: Text(fmtScore(scores[i].last),
+                    textAlign: TextAlign.right,
+                    style: T.amt.copyWith(color: scores[i].last < 0 ? const Color(0xFFE5735E) : const Color(0xFF8FD3A8), fontWeight: FontWeight.w800)),
+              ),
             ]),
           ),
-        const SizedBox(height: 6),
-        Text('Next round starting…', style: T.cap),
+        const SizedBox(height: 8),
+        Text('Next round in a moment', style: T.cap.copyWith(color: Colors.white38)),
       ]),
     );
   }
@@ -497,11 +553,15 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
     final hint = botBid(hand(me), 'hard');
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF13231E),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white10),
+      ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('How many tricks will you take?', style: T.body.copyWith(fontWeight: FontWeight.w800)),
-        Text('Your hand looks like about $hint', style: T.cap),
+        Text('Your call', style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+        Text('How many tricks will you take? Suggested: $hint', style: T.cap.copyWith(color: Colors.white54)),
         const SizedBox(height: 10),
         Row(children: [
           for (var n = 1; n <= 8; n++)
@@ -509,14 +569,17 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2.5),
                 child: Material(
-                  color: n == hint ? C.accent : C.neutralBg,
-                  borderRadius: BorderRadius.circular(12),
+                  color: n == hint ? _brass.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.05),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: n == hint ? _brass : Colors.white12),
+                  ),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     onTap: () => _bid(n),
                     child: SizedBox(
                       height: 44,
-                      child: Center(child: Text('$n', style: T.t2.copyWith(color: n == hint ? Colors.white : C.text))),
+                      child: Center(child: Text('$n', style: T.t2.copyWith(color: n == hint ? _brass : Colors.white))),
                     ),
                   ),
                 ),
@@ -527,73 +590,62 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
     );
   }
 
+  /// Your hand as a real fan: cards on a gentle arc, the ones you can play lifted, the rest shaded.
   Widget _hand() {
     final cards = hand(me);
-    final legal = myTurn && phase == 'play' ? legalCards(cards, s['trick'] as List, overtake).toSet() : <String>{};
+    final playing = myTurn && phase == 'play';
+    final legal = playing ? legalCards(cards, s['trick'] as List, overtake).toSet() : <String>{};
     return LayoutBuilder(builder: (context, box) {
-      const cw = 62.0, ch = 88.0;
+      const cw = 66.0, ch = 94.0;
       final n = cards.length;
-      final step = n <= 1 ? 0.0 : math.min(cw * 0.9, (box.maxWidth - 24 - cw) / (n - 1));
+      // keep the rotated outer cards on screen
+      final step = n <= 1 ? 0.0 : math.min(cw * 0.62, (box.maxWidth - 56 - cw) / (n - 1));
       final start = (box.maxWidth - (step * (n - 1) + cw)) / 2;
       return Stack(clipBehavior: Clip.none, children: [
         for (var i = 0; i < n; i++)
-          AnimatedPositioned(
-            key: ValueKey(cards[i]),
-            duration: const Duration(milliseconds: 200),
-            left: start + i * step,
-            top: legal.contains(cards[i]) ? 6 : 22,
-            child: GestureDetector(
-              onTap: legal.contains(cards[i]) ? () => _play(cards[i]) : null,
-              child: Opacity(
-                opacity: myTurn && phase == 'play' && !legal.contains(cards[i]) ? 0.45 : 1,
-                child: PlayingCard(cards[i], width: cw, height: ch),
+          () {
+            final d = n <= 1 ? 0.0 : (i - (n - 1) / 2) / ((n - 1) / 2);
+            final lift = legal.contains(cards[i]) ? 16.0 : 0.0;
+            return AnimatedPositioned(
+              key: ValueKey(cards[i]),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              left: start + i * step,
+              top: 26 + d * d * 10 - lift,
+              child: Transform.rotate(
+                angle: d * 0.12,
+                alignment: Alignment.bottomCenter,
+                child: GestureDetector(
+                  onTap: legal.contains(cards[i]) ? () => _play(cards[i]) : null,
+                  child: PlayingCard(cards[i], width: cw, height: ch, dim: playing && !legal.contains(cards[i])),
+                ),
               ),
-            ),
-          ),
+            );
+          }(),
       ]);
     });
   }
 }
 
-class PlayingCard extends StatelessWidget {
-  const PlayingCard(this.card, {super.key, this.width = 58, this.height = 82});
-  final String card;
-  final double width, height;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = redSuit(card) ? const Color(0xFFD92D20) : const Color(0xFF111827);
-    final g = suitGlyph[suitOf(card)]!;
-    return Container(
-      width: width,
-      height: height,
-      padding: EdgeInsets.all(width * 0.07),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(width * 0.12),
-        border: Border.all(color: const Color(0xFFE2E5EC)),
-        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 5, offset: Offset(0, 2))],
-      ),
-      child: Stack(children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(rankText(card), style: T.base.copyWith(fontSize: width * 0.3, fontWeight: FontWeight.w800, color: color, height: 1)),
-          Text(g, style: TextStyle(fontSize: width * 0.24, color: color, height: 1.05)),
-        ]),
-        Align(alignment: const Alignment(0.35, 0.45), child: Text(g, style: TextStyle(fontSize: width * 0.52, color: color, height: 1))),
-      ]),
-    );
-  }
-}
-
-/// A fan of card backs for the table edge (unused seats show none).
+/// A small fan of card backs behind an opponent, showing how many cards they hold.
 class CardFan extends StatelessWidget {
   const CardFan({super.key, required this.count});
   final int count;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 30 + count * 3.0,
-        height: 40,
-        child: Stack(children: [for (var i = 0; i < count; i++) Positioned(left: i * 3.0, child: CardBack(id: Skins.cards, width: 28, height: 40))]),
-      );
+  Widget build(BuildContext context) {
+    final n = math.min(count, 7);
+    return SizedBox(
+      width: 64,
+      height: 40,
+      child: Stack(alignment: Alignment.bottomCenter, children: [
+        for (var i = 0; i < n; i++)
+          Transform.rotate(
+            angle: (i - (n - 1) / 2) * 0.14,
+            alignment: Alignment.bottomCenter,
+            child: Transform.translate(offset: const Offset(0, -10), child: CardBack(id: Skins.cards, width: 26, height: 37)),
+          ),
+      ]),
+    );
+  }
 }

@@ -285,7 +285,7 @@ class _ChessScreenState extends State<ChessScreen> {
         ],
       ),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(12, 6, 12, 16), children: [
+        child: centredScroll(padding: const EdgeInsets.fromLTRB(6, 6, 6, 16), children: [
           if (h.error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Note(text: h.error!)),
           _bar(topSeat, me),
           const SizedBox(height: 10),
