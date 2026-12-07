@@ -29,7 +29,7 @@ class MeButton extends StatelessWidget {
               child: SizedBox.square(
                 dimension: size,
                 child: Avatar((me['initials'] ?? '?').toString(),
-                    size: size, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt()),
+                    size: size, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt(), frame: me['frame']?.toString()),
               ),
             ),
           ),

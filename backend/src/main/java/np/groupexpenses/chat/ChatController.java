@@ -43,6 +43,8 @@ public class ChatController {
     private final ChatSignals signals;
     private final np.groupexpenses.user.Presence presence;
     private final MessageHidden.Repo hidden;
+    private final np.groupexpenses.game.GameController gameCards;
+    private final np.groupexpenses.game.GameEntities.GameRepository gameRepo;
 
     public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds, String gif) {}
     public record Edit(String body) {}
@@ -360,6 +362,9 @@ public class ChatController {
                 if (r.getUserId().equals(viewerId)) c[1] = 1;
             }
             v.put("reactions", counts.entrySet().stream().map(e -> Map.of("emoji", e.getKey(), "count", e.getValue()[0], "mine", e.getValue()[1] == 1)).toList());
+            if (m.getDeletedAt() == null && m.getGameId() != null) {
+                gameRepo.findById(m.getGameId()).ifPresent(g -> v.put("game", gameCards.card(g, viewerId)));
+            }
             if (m.getDeletedAt() == null && m.getRefId() != null) {
                 if (m.getKind() == Message.Kind.PLAN) {
                     outings.findById(m.getRefId()).ifPresent(o -> v.put("plan", outingService.card(viewerId, o)));

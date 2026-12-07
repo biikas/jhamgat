@@ -46,6 +46,23 @@ public class User {
     private int quietStartHour = 21;
     private int quietEndHour = 8;
 
+    // Games: the avatar frame and name style people see, the solo trek level, the daily streak and unlocked rewards.
+    @Column(length = 32)
+    private String avatarFrame;
+    @Column(length = 32)
+    private String nameStyle;
+    private int trekLevel = 1;
+    private int streakDays;
+    private java.time.LocalDate streakDate;
+    @Column(length = 1000)
+    private String ownedItems;
+
+    public java.util.Set<String> owned() {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (ownedItems != null) for (String x : ownedItems.split(",")) if (!x.isBlank()) out.add(x.trim());
+        return out;
+    }
+
     public String getName() {
         return deletedAt != null ? "Deleted user" : displayName == null ? "New member" : displayName;
     }

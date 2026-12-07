@@ -71,6 +71,8 @@ public class MeController {
         m.put("phone", u.getPhone());
         m.put("displayName", u.getDisplayName());
         m.put("initials", UserSummary.of(u).initials());
+        m.put("frame", u.getAvatarFrame());
+        m.put("nameStyle", u.getNameStyle());
         m.put("avatarFileId", u.getAvatarFileId());
         m.put("termsAccepted", u.getTermsAcceptedAt() != null);
         m.put("hasReceivingProfile", !profiles.findByUserIdAndRetiredAtIsNullOrderByIdAsc(u.getId()).isEmpty());

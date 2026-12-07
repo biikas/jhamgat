@@ -43,6 +43,8 @@ public class Message {
     private String mentionIds;
     /** Sent from a story (a reply or a reaction): the chat shows that story above it. */
     private Long storyId;
+    /** A game started in this chat (Chess, Ludo, Callbreak): the chat shows its live card. */
+    private Long gameId;
     private boolean pinned;
     private Instant createdAt = Instant.now();
     private Instant editedAt;

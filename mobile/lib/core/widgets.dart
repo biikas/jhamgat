@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
+import 'frames.dart';
 import 'money.dart';
 import 'session.dart';
 import 'theme.dart';
@@ -119,7 +120,7 @@ class MoneyText extends StatelessWidget {
 // ---------------------------------------------------------------- basics
 
 class Avatar extends StatelessWidget {
-  const Avatar(this.initials, {super.key, this.size = 36, this.label, this.photoId, this.official = false});
+  const Avatar(this.initials, {super.key, this.size = 36, this.label, this.photoId, this.official = false, this.frame});
   final String initials;
   final double size;
   final String? label;
@@ -130,11 +131,23 @@ class Avatar extends StatelessWidget {
   /// The Jhamgat team's account: the brand mark instead of initials.
   final bool official;
 
+  /// An avatar frame earned with game points ("frame-gold"), drawn round the photo.
+  final String? frame;
+
   static Avatar of(dynamic user, {double size = 36}) => Avatar((user?['initials'] ?? '?').toString(),
-      size: size, label: user?['name']?.toString(), photoId: (user?['avatarFileId'] as num?)?.toInt(), official: user?['official'] == true);
+      size: size, label: user?['name']?.toString(), photoId: (user?['avatarFileId'] as num?)?.toInt(), official: user?['official'] == true,
+      frame: user?['frame']?.toString());
 
   @override
   Widget build(BuildContext context) {
+    if (frame != null && frameStyles.containsKey(frame)) {
+      final inner = size - 2 * (frameBand(size) + 1.2);
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: AvatarFrame(frame: frame!, size: size, child: Avatar(initials, size: inner, label: label, photoId: photoId, official: official)),
+      );
+    }
     if (official && photoId == null) {
       return Semantics(
         label: label,
@@ -196,7 +209,7 @@ class PersonName extends StatelessWidget {
   Widget build(BuildContext context) {
     final st = style ?? T.body.copyWith(fontWeight: FontWeight.w800);
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Flexible(child: Text('${user?['name'] ?? ''}${suffix ?? ''}', style: st, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      Flexible(child: styledName(user?['nameStyle']?.toString(), Text('${user?['name'] ?? ''}${suffix ?? ''}', style: st, maxLines: 1, overflow: TextOverflow.ellipsis))),
       if (user?['verified'] == true) ...[
         const SizedBox(width: 4),
         VerifiedTick(size: (st.fontSize ?? 15) + 1),

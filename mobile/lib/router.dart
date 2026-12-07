@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/session.dart';
+import 'features/games/hub.dart';
+import 'features/games/online.dart';
 import 'features/activity/activity.dart';
 import 'features/auth/join.dart';
 import 'features/auth/login.dart';
@@ -110,6 +112,8 @@ GoRouter buildRouter(Session session) {
       // Old tab addresses, still used by notifications and older links.
       GoRoute(path: '/dashboard', redirect: (c, s) => '/money'),
       GoRoute(path: '/activity', builder: (c, s) => const ActivityScreen()),
+      GoRoute(path: '/games', builder: (c, s) => const GamesHubScreen()),
+      GoRoute(path: '/games/:id', builder: (c, s) => OnlineGameScreen(gameId: _id(s))),
       GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen()),
       GoRoute(path: '/community', redirect: (c, s) => '/home'),
       GoRoute(path: '/search', builder: (c, s) => const SearchScreen()),

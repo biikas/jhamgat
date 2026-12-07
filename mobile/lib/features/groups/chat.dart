@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
+import '../games/online.dart';
+import '../games/setup.dart';
 import '../../core/chat_notifications.dart';
 import '../../core/chat_themes.dart';
 import '../../core/api.dart';
@@ -549,6 +551,16 @@ class _ChatViewState extends State<ChatView> {
                 context.push('/groups/${widget.groupId}/outings/new');
               },
             ),
+          if (widget.outingId == null && !widget.readOnly)
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Play a game'),
+              subtitle: const Text('Chess, Ludo or Callbreak with people here'),
+              onTap: () {
+                Navigator.pop(c);
+                _pickGame();
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.photo_outlined),
             title: const Text('Send a photo'),
@@ -559,6 +571,34 @@ class _ChatViewState extends State<ChatView> {
             },
           ),
         ]),
+      ),
+    );
+  }
+
+  void _pickGame() {
+    showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Play a game', style: T.t2),
+            const SizedBox(height: 4),
+            Text('Wins earn points for the leaderboard. No money, ever.', style: T.cap),
+            const SizedBox(height: 12),
+            for (final k in ['CHESS', 'LUDO', 'CALLBREAK'])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: IconBadge(gameIcon[k]!, color: gameColor[k]!, filled: true),
+                title: Text(gameTitle[k]!, style: T.body.copyWith(fontWeight: FontWeight.w800)),
+                subtitle: Text(switch (k) { 'CHESS' => 'Two players · live or one move a day', 'LUDO' => '2 to 4 players · computer fills seats', _ => 'Four seats · computer fills seats' }),
+                onTap: () {
+                  Navigator.pop(c);
+                  openGameSetup(context, k, groupId: widget.groupId, members: _members).then((_) => _load());
+                },
+              ),
+          ]),
+        ),
       ),
     );
   }
@@ -979,6 +1019,7 @@ class _ChatViewState extends State<ChatView> {
     if (m['blockedSender'] == true) {
       return _bubbleFrame(m, Text('Message from someone you blocked', style: T.cap.copyWith(fontStyle: FontStyle.italic)));
     }
+    if (m['game'] != null) return _cardWrap(m, Align(alignment: m['mine'] == true ? Alignment.centerRight : Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: ChatGameCard(game: m['game'], onChanged: _load))));
     if (kind == 'PLAN' && m['plan'] != null) return _cardWrap(m, ChatPlanCard(plan: m['plan'], onChanged: _load));
     if (kind == 'EXPENSE' && m['expense'] != null) return _cardWrap(m, ChatExpenseCard(expense: m['expense']));
     if (kind == 'EXPENSE' || kind == 'PLAN') return const SizedBox.shrink();

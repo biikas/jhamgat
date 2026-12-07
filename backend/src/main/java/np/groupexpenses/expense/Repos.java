@@ -15,6 +15,7 @@ public final class Repos {
     private Repos() {}
 
     public interface ExpenseRepository extends JpaRepository<Expense, Long> {
+        long countByAuthorIdAndCreatedAtAfter(Long authorId, java.time.Instant after);
         List<Expense> findByGroupIdOrderByExpenseDateDescIdDesc(Long groupId);
         List<Expense> findByOutingIdOrderByExpenseDateAscIdAsc(Long outingId);
         List<Expense> findByGroupIdIn(Collection<Long> groupIds);

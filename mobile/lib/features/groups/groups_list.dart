@@ -193,6 +193,11 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
         actions: [
           if (!_onCalls) ...[
             IconButton(
+              tooltip: 'Games',
+              icon: const Icon(Icons.sports_esports_rounded, color: C.plans),
+              onPressed: () => _go('/games'),
+            ),
+            IconButton(
               tooltip: 'New group',
               icon: const Icon(Icons.group_add_rounded, color: C.groups),
               onPressed: () => _go('/chats/new-group'),
