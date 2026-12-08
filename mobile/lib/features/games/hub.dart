@@ -27,6 +27,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
   void initState() {
     super.initState();
     Skins.load();
+    precacheBhanchha();
     _load();
   }
 

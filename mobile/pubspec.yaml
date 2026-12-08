@@ -1,7 +1,7 @@
 name: group_expenses
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.1.28+35
+version: 0.1.29+36
 
 environment:
   sdk: ^3.13.5
@@ -59,6 +59,8 @@ flutter:
     - assets/avatars/
     - assets/providers/
     - assets/sounds/
+    - assets/bhanchha/
+    - assets/bhanchha/sfx/
   fonts:
     # The app's text face, bundled in every weight so bold really is bold (and nothing waits for a download).
     # Figtree is under the SIL Open Font License (assets/fonts/OFL.txt).
