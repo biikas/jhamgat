@@ -285,20 +285,20 @@ class _ChessScreenState extends State<ChessScreen> {
         ],
       ),
       body: SafeArea(
-        child: centredScroll(padding: const EdgeInsets.fromLTRB(6, 6, 6, 16), children: [
+        child: centredScroll(padding: const EdgeInsets.fromLTRB(0, 4, 0, 16), children: [
           if (h.error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Note(text: h.error!)),
-          _bar(topSeat, me),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: _bar(topSeat, me)),
           const SizedBox(height: 10),
           AspectRatio(aspectRatio: 1, child: _board(p, bottomWhite, check)),
           const SizedBox(height: 10),
-          _bar(bottomSeat, me),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: _bar(bottomSeat, me)),
           const SizedBox(height: 12),
-          if (moves.isNotEmpty) _moveStrip(moves),
+          if (moves.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: _moveStrip(moves)),
           if (!h.online && h.config['takeback'] != false && h.state['end'] == null) ...[
             const SizedBox(height: 10),
-            Row(children: [
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
               Expanded(child: Btn('Take back', kind: BtnKind.secondary, icon: Icons.undo_rounded, onPressed: h.state['prev'] == null || thinking ? null : _takeback2)),
-            ]),
+            ])),
           ],
           if (h.state['end'] == null && h.active) ...[
             const SizedBox(height: 10),
@@ -405,8 +405,9 @@ class _ChessScreenState extends State<ChessScreen> {
     final last = (h.state['last'] as List?)?.map((e) => (e as num).toInt()).toList();
     final targets = selected == null || !hints ? <int>{} : legalMoves(p).where((m) => mvFrom(m) == selected).map(mvTo).toSet();
     final kingInCheck = check ? kingSq(p.b, p.white) : -1;
+    // Edge to edge, like the big chess apps: the board is as wide as the phone.
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.zero,
       child: LayoutBuilder(builder: (context, box) {
         final cell = box.maxWidth / 8;
         return Stack(children: [
@@ -434,7 +435,7 @@ class _ChessScreenState extends State<ChessScreen> {
                           Positioned(left: 2, top: 1, child: Text('${8 - sq ~/ 8}', style: T.base.copyWith(fontSize: 9.5, fontWeight: FontWeight.w800, color: isLight ? dark : light))),
                         if (vr == 7)
                           Positioned(right: 3, bottom: 0, child: Text('abcdefgh'[sq % 8], style: T.base.copyWith(fontSize: 9.5, fontWeight: FontWeight.w800, color: isLight ? dark : light))),
-                        if (piece != '.') Center(child: PieceView(piece, size: cell * 0.86)),
+                        if (piece != '.') Center(child: PieceView(piece, size: cell * 0.94)),
                         if (targets.contains(sq))
                           Center(
                             child: piece == '.'

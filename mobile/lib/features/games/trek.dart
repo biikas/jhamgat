@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
-import 'kaath.dart';
+import 'teer.dart';
 import 'trek_data.dart';
 
 /// The trek map: every stop from Kathmandu to Kala Patthar, where you are, where your friends are.
@@ -33,11 +33,11 @@ class _TrekScreenState extends State<TrekScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Jhamgat Trek', style: T.t2)),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-        Text('Each stop on the Everest Base Camp trail is five Kaath levels. Progress is never lost.', style: T.cap),
+        Text('Each stop on the Everest Base Camp trail is five Teer levels. Progress is never lost.', style: T.cap),
         const SizedBox(height: 16),
         for (var i = trekStops.length - 1; i >= 0; i--) _stop(i, here, level, me),
         const SizedBox(height: 12),
-        Btn('Play level $level', icon: Icons.play_arrow_rounded, onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KaathScreen())).then((_) => setState(() {}))),
+        Btn('Play level $level', icon: Icons.play_arrow_rounded, onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TeerScreen())).then((_) => setState(() {}))),
       ]),
     );
   }

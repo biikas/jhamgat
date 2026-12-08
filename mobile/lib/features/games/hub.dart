@@ -6,14 +6,14 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
 import 'leaderboard.dart';
-import 'kaath.dart';
+import 'teer.dart';
 import 'setup.dart';
 import 'skins.dart';
 import 'studio.dart';
 import 'trek.dart';
 import 'trek_data.dart';
 
-/// Games: the solo trek (Kaath), games against the computer, points, quests and the leaderboard.
+/// Games: the solo trek (Teer), games against the computer, points, quests and the leaderboard.
 class GamesHubScreen extends StatefulWidget {
   const GamesHubScreen({super.key});
 
@@ -167,7 +167,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [Color(0xFF3A2718), Color(0xFF1A110A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: const LinearGradient(colors: [Color(0xFF1B1F2A), Color(0xFF2E3546)], begin: Alignment.topLeft, end: Alignment.bottomRight),
         boxShadow: S.card,
       ),
       padding: const EdgeInsets.all(18),
@@ -176,7 +176,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(8)),
-            child: Text('SOLO · JHAMGAT TREK', style: T.lab.copyWith(color: const Color(0xFFD9A55B), fontSize: 10.5)),
+            child: Text('SOLO · JHAMGAT TREK', style: T.lab.copyWith(color: const Color(0xFF3DD9AE), fontSize: 10.5)),
           ),
           const Spacer(),
           GestureDetector(
@@ -191,13 +191,13 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
         Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Kaath', style: T.t1.copyWith(color: const Color(0xFFF3E6D3), fontSize: 26)),
-              Text('Wooden block puzzle', style: T.cap.copyWith(color: const Color(0xB3F3E6D3))),
+              Text('Teer', style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
+              Text('Arrow puzzle: clear the board', style: T.cap.copyWith(color: Colors.white70)),
               const SizedBox(height: 6),
-              Text('Level $level · ${trekStops[i].$1}', style: T.body.copyWith(color: const Color(0xFFD9A55B), fontWeight: FontWeight.w700)),
+              Text('Level $level · ${trekStops[i].$1}', style: T.body.copyWith(color: const Color(0xFF3DD9AE), fontWeight: FontWeight.w700)),
             ]),
           ),
-          const KaathPreview(size: 84),
+          const TeerPreview(size: 78),
         ]),
         const SizedBox(height: 12),
         ClipRRect(
@@ -206,7 +206,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             value: ((level - from) / (to - from)).clamp(0.0, 1.0),
             minHeight: 7,
             backgroundColor: Colors.white.withValues(alpha: 0.12),
-            valueColor: const AlwaysStoppedAnimation(Color(0xFFD9A55B)),
+            valueColor: const AlwaysStoppedAnimation(Color(0xFF3DD9AE)),
           ),
         ),
         const SizedBox(height: 6),
@@ -216,10 +216,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD9A55B), foregroundColor: const Color(0xFF2A1A0E), padding: const EdgeInsets.symmetric(vertical: 14)),
-            onPressed: () => _push(const KaathScreen()),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3DD9AE), foregroundColor: const Color(0xFF0B2E25), padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: () => _push(const TeerScreen()),
             icon: const Icon(Icons.play_arrow_rounded),
-            label: Text('Play level $level', style: T.body.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF2A1A0E))),
+            label: Text('Play level $level', style: T.body.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF0B2E25))),
           ),
         ),
       ]),

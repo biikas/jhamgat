@@ -260,7 +260,7 @@ public class GameController {
         return r;
     }
 
-    /** Spends 100 points on a Kaath rescue (clear some space and keep the board). */
+    /** Spends 100 points on a Teer rescue (three more hearts). */
     @PostMapping("/games/me/rescue")
     public Map<String, Object> rescue(@Auth Long me) {
         User u = users.findById(me).orElseThrow();

@@ -61,7 +61,7 @@ public class PointsService {
     record Quest(String key, String title, int points, String where) {}
 
     static final List<Quest> QUESTS = List.of(
-            new Quest("tiles", "Clear 2 Kaath levels", 50, "Jhamgat Trek"),
+            new Quest("tiles", "Clear 2 Teer levels", 50, "Jhamgat Trek"),
             new Quest("ai", "Win a game against the computer", 40, "Any game"),
             new Quest("friend", "Finish a game with a friend", 60, "Any chat"),
             new Quest("explore", "Ask Explore about a place", 20, "Explore tab"),
@@ -189,7 +189,7 @@ public class PointsService {
         add(u.getId(), pts, "AI_WIN", game + ":" + level);
     }
 
-    /** A Kaath level cleared. The next trek level moves the trek on; replays earn a little, a few times a day. */
+    /** A Teer level cleared. The next trek level moves the trek on; replays earn a little, a few times a day. */
     @Transactional
     public Map<String, Object> level(User u, int level, int stars) {
         stars = Math.max(1, Math.min(3, stars));

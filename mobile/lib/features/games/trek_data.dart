@@ -1,4 +1,4 @@
-/// The Jhamgat Trek: Kaath levels along the Everest Base Camp trail. Each stop is five levels.
+/// The Jhamgat Trek: Teer levels along the Everest Base Camp trail. Each stop is five levels.
 const trekStops = <(String, int, String?)>[
   ('Kathmandu', 1, null),
   ('Lukla', 6, null),
