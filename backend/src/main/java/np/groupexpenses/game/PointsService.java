@@ -61,7 +61,6 @@ public class PointsService {
     record Quest(String key, String title, int points, String where) {}
 
     static final List<Quest> QUESTS = List.of(
-            new Quest("tiles", "Clear 2 Teer levels", 50, "Jhamgat Trek"),
             new Quest("ai", "Win a game against the computer", 40, "Any game"),
             new Quest("friend", "Finish a game with a friend", 60, "Any chat"),
             new Quest("explore", "Ask Explore about a place", 20, "Explore tab"),
@@ -70,7 +69,6 @@ public class PointsService {
     int progress(User u, String key) {
         Instant today = startOfToday();
         return switch (key) {
-            case "tiles" -> countToday(u.getId(), "LEVEL") + countToday(u.getId(), "LEVEL_REPLAY");
             case "ai" -> countToday(u.getId(), "AI_WIN");
             case "friend" -> countToday(u.getId(), "GAME_WIN") + countToday(u.getId(), "GAME_PLAYED");
             case "explore" -> (int) Math.min(1, explore.countByUserIdAndCreatedAtAfter(u.getId(), today));
@@ -80,7 +78,7 @@ public class PointsService {
     }
 
     static int target(String key) {
-        return "tiles".equals(key) ? 2 : 1;
+        return 1;
     }
 
     /** Pays out finished quests (once a day each) and the daily streak. Called whenever the games screen opens. */
@@ -220,7 +218,7 @@ public class PointsService {
         Catalog.Item i = Catalog.BY_ID.get(id);
         if (i == null) throw ApiException.notFound("Reward");
         if (owns(u, i)) return;
-        if (i.unlock() != null) throw ApiException.bad("LOCKED", "This one can't be bought: it's earned on the trek or by topping a group.");
+        if (i.unlock() != null) throw ApiException.bad("LOCKED", "This one can't be bought: it's earned by finishing a week as #1 in a group.");
         spend(u, i.price(), "UNLOCK", id);
         own(u, id);
         if ("FRAME".equals(i.kind()) || "NAME".equals(i.kind())) equip(u, id);

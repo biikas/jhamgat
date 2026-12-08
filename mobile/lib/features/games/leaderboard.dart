@@ -4,7 +4,6 @@ import '../../core/frames.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
-import 'trek_data.dart';
 
 /// Points leaderboards: friends (everyone you share a chat with), one group, or everyone on Jhamgat.
 /// Counted from points earned, so spending points never moves anyone down.
@@ -132,7 +131,6 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                             ('Win a game with friends', '+50'),
                             ('Win a Callbreak table', '+60'),
                             ('Play a game with friends', '+10'),
-                            ('Clear a Teer level', '+40 to +60'),
                             ('Beat the computer (Easy / Medium / Hard)', '+10 / 20 / 40'),
                             ('Open Games each day (streak)', '+10'),
                             ('Daily quests', '+20 to +60'),
@@ -230,7 +228,6 @@ class LeaderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = row['user'] as Map;
-    final lvl = (row['trekLevel'] as num?)?.toInt() ?? 1;
     return Row(children: [
       SizedBox(width: 30, child: Text('${row['rank']}', textAlign: TextAlign.center, style: T.amt.copyWith(color: C.text2, fontWeight: FontWeight.w800))),
       const SizedBox(width: 6),
@@ -239,7 +236,7 @@ class LeaderRow extends StatelessWidget {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           styledName(user['nameStyle'], Text(me ? 'You' : user['name'], maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w800))),
-          Text(ahead ?? 'Trek level $lvl · ${stopName(lvl)}', style: T.cap.copyWith(fontSize: 12)),
+          if (ahead != null) Text(ahead!, style: T.cap.copyWith(fontSize: 12)),
         ]),
       ),
       Text(fmtPts(row['points'] as num), style: T.amt.copyWith(fontWeight: FontWeight.w800, fontSize: 15)),

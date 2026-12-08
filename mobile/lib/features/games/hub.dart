@@ -6,14 +6,11 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
 import 'leaderboard.dart';
-import 'teer.dart';
 import 'setup.dart';
 import 'skins.dart';
 import 'studio.dart';
-import 'trek.dart';
-import 'trek_data.dart';
 
-/// Games: the solo trek (Teer), games against the computer, points, quests and the leaderboard.
+/// Games: games with friends, games against the computer, points, quests and the leaderboard.
 class GamesHubScreen extends StatefulWidget {
   const GamesHubScreen({super.key});
 
@@ -67,8 +64,6 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
               _profile(me),
               const SizedBox(height: 14),
-              _trekCard(me),
-              const SizedBox(height: 22),
               const SectionLabel('Play with friends'),
               const SizedBox(height: 10),
               Row(children: [
@@ -115,7 +110,6 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
 
   Widget _profile(Map me) {
     final user = {...meAsUser(context), 'frame': me['frame'], 'nameStyle': me['nameStyle']};
-    final level = (me['trekLevel'] as num).toInt();
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -131,7 +125,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               styledName(me['nameStyle'], Text(user['name'], style: T.t2.copyWith(color: Colors.white, fontSize: 19))),
               const SizedBox(height: 2),
-              Text('Trek level $level · ${stopName(level)}', style: T.cap.copyWith(color: Colors.white70)),
+              Text('Win games, climb the leaderboard', style: T.cap.copyWith(color: Colors.white70)),
             ]),
           ),
         ]),
@@ -158,73 +152,6 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           ]),
         ),
       );
-
-  Widget _trekCard(Map me) {
-    final level = (me['trekLevel'] as num).toInt();
-    final i = stopIndex(level);
-    final next = i + 1 < trekStops.length ? trekStops[i + 1] : null;
-    final from = trekStops[i].$2, to = next?.$2 ?? trekMaxLevel;
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [Color(0xFF1B1F2A), Color(0xFF2E3546)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        boxShadow: S.card,
-      ),
-      padding: const EdgeInsets.all(18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(8)),
-            child: Text('SOLO · JHAMGAT TREK', style: T.lab.copyWith(color: const Color(0xFF3DD9AE), fontSize: 10.5)),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: () => _push(const TrekScreen()),
-            child: Row(children: [
-              Text('Trek map', style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-              const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 18),
-            ]),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Teer', style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
-              Text('Arrow puzzle: clear the board', style: T.cap.copyWith(color: Colors.white70)),
-              const SizedBox(height: 6),
-              Text('Level $level · ${trekStops[i].$1}', style: T.body.copyWith(color: const Color(0xFF3DD9AE), fontWeight: FontWeight.w700)),
-            ]),
-          ),
-          const TeerPreview(size: 78),
-        ]),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: ((level - from) / (to - from)).clamp(0.0, 1.0),
-            minHeight: 7,
-            backgroundColor: Colors.white.withValues(alpha: 0.12),
-            valueColor: const AlwaysStoppedAnimation(Color(0xFF3DD9AE)),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(next == null ? 'Top of the trek. Keep playing for points.' : '${to - level} levels to ${next.$1}${next.$3 != null ? ' · unlocks ${next.$3}' : ''}',
-            style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.9))),
-        const SizedBox(height: 14),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3DD9AE), foregroundColor: const Color(0xFF0B2E25), padding: const EdgeInsets.symmetric(vertical: 14)),
-            onPressed: () => _push(const TeerScreen()),
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: Text('Play level $level', style: T.body.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF0B2E25))),
-          ),
-        ),
-      ]),
-    );
-  }
 
   Widget _gameTile(String kind, {bool friends = false}) => Material(
         color: Colors.white,

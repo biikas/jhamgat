@@ -7,7 +7,7 @@ import 'common.dart';
 import 'skins.dart';
 
 /// Avatar studio: spend points on frames and name styles (seen everywhere), boards and card backs (seen in games).
-/// Try anything on first. Some can't be bought: they come from the trek or from topping a group for a week.
+/// Try anything on first. The Champion frame can't be bought: it comes from topping a group for a week.
 class StudioScreen extends StatefulWidget {
   const StudioScreen({super.key});
 
