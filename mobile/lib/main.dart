@@ -24,6 +24,8 @@ import 'splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Portrait everywhere; the Bhanchha kitchen asks for landscape while it's open.
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // Open Android's photo picker (Photos and albums) instead of the Files app for photos and videos.
   final picker = ImagePickerPlatform.instance;
   if (picker is ImagePickerAndroid) picker.useAndroidPhotoPicker = true;

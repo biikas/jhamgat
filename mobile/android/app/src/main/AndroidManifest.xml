@@ -62,7 +62,7 @@
         <!-- Crop and rotate for receipts, proofs and payment QRs. -->
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"
-            android:screenOrientation="portrait"
+            android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
         <meta-data
             android:name="flutterEmbedding"

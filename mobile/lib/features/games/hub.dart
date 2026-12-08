@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/frames.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'bhanchha.dart';
 import 'common.dart';
 import 'leaderboard.dart';
 import 'setup.dart';
@@ -64,6 +65,8 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
               _profile(me),
               const SizedBox(height: 14),
+              _bhanchhaCard(),
+              const SizedBox(height: 22),
               const SectionLabel('Play with friends'),
               const SizedBox(height: 10),
               Row(children: [
@@ -150,6 +153,44 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             Text(v, style: T.amt.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
             Text(l, style: T.cap.copyWith(color: Colors.white60, fontSize: 11.5)),
           ]),
+        ),
+      );
+
+  Widget _bhanchhaCard() => Material(
+        color: const Color(0xFF2B211B),
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _push(const BhanchhaScreen()),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: const Color(0x33FFB547), borderRadius: BorderRadius.circular(8)),
+                    child: Text('NEW · PROTOTYPE', style: T.lab.copyWith(color: const Color(0xFFFFB547), fontSize: 10.5)),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('Bhanchha', style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
+                  Text('Run a busy momo kitchen. Solo now, with friends next.', style: T.cap.copyWith(color: Colors.white70)),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    const Icon(Icons.screen_rotation_rounded, color: Colors.white54, size: 16),
+                    const SizedBox(width: 6),
+                    Text('Plays sideways', style: T.cap.copyWith(color: Colors.white54, fontSize: 12)),
+                  ]),
+                ]),
+              ),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(color: Color(0xFFFFB547), shape: BoxShape.circle),
+                child: const Icon(Icons.play_arrow_rounded, color: Color(0xFF2B211B), size: 38),
+              ),
+            ]),
+          ),
         ),
       );
 
