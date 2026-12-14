@@ -82,6 +82,10 @@
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="groups2" />
     </application>
     <queries>
+        <!-- Voice search in Explore: the phone's speech recogniser. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

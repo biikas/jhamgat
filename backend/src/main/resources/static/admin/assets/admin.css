@@ -169,3 +169,10 @@ details.card[open] > summary::before { transform: rotate(90deg); }
 details.card[open] > summary { margin-bottom: 8px; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-weight: 600; }
 textarea.mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+
+/* Insights */
+.heat { fill: var(--teal); }
+td.insights-bar { width: 22%; min-width: 80px; }
+td.insights-bar svg { width: 100%; height: 8px; display: block; background: #EEF1F1; border-radius: 99px; }
+.insights-tips ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+.insights-pad { padding: 0 18px; margin: 4px 0 8px; }

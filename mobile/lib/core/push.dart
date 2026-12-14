@@ -6,11 +6,11 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'calls.dart';
 import 'chat_notifications.dart';
 import 'session.dart';
+import 'tones.dart';
 
 /// Phone notifications (Firebase Cloud Messaging) with Jhamgat's own sound.
 ///
@@ -37,22 +37,49 @@ class Push {
   void Function(String path)? _navigate;
   String? _pending;
 
-  static const _sound = ChatNotifications.sound;
   static const _accent = Color(0xFF0A8F78);
 
   /// Same ids as the server (PushService). People can tune each one in Android's settings.
-  /// "…2" ids since 0.1.3: Android keeps a channel's first sound forever, so the softer sound needs new channels.
-  static const channels = <AndroidNotificationChannel>[
-    AndroidNotificationChannel('money2', 'Bills and payments',
-        description: 'Your share of a bill, payments to check, confirmations', importance: Importance.high, sound: _sound),
-    AndroidNotificationChannel('chat2', 'Group chat', description: 'New messages in your groups', importance: Importance.high, sound: _sound),
-    AndroidNotificationChannel('plans2', 'Plans', description: 'Invites, RSVPs and changes to outings', importance: Importance.high, sound: _sound),
-    AndroidNotificationChannel('groups2', 'Groups', description: 'Joins, requests and role changes', importance: Importance.high, sound: _sound),
-    AndroidNotificationChannel('community2', 'Community', description: 'Supports and comments on your posts', sound: _sound),
-    AndroidNotificationChannel('news', 'News from Jhamgat', description: 'Announcements from the Jhamgat team', importance: Importance.high, sound: _sound),
-    AndroidNotificationChannel('quiet', 'During quiet hours',
-        description: 'Delivered silently during your quiet hours', importance: Importance.low, playSound: false, enableVibration: false),
+  /// "…2" ids since 0.1.3: Android keeps a channel's first sound forever, so the softer sound needs new channels; and
+  /// since 0.1.38 each sound in Settings → Notifications has its own set ("chat2_bowl"), see [Tones].
+  static const _bases = <(String, String, String, Importance)>[
+    ('money2', 'Bills and payments', 'Your share of a bill, payments to check, confirmations', Importance.high),
+    ('chat2', 'Group chat', 'New messages in your groups', Importance.high),
+    ('plans2', 'Plans', 'Invites, RSVPs and changes to outings', Importance.high),
+    ('groups2', 'Groups', 'Joins, requests and role changes', Importance.high),
+    ('community2', 'Community', 'Supports and comments on your posts', Importance.defaultImportance),
+    ('news', 'News from Jhamgat', 'Announcements from the Jhamgat team', Importance.high),
   ];
+
+  static List<AndroidNotificationChannel> get channels => [
+        for (final (id, name, about, importance) in _bases)
+          AndroidNotificationChannel(Tones.channel(id), name, description: about, importance: importance, sound: Tones.sound()),
+        const AndroidNotificationChannel('quiet', 'During quiet hours',
+            description: 'Delivered silently during your quiet hours', importance: Importance.low, playSound: false, enableVibration: false),
+      ];
+
+  /// Makes the channels for the chosen sound and removes the other sounds' channels.
+  Future<void> _makeChannels() async {
+    final android = _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return;
+    final keep = channels.map((c) => c.id).toSet();
+    for (final (id, _, _, _) in _bases) {
+      for (final old in Tones.allChannels(id)) {
+        if (!keep.contains(old)) await android.deleteNotificationChannel(channelId: old);
+      }
+    }
+    for (final c in channels) {
+      await android.createNotificationChannel(c);
+    }
+  }
+
+  /// Settings → Notifications → Sound: switch every notification to [tone], here and on the server.
+  Future<void> setTone(String tone) async {
+    await Tones.save(tone);
+    await _makeChannels();
+    _registeredFor = null;
+    await _syncRegistration();
+  }
 
   Future<void> init() async {
     try {
@@ -68,9 +95,8 @@ class Push {
     for (final old in const ['money', 'chat', 'plans', 'groups', 'community']) {
       await android?.deleteNotificationChannel(channelId: old);
     }
-    for (final c in channels) {
-      await android?.createNotificationChannel(c);
-    }
+    await Tones.load();
+    await _makeChannels();
     for (final old in CallRinger.oldChannels) {
       await android?.deleteNotificationChannel(channelId: old);
     }
@@ -114,7 +140,7 @@ class Push {
     try {
       _token ??= await FirebaseMessaging.instance.getToken();
       if (_token == null) return;
-      await session.api.post('/api/me/push-tokens', {'token': _token, 'platform': 'ANDROID'});
+      await session.api.post('/api/me/push-tokens', {'token': _token, 'platform': 'ANDROID', 'tone': Tones.current});
       registered = true;
       await _askPermissionOnce();
     } catch (e) {
@@ -125,15 +151,11 @@ class Push {
 
   /// Android 13+ needs the person's OK before showing notifications. New accounts are asked during sign-up;
   /// people who already had the app are asked once here, the first time push is available to them.
-  Future<void> _askPermissionOnce() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('pushPermissionAsked') == true) return;
-    final current = await FirebaseMessaging.instance.getNotificationSettings();
-    if (current.authorizationStatus != AuthorizationStatus.authorized) {
-      await FirebaseMessaging.instance.requestPermission();
-    }
-    await prefs.setBool('pushPermissionAsked', true);
-  }
+  ///
+  /// The phone's own dialog is never fired from here any more: the explanation screen (NotificationPrimerScreen,
+  /// shown once on the first open of Explore, or PermissionScreen during sign-up) asks, so two prompts can't
+  /// pile on top of each other.
+  Future<void> _askPermissionOnce() async {}
 
   Future<void> _unregister() async {
     if (!enabled || _token == null) return;
@@ -164,8 +186,9 @@ class Push {
     }
     final n = m.notification;
     if (n == null) return;
-    final channelId = m.data['channel'] ?? 'groups2';
-    final channel = channels.firstWhere((c) => c.id == channelId, orElse: () => channels[3]);
+    final channelId = m.data['channel'] ?? Tones.channel('groups2');
+    final all = channels;
+    final channel = all.firstWhere((c) => c.id == channelId, orElse: () => all[3]);
     await _local.show(
       id: int.tryParse(m.data['activityId'] ?? '') ?? m.hashCode,
       title: n.title,

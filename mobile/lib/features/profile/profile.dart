@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'business.dart';
 import '../../core/review_prompt.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -73,11 +74,16 @@ class ProfileScreen extends StatelessWidget {
             row(Icons.qr_code_2_rounded, C.owed, 'How friends pay you', '/profile/receiving', sub: me['hasReceivingProfile'] == true ? 'Payment QR and account details' : 'Not set up · optional'),
           ]),
           const Gap(16),
+          const SectionLabel('Own a business?', color: C.explore),
+          const BusinessBanner(),
+          const Gap(16),
           const SectionLabel('Settings', color: C.groups),
           AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
             row(Icons.notifications_rounded, C.activity, 'Notifications and quiet hours', '/profile/notifications'),
             const Hr(),
             row(Icons.shield_rounded, C.groups, 'Privacy and blocked people', '/profile/privacy'),
+            const Hr(),
+            row(Icons.verified_user_rounded, C.owed, 'Security', '/profile/security', sub: 'How Jhamgat keeps you safe'),
             const Hr(),
             // Linking devices and changing the phone number need the phone itself.
             if (!kIsWeb) ...[

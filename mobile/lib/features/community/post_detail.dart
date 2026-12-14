@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../groups/chat_media.dart' show linkSpans;
 import '../../core/api.dart';
 import '../../core/formats.dart';
 import '../../core/theme.dart';
@@ -168,7 +169,7 @@ class _PostScreenState extends State<PostScreen> {
                             ),
                           ],
                         ),
-                        Text(c['body'], style: T.body.copyWith(fontSize: reply ? 14 : 14.5)),
+                        Text.rich(TextSpan(children: linkSpans(c['body'] as String, C.community)), style: T.body.copyWith(fontSize: reply ? 14 : 14.5)),
                       ],
                     ),
                   ),

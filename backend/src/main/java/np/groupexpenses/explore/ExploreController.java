@@ -29,6 +29,7 @@ public class ExploreController {
 
     private final ExploreAssistant assistant;
     private final PlacesClient places;
+    private final WikiPhotos wiki;
     private final SavedPlaceRepository saved;
     private final ExploreQueryRepository queries;
 
@@ -67,6 +68,20 @@ public class ExploreController {
         List<Map<String, Object>> found = places.search(new PlacesClient.Search(query, located ? lat : null, located ? lng : null,
                 radiusKm, openNow, minRating, price, sort, 20));
         return Map.of("places", found);
+    }
+
+    /**
+     * Free photos for the where-to-go ideas and plan cards (Wikipedia / Wikimedia Commons, not Google, so no charge):
+     * up to 12 place names or topics separated by "|" → {url, credit} each (missing ones left out).
+     */
+    @GetMapping("/spot-photos")
+    public Map<String, Object> spotPhotos(@Auth Long me, @RequestParam String q) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        for (String one : java.util.Arrays.stream(q.split("\\|")).map(String::trim).filter(x -> !x.isBlank() && x.length() <= 120).distinct().limit(12).toList()) {
+            Map<String, String> p = wiki.photo(one, 800);
+            if (p != null) out.put(one, p);
+        }
+        return Map.of("photos", out);
     }
 
     public record AskRequest(String question, Double lat, Double lng, List<ExploreAssistant.Turn> history) {}

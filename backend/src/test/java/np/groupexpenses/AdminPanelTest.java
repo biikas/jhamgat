@@ -69,6 +69,12 @@ class AdminPanelTest {
         long userId = users.findByPhone("+9779800000001").orElseThrow().getId();
         long groupId = groups.findAll().get(0).getId();
         long billId = expenses.findAll().get(0).getId();
+        // Insights with some screen visits and an uninstall, so every table on the page has rows.
+        jdbc.update("insert into app_screen_visit(user_id, visit_key, screen, started_at, millis, closed_app) values (?, 'v1', '/groups/:id', current_timestamp, 42000, true)", userId);
+        jdbc.update("insert into app_screen_visit(user_id, visit_key, screen, started_at, millis, closed_app) values (?, 'v1', '/explore', current_timestamp, 5000, false)", userId);
+        jdbc.update("insert into app_uninstall(user_id, platform, detected_at) values (?, 'ANDROID', current_timestamp)", userId);
+        String insights = body(admin, "/admin/insights");
+        assertTrue(insights.contains("Most used features") && insights.contains("Where people close the app") && insights.contains("A chat / group"), insights);
         String dash = body(admin, "/admin");
         assertTrue(dash.contains("Needs attention") && dash.contains("Settlement"), dash);
         for (String path : new String[]{"/admin/users", "/admin/users?q=98&status=active", "/admin/users/" + userId, "/admin/groups",
@@ -76,7 +82,8 @@ class AdminPanelTest {
                 "/admin/bills?userId=" + userId, "/admin/payments", "/admin/payments?status=CONFIRMED", "/admin/reports",
                 "/admin/reports?status=all", "/admin/tickets", "/admin/tickets?status=all&q=x", "/admin/sms", "/admin/audit",
                 "/admin/system", "/admin/admins", "/admin/account/password", "/admin/community", "/admin/community?status=all",
-                "/admin/notifications", "/admin/notifications?userId=" + userId}) {
+                "/admin/notifications", "/admin/notifications?userId=" + userId,
+                "/admin/insights?days=7", "/admin/insights?days=90", "/admin/insights?days=5"}) {
             page(admin, path, 200);
         }
         assertEquals(404, page(admin, "/admin/users/999999", 404).getResponse().getStatus());

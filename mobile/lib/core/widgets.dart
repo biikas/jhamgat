@@ -196,6 +196,48 @@ class Avatar extends StatelessWidget {
   }
 }
 
+/// A few members' faces overlapping in a row (like a group's avatar), with "+N" for the rest.
+class FaceStack extends StatelessWidget {
+  const FaceStack(this.users, {super.key, this.size = 30, this.max = 3, this.total});
+  final List users;
+  final double size;
+  final int max;
+
+  /// Everyone in the group, when [users] is only some of them.
+  final int? total;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = users.take(max).toList();
+    final more = (total ?? users.length) - shown.length;
+    final step = size * 0.62;
+    final count = shown.length + (more > 0 ? 1 : 0);
+    Widget ring(Widget w) => Container(
+          padding: const EdgeInsets.all(1.5),
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          child: w,
+        );
+    return SizedBox(
+      width: count == 0 ? 0 : step * (count - 1) + size + 3,
+      height: size + 3,
+      child: Stack(children: [
+        for (var i = 0; i < shown.length; i++) Positioned(left: i * step, child: ring(Avatar.of(shown[i], size: size))),
+        if (more > 0)
+          Positioned(
+            left: shown.length * step,
+            child: ring(Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Color(0xFFEDEFF3), shape: BoxShape.circle),
+              child: Text('+$more', style: TextStyle(fontSize: size * 0.36, fontWeight: FontWeight.w800, color: C.text2)),
+            )),
+          ),
+      ]),
+    );
+  }
+}
+
 /// A person's name with the blue verified tick when the account is verified (like the Jhamgat account).
 class PersonName extends StatelessWidget {
   const PersonName(this.user, {super.key, this.style, this.suffix});
@@ -886,7 +928,24 @@ class LoaderState<V> extends State<Loader<V>> {
   void initState() {
     super.initState();
     reload();
-    if (widget.poll != null) _timer = Timer.periodic(widget.poll!, (_) => reload(silent: true));
+    if (widget.poll != null) {
+      _timer = Timer.periodic(widget.poll!, (_) {
+        if (Api.foreground) reload(silent: true);
+      });
+    }
+    Api.resumed.addListener(_onResumed);
+    // While a load has failed, keep quietly trying, so "offline" clears by itself once the network is back.
+    _retry = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (error != null && !loading && Api.foreground) reload(silent: true);
+    });
+  }
+
+  Timer? _retry;
+
+  void _onResumed() {
+    // Redraw at once (an error from while the phone slept is no longer shown), then fetch fresh data.
+    if (mounted) setState(() {});
+    reload(silent: true);
   }
 
   @override
@@ -912,6 +971,8 @@ class LoaderState<V> extends State<Loader<V>> {
   @override
   void dispose() {
     _timer?.cancel();
+    _retry?.cancel();
+    Api.resumed.removeListener(_onResumed);
     _session?.removeListener(_onSession);
     super.dispose();
   }
@@ -937,12 +998,14 @@ class LoaderState<V> extends State<Loader<V>> {
 
   @override
   Widget build(BuildContext context) {
+    // Just after waking, the network is still coming back and we're retrying: don't flash "offline" meanwhile.
+    final waking = error is ApiError && (error as ApiError).isNetwork && Api.justWoke;
     if (data == null) {
-      if (loading) return const Skeleton();
+      if (loading || waking) return const Skeleton();
       return ListView(children: [ErrorPanel(error: error ?? 'Unknown error', onRetry: reload)]);
     }
     final content = _FadeIn(child: widget.builder(context, data as V, reload));
-    if (error == null) return content;
+    if (error == null || waking) return content;
     final offline = error is ApiError && (error as ApiError).isNetwork;
     return Column(children: [
       Material(

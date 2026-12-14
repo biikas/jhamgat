@@ -111,7 +111,7 @@ class _Sidebar extends StatelessWidget {
             label: label,
             color: color,
             active: _active(path),
-            badge: path == '/activity' ? s.waitingCount : path == '/groups' ? s.unreadCount : 0,
+            badge: path == '/activity' ? s.waitingCount : path == '/groups' ? s.unreadMessages : 0,
             onTap: () => path == '/activity' || path == '/profile' ? router.push(path) : router.go(path),
           ),
         const Divider(height: 28),

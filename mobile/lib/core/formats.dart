@@ -22,6 +22,22 @@ String fmtRange(dynamic start, dynamic end) {
   return '${DateFormat('EEE d MMM').format(s)} – ${DateFormat('EEE d MMM').format(e)}';
 }
 
+/// Chat-list time, one short style like WhatsApp: "12:35 PM" today, "Yesterday", the weekday this week, else "6 Dec"
+/// (with the year once it's not this year).
+String fmtChatTime(dynamic v) {
+  final d = parseTime(v);
+  if (d == null) return '';
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(d.year, d.month, d.day);
+  final days = today.difference(day).inDays;
+  if (days <= 0) return DateFormat('h:mm a').format(d);
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return DateFormat('EEEE').format(d);
+  if (d.year == now.year) return DateFormat('d MMM').format(d);
+  return DateFormat('d MMM yyyy').format(d);
+}
+
 String fmtAgo(dynamic v) {
   final d = parseTime(v);
   if (d == null) return '';

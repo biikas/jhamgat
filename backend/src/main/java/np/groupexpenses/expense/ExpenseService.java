@@ -633,6 +633,8 @@ public class ExpenseService {
         v.put("createdAt", e.getCreatedAt());
         v.put("lockVersion", e.getLockVersion());
         v.put("myRole", isPayer ? "PAYER" : isParticipant ? "PARTICIPANT" : isAuthor ? "AUTHOR" : "VIEWER");
+        // Whoever raised the bill follows its repayments too, even when someone else paid and they have a share.
+        v.put("isAuthor", isAuthor);
         v.put("shares", shareRows);
         v.put("participantCount", sh.size());
         if (isParticipant || (!isPayer && cl.stream().anyMatch(c -> viewerId.equals(c.getSenderId()) || viewerId.equals(c.getRecipientId())))) {

@@ -15,6 +15,7 @@ public class ActivityController {
     private final ActivityRepository repo;
     private final UserLookup users;
     private final np.groupexpenses.call.CallRepository calls;
+    private final np.groupexpenses.group.GroupService groups;
 
     @GetMapping
     public Map<String, Object> feed(@Auth Long userId, @RequestParam(defaultValue = "ALL") String filter) {
@@ -67,6 +68,7 @@ public class ActivityController {
         m.put("latestAt", repo.findFirstByUserIdOrderByCreatedAtDesc(userId).map(x -> x.getCreatedAt().toString()).orElse(""));
         m.put("unreadCount", repo.countByUserIdAndUnreadTrue(userId));
         m.put("waitingCount", repo.countByUserIdAndActionRequiredTrueAndResolvedAtIsNull(userId));
+        m.put("unreadMessages", groups.unreadMessages(userId));
         if (a != null && a.isUnread()) {
             Map<String, Object> l = new LinkedHashMap<>();
             l.put("id", a.getId());

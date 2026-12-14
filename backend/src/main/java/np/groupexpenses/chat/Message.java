@@ -15,7 +15,7 @@ import java.time.Instant;
 @Table(indexes = {@Index(columnList = "groupId,id"), @Index(columnList = "outingId,id")})
 @Getter @Setter @NoArgsConstructor
 public class Message {
-    public enum Kind { TEXT, IMAGE, PLAN, EXPENSE, SYSTEM }
+    public enum Kind { TEXT, IMAGE, PLAN, EXPENSE, SYSTEM, VIDEO, VOICE }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -30,7 +30,10 @@ public class Message {
     @Column(length = 4000)
     private String body;
     private Long refId;
+    /** The photo, video or voice note (by kind). */
     private Long imageFileId;
+    /** VIDEO and VOICE: length in seconds. */
+    private Integer mediaSeconds;
     private Long replyToId;
     private String clientId;
     /** A Nepali sticker key (the app draws it); body holds a plain-text fallback for older apps. */

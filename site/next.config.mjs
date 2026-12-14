@@ -9,6 +9,11 @@ export default {
   async rewrites() {
     return ['privacy', 'terms', 'delete-account', 'legal/:path*'].map((p) => ({ source: `/${p}`, destination: `${api}/${p}` }));
   },
+  // Short links for social posts: jhamgat.com/app (and /get, /download, /android) open the Play Store listing.
+  async redirects() {
+    const play = 'https://play.google.com/store/apps/details?id=np.jhamgat.app';
+    return ['app', 'get', 'download', 'android', 'play'].map((p) => ({ source: `/${p}`, destination: play, permanent: false }));
+  },
   async headers() {
     return [{
       source: '/:path*',

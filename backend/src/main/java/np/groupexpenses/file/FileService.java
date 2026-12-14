@@ -57,6 +57,26 @@ public class FileService {
             }
             return save(ownerId, purpose, type, file);
         }
+        if (purpose == StoredFile.Purpose.CHAT_VIDEO) {
+            String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+            if (!List.of("video/mp4", "video/quicktime", "video/3gpp", "video/webm").contains(type)) {
+                throw ApiException.bad("FILE_TYPE", "That video type isn't supported. Use an MP4.");
+            }
+            if (file.getSize() > storyVideoMaxBytes) {
+                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Videos in chat can be up to " + (storyVideoMaxBytes / 1024 / 1024) + " MB. Choose a shorter clip.");
+            }
+            return save(ownerId, purpose, type, file);
+        }
+        if (purpose == StoredFile.Purpose.CHAT_VOICE) {
+            String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+            if (!List.of("audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac", "audio/mpeg", "audio/ogg", "audio/webm", "audio/wav").contains(type)) {
+                throw ApiException.bad("FILE_TYPE", "That audio type isn't supported.");
+            }
+            if (file.getSize() > 10L * 1024 * 1024) {
+                throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "Voice messages can be up to 10 MB.");
+            }
+            return save(ownerId, purpose, type, file);
+        }
         if (file.getSize() > maxBytes) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE",
                     "That file is larger than " + (maxBytes / 1024 / 1024) + " MB. Crop it or choose a smaller one.");

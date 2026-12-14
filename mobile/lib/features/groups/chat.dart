@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 
 import '../games/online.dart';
@@ -20,6 +23,8 @@ import '../../core/nepali_emoji.dart';
 import '../../core/photo_viewer.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../community/post_video.dart';
+import 'chat_media.dart';
 
 const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥', '🪁', '🪔', '🥟', '🇳🇵'];
 
@@ -27,11 +32,14 @@ const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥'
 /// open the real record; deleting a card never deletes the record. Payment proofs never appear here.
 class ChatView extends StatefulWidget {
   const ChatView(
-      {super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.visible = true, this.members, this.theme, this.onLive, this.direct = false});
+      {super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.readOnlyNote, this.visible = true, this.members, this.theme, this.onLive, this.direct = false});
   final int groupId;
   final int? outingId;
   final String groupName;
   final bool readOnly;
+
+  /// Shown where the message box would be when [readOnly] ("Only Jhamgat can send messages here").
+  final String? readOnlyNote;
 
   /// Group members (for @mentions); fetched when not given.
   final List? members;
@@ -63,7 +71,12 @@ class _PendingMsg {
   bool failed = false;
 }
 
+/// The last messages of each chat seen in this session: a reopened chat shows them at once.
+final _messageCache = <int, List<Map<String, dynamic>>>{};
+
 class _ChatViewState extends State<ChatView> {
+  /// Refreshes that failed in a row; one blip is not "offline".
+  int _loadFailures = 0;
   final input = TextEditingController();
   final scroll = ScrollController();
   List<Map<String, dynamic>> messages = [];
@@ -117,9 +130,17 @@ class _ChatViewState extends State<ChatView> {
   @override
   void initState() {
     super.initState();
+    final cached = widget.outingId == null ? _messageCache[widget.groupId] : null;
+    if (cached != null) {
+      messages = cached;
+      loaded = true;
+      _newFromSet = true;
+    }
     _load();
     // New messages arrive through _listen at once; this slower refresh only catches card and tick updates.
-    poll = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    poll = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (Api.foreground) _load();
+    });
     _listen();
     _lifecycle = AppLifecycleListener(
       onResume: () {
@@ -225,7 +246,12 @@ class _ChatViewState extends State<ChatView> {
           } else {
             await _load(); // an edit, reaction, read receipt or a card changed
           }
-        } catch (_) {
+        } catch (e) {
+          // Stopped on purpose (the app went to the background or just came back): reconnect straight away.
+          if (e is ApiError && e.code == 'CANCELLED') {
+            if (mounted && _foreground) await _load();
+            continue;
+          }
           // Offline, or the live connection isn't available: keep the chat fresh the old way meanwhile.
           failures++;
           await Future.delayed(Duration(seconds: failures > 3 ? 5 : 2));
@@ -252,6 +278,7 @@ class _ChatViewState extends State<ChatView> {
     if (!mounted || r.isEmpty) return;
     final fresh = r.map((e) => Map<String, dynamic>.from(e)).where((m) => !messages.any((x) => x['id'] == m['id'])).toList();
     if (fresh.isEmpty) return;
+    if (widget.outingId == null) _messageCache[widget.groupId] = [...messages, ...fresh];
     setState(() {
       messages = [...messages, ...fresh];
       pending.removeWhere((p) => fresh.any((m) => m['clientId'] == p.clientId));
@@ -283,6 +310,9 @@ class _ChatViewState extends State<ChatView> {
   void dispose() {
     poll?.cancel();
     _typingClear?.cancel();
+    _recTick?.cancel();
+    _ampSub?.cancel();
+    _rec.dispose();
     _lifecycle?.dispose();
     if (_iAmTyping) _sendTyping(false);
     input.dispose();
@@ -302,6 +332,8 @@ class _ChatViewState extends State<ChatView> {
         final firstNew = list.where((m) => m['unread'] == true).firstOrNull;
         _newFrom = (firstNew?['id'] as num?)?.toInt();
       }
+      _loadFailures = 0;
+      if (widget.outingId == null) _messageCache[widget.groupId] = list;
       setState(() {
         messages = list;
         loaded = true;
@@ -311,7 +343,9 @@ class _ChatViewState extends State<ChatView> {
       if (changed) _toBottom();
       _markRead();
     } catch (e) {
-      if (mounted) setState(() => error = e);
+      _loadFailures++;
+      // Keep showing what we have; only say "offline" when it keeps failing (or there's nothing to show).
+      if (mounted && (!loaded || _loadFailures >= 3)) setState(() => error = e);
     }
   }
 
@@ -512,15 +546,48 @@ class _ChatViewState extends State<ChatView> {
     }
   }
 
-  Future<void> _attachPhoto() async {
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
+  Future<void> _attachPhoto({bool camera = false}) async {
+    if (camera && !kIsWeb && !(await Permission.camera.request()).isGranted) {
+      if (mounted) toast(context, 'Allow the camera to take a photo.');
+      return;
+    }
+    final x = await ImagePicker().pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 1600, imageQuality: 80);
     if (x == null) return;
+    await _sendMedia(x.path, 'CHAT_IMAGE', 'image/jpeg', 'imageFileId');
+  }
+
+  Future<void> _attachVideo({bool camera = false}) async {
+    if (camera && !kIsWeb) {
+      // The app declares the camera (for calls), so Android only opens the video recorder once it's allowed.
+      final ok = await Permission.camera.request();
+      if (!ok.isGranted) {
+        if (mounted) toast(context, 'Allow the camera to record a video.');
+        return;
+      }
+    }
+    final x = await ImagePicker().pickVideo(source: camera ? ImageSource.camera : ImageSource.gallery, maxDuration: const Duration(minutes: 3));
+    if (x == null) return;
+    final ext = x.path.split('.').last.toLowerCase();
+    final type = switch (ext) { 'mov' => 'video/quicktime', '3gp' => 'video/3gpp', 'webm' => 'video/webm', _ => 'video/mp4' };
+    await _sendMedia(x.path, 'CHAT_VIDEO', type, 'videoFileId');
+  }
+
+  /// Uploads a photo, video or voice note and posts it; the upload spinner shows on the + button meanwhile.
+  Future<void> _sendMedia(String path, String purpose, String type, String field, {int? seconds}) async {
     setState(() => uploading = true);
     try {
-      final f = await api.upload('/api/files', x.path, {'purpose': 'CHAT_IMAGE'}, contentType: 'image/jpeg');
-      await api.post('/api/groups/${widget.groupId}/messages',
-          {'imageFileId': f['id'], 'outingId': widget.outingId, 'clientId': const Uuid().v4(), 'body': null});
+      final f = await api.upload('/api/files', path, {'purpose': purpose}, contentType: type);
+      await api.post('/api/groups/${widget.groupId}/messages', {
+        field: f['id'],
+        'outingId': widget.outingId,
+        'clientId': const Uuid().v4(),
+        'body': null,
+        'replyToId': replyTo?['id'],
+        'mediaSeconds': ?seconds,
+      });
+      if (mounted) setState(() => replyTo = null);
       await _load();
+      _toBottom();
     } catch (e) {
       if (mounted) showErr(context, e);
     } finally {
@@ -528,49 +595,121 @@ class _ChatViewState extends State<ChatView> {
     }
   }
 
+  // ---- Voice messages: tap the mic to record, then send or throw away ----
+  final _rec = AudioRecorder();
+  DateTime? _recStart;
+  Timer? _recTick;
+  final List<double> _levels = [];
+  StreamSubscription<Amplitude>? _ampSub;
+
+  Future<void> _startVoice() async {
+    if (!await _rec.hasPermission()) {
+      if (mounted) toast(context, 'Allow the microphone to send voice messages.');
+      return;
+    }
+    final dir = await getTemporaryDirectory();
+    final path = '${dir.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a';
+    await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100, numChannels: 1), path: path);
+    HapticFeedback.mediumImpact();
+    _levels.clear();
+    _ampSub = _rec.onAmplitudeChanged(const Duration(milliseconds: 120)).listen((a) {
+      // dBFS (about -60 quiet … 0 loud) to 0…1.
+      final v = ((a.current + 50) / 50).clamp(0.05, 1.0);
+      if (mounted) setState(() => _levels.add(v));
+    });
+    setState(() => _recStart = DateTime.now());
+    _recTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (DateTime.now().difference(_recStart!).inSeconds >= 300) _stopVoice(send: true);
+    });
+  }
+
+  Future<void> _stopVoice({required bool send}) async {
+    final started = _recStart;
+    _recTick?.cancel();
+    await _ampSub?.cancel();
+    _ampSub = null;
+    setState(() => _recStart = null);
+    if (!send) {
+      await _rec.cancel();
+      return;
+    }
+    final path = await _rec.stop();
+    final secs = started == null ? 0 : DateTime.now().difference(started).inSeconds;
+    if (path == null || secs < 1) {
+      if (mounted) toast(context, 'Too short. Tap the mic, speak, then tap send.');
+      return;
+    }
+    HapticFeedback.lightImpact();
+    await _sendMedia(path, 'CHAT_VOICE', 'audio/mp4', 'voiceFileId', seconds: secs);
+  }
+
   void _plusMenu() {
+    void go(BuildContext c, VoidCallback f) {
+      Navigator.pop(c);
+      f();
+    }
+
+    final items = <(IconData, String, Color, VoidCallback)>[
+      (Icons.photo_camera_rounded, 'Camera', const Color(0xFFE5484D), () => _attachPhoto(camera: true)),
+      (Icons.photo_library_rounded, 'Gallery', const Color(0xFF7A5AF8), () => _attachPhoto()),
+      (Icons.videocam_rounded, 'Record video', const Color(0xFFE6399B), () => _attachVideo(camera: true)),
+      (Icons.video_library_rounded, 'Video', const Color(0xFF2F6BFF), () => _attachVideo()),
+      (Icons.receipt_long_rounded, 'Add a bill', const Color(0xFF12B76A),
+          () => context.push('/expenses/new?groupId=${widget.groupId}${widget.outingId != null ? '&outingId=${widget.outingId}' : ''}')),
+      if (widget.outingId == null)
+        (Icons.event_rounded, 'Plan outing', const Color(0xFFFF7A1A), () => context.push('/groups/${widget.groupId}/outings/new')),
+      if (widget.outingId == null && !widget.readOnly) (Icons.sports_esports_rounded, 'Play a game', const Color(0xFF0A8F78), _pickGame),
+    ];
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('Add a bill'),
-            subtitle: const Text('Split something you paid for'),
-            onTap: () {
-              Navigator.pop(c);
-              context.push('/expenses/new?groupId=${widget.groupId}${widget.outingId != null ? '&outingId=${widget.outingId}' : ''}');
-            },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Share in this chat', style: T.t2),
+              const SizedBox(height: 14),
+              LayoutBuilder(builder: (_, box) {
+                final w = (box.maxWidth - 3 * 8) / 4;
+                return Wrap(spacing: 8, runSpacing: 14, children: [
+                  for (final (icon, label, color, f) in items)
+                    SizedBox(
+                      width: w,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => go(c, f),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(children: [
+                            Container(
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(colors: [Color.lerp(color, Colors.white, 0.15)!, color], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                                boxShadow: [BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 8, offset: const Offset(0, 3))],
+                              ),
+                              child: Icon(icon, color: Colors.white, size: 25),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(label, textAlign: TextAlign.center, maxLines: 2, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: C.text)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ]);
+              }),
+              const SizedBox(height: 14),
+              Text('Videos up to 3 minutes. Don\'t share payment screenshots here: attach them privately when you tap "I\'ve paid".',
+                  style: T.cap.copyWith(fontSize: 12)),
+            ]),
           ),
-          if (widget.outingId == null)
-            ListTile(
-              leading: const Icon(Icons.event_outlined),
-              title: const Text('Plan an outing'),
-              onTap: () {
-                Navigator.pop(c);
-                context.push('/groups/${widget.groupId}/outings/new');
-              },
-            ),
-          if (widget.outingId == null && !widget.readOnly)
-            ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Play a game'),
-              subtitle: const Text('Chess, Ludo or Callbreak with people here'),
-              onTap: () {
-                Navigator.pop(c);
-                _pickGame();
-              },
-            ),
-          ListTile(
-            leading: const Icon(Icons.photo_outlined),
-            title: const Text('Send a photo'),
-            subtitle: const Text('Don\'t share payment screenshots here; attach them privately when you tap "I\'ve paid".'),
-            onTap: () {
-              Navigator.pop(c);
-              _attachPhoto();
-            },
-          ),
-        ]),
+        ),
       ),
     );
   }
@@ -586,12 +725,12 @@ class _ChatViewState extends State<ChatView> {
             const SizedBox(height: 4),
             Text('Wins earn points for the leaderboard. No money, ever.', style: T.cap),
             const SizedBox(height: 12),
-            for (final k in ['CHESS', 'LUDO', 'CALLBREAK'])
+            for (final k in ['CHESS', 'LUDO', 'CALLBREAK', 'MARRIAGE'])
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: IconBadge(gameIcon[k]!, color: gameColor[k]!, filled: true),
                 title: Text(gameTitle[k]!, style: T.body.copyWith(fontWeight: FontWeight.w800)),
-                subtitle: Text(switch (k) { 'CHESS' => 'Two players · live or one move a day', 'LUDO' => '2 to 4 players · computer fills seats', _ => 'Four seats · computer fills seats' }),
+                subtitle: Text(switch (k) { 'CHESS' => 'Two players · live or one move a day', 'LUDO' => '2 to 4 players · computer fills seats', 'MARRIAGE' => '2 to 5 players · 3 decks, 21 cards', _ => 'Four seats · computer fills seats' }),
                 onTap: () {
                   Navigator.pop(c);
                   openGameSetup(context, k, groupId: widget.groupId, members: _members).then((_) => _load());
@@ -775,7 +914,22 @@ class _ChatViewState extends State<ChatView> {
               ),
         ),
       ),
-      if (!widget.readOnly) _composer(),
+      if (!widget.readOnly)
+        _composer()
+      else if (widget.readOnlyNote != null)
+        SafeArea(
+          top: false,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.border))),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Icon(Icons.campaign_outlined, size: 18, color: C.text2),
+              const SizedBox(width: 8),
+              Flexible(child: Text(widget.readOnlyNote!, textAlign: TextAlign.center, style: T.cap.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600))),
+            ]),
+          ),
+        ),
     ]);
   }
 
@@ -814,6 +968,15 @@ class _ChatViewState extends State<ChatView> {
                   ),
                 ]),
               ),
+            if (_recStart != null)
+              VoiceRecordingBar(
+                started: _recStart!,
+                levels: _levels,
+                accent: _theme.accent,
+                onCancel: () => _stopVoice(send: false),
+                onSend: () => _stopVoice(send: true),
+              )
+            else
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
               child: Row(children: [
@@ -844,7 +1007,21 @@ class _ChatViewState extends State<ChatView> {
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
-                const SizedBox(width: 6),
+                if (input.text.trim().isEmpty && editing == null && !kIsWeb)
+                  IconButton(
+                    tooltip: 'Camera',
+                    icon: const Icon(Icons.photo_camera_rounded, color: C.text2),
+                    onPressed: uploading ? null : () => _attachPhoto(camera: true),
+                  ),
+                const SizedBox(width: 2),
+                if (input.text.trim().isEmpty && editing == null && !kIsWeb)
+                  IconButton.filled(
+                    tooltip: 'Record a voice message',
+                    style: IconButton.styleFrom(backgroundColor: _theme.accent),
+                    icon: const Icon(Icons.mic_rounded, color: Colors.white, size: 22),
+                    onPressed: uploading ? null : _startVoice,
+                  )
+                else
                 AnimatedScale(
                   scale: input.text.trim().isEmpty ? 0.85 : 1,
                   duration: const Duration(milliseconds: 200),
@@ -904,19 +1081,20 @@ class _ChatViewState extends State<ChatView> {
       for (final x in (m['mentions'] as List? ?? [])) '@${x['name']}',
       if ((m['mentions'] as List? ?? []).isNotEmpty) '@everyone',
     };
-    if (tags.isEmpty) return Text(body, style: style);
+    final linkColor = _theme.key == 'classic' ? C.chat : _theme.accent;
+    if (tags.isEmpty) return linkified(body, style, linkColor);
     final re = RegExp(tags.map(RegExp.escape).join('|'));
-    final spans = <TextSpan>[];
+    final spans = <InlineSpan>[];
     var i = 0;
     for (final hit in re.allMatches(body)) {
-      if (hit.start > i) spans.add(TextSpan(text: body.substring(i, hit.start)));
+      if (hit.start > i) spans.addAll(linkSpans(body.substring(i, hit.start), linkColor));
       spans.add(TextSpan(
         text: hit.group(0),
         style: TextStyle(color: _theme.key == 'classic' ? C.chat : _theme.accent, fontWeight: FontWeight.w800),
       ));
       i = hit.end;
     }
-    if (i < body.length) spans.add(TextSpan(text: body.substring(i)));
+    if (i < body.length) spans.addAll(linkSpans(body.substring(i), linkColor));
     return Text.rich(TextSpan(style: style, children: spans));
   }
 
@@ -1023,7 +1201,15 @@ class _ChatViewState extends State<ChatView> {
     if (kind == 'PLAN' && m['plan'] != null) return _cardWrap(m, ChatPlanCard(plan: m['plan'], onChanged: _load));
     if (kind == 'EXPENSE' && m['expense'] != null) return _cardWrap(m, ChatExpenseCard(expense: m['expense']));
     if (kind == 'EXPENSE' || kind == 'PLAN') return const SizedBox.shrink();
-    return _bubbleFrame(m, null);
+    final bubble = _bubbleFrame(m, null);
+    if (widget.readOnly || m['id'] == null) return bubble;
+    return SwipeToReply(
+      onReply: () {
+        setState(() => replyTo = m);
+        focus.requestFocus();
+      },
+      child: bubble,
+    );
   }
 
   Widget _cardWrap(Map<String, dynamic> m, Widget card) => Semantics(
@@ -1062,7 +1248,12 @@ class _ChatViewState extends State<ChatView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         if (!mine && m['sender'] != null)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(firstName(m['sender']), style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.person(m['sender']?['name']?.toString()))),
+            GestureDetector(
+              onTap: m['sender']?['id'] == null ? null : () => context.push('/people/${m['sender']['id']}'),
+              child: Text(firstName(m['sender']), style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.person(m['sender']?['name']?.toString()))),
+            ),
+            if (m['sender']?['official'] == true || m['sender']?['verified'] == true)
+              const Padding(padding: EdgeInsets.only(left: 3), child: VerifiedTick(size: 14)),
             if (_newFrom != null && (m['id'] as num) >= _newFrom!) ...[
               const SizedBox(width: 6),
               Container(width: 7, height: 7, decoration: const BoxDecoration(color: C.accent, shape: BoxShape.circle)),
@@ -1082,6 +1273,24 @@ class _ChatViewState extends State<ChatView> {
           Padding(padding: const EdgeInsets.only(top: 2), child: StickerArt(sticker))
         else if (gif != null)
           Padding(padding: const EdgeInsets.only(top: 2), child: GifView(gif))
+        else if (m['kind'] == 'VIDEO' && m['imageFileId'] != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(width: 240, child: PostVideo(api: api, videoFileId: m['imageFileId'], maxHeight: 320)),
+            ),
+          ),
+          if (m['body'] != null && m['body'] != '🎥 Video') Padding(padding: const EdgeInsets.only(top: 4), child: _richBody(m)),
+        ]
+        else if (m['kind'] == 'VOICE' && m['imageFileId'] != null)
+          VoiceBubble(
+            url: api.fileUrl(m['imageFileId']),
+            headers: api.authHeaders,
+            seconds: (m['mediaSeconds'] as num?)?.toInt(),
+            accent: _theme.accent,
+            avatar: mine ? null : m['sender'],
+          )
         else if (m['kind'] == 'IMAGE' && m['imageFileId'] != null)
           Semantics(
             button: true,
@@ -1119,17 +1328,28 @@ class _ChatViewState extends State<ChatView> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-            bubble,
+            // In groups, each person's picture sits beside their message, so faces are easy to follow.
+            if (!mine && !widget.direct && m['sender'] != null)
+              Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                GestureDetector(
+                  onTap: m['sender']?['id'] == null ? null : () => context.push('/people/${m['sender']['id']}'),
+                  child: Avatar.of(m['sender'], size: 30),
+                ),
+                const SizedBox(width: 6),
+                Flexible(child: bubble),
+              ])
+            else
+              bubble,
             if (reactions.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 2),
+                padding: EdgeInsets.only(top: 2, left: !mine && !widget.direct && m['sender'] != null ? 36 : 0),
                 child: Wrap(spacing: 4, children: [
                   for (final r in reactions)
                     InkWell(
-                      onTap: () async {
-                        await api.post('/api/messages/${m['id']}/reactions', {'emoji': r['emoji']});
+                      onTap: () => showWhoReacted(context, reactions: reactions, initial: null, onRemove: (e) async {
+                        await api.post('/api/messages/${m['id']}/reactions', {'emoji': e});
                         _load();
-                      },
+                      }),
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1148,6 +1368,76 @@ class _ChatViewState extends State<ChatView> {
       ),
     );
   }
+}
+
+/// Who reacted to a message, per emoji (like other chat apps). Your own reaction can be removed from here.
+Future<void> showWhoReacted(BuildContext context, {required List reactions, String? initial, required Future<void> Function(String emoji) onRemove}) {
+  final all = <(String, Map)>[
+    for (final r in reactions)
+      for (final p in ((r['by'] as List?) ?? const [])) ('${r['emoji']}', Map.from(p as Map)),
+  ];
+  final total = reactions.fold<int>(0, (n, r) => n + ((r['count'] as num?)?.toInt() ?? 0));
+  return showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: C.surface,
+    builder: (c) {
+      var tab = initial;
+      return StatefulBuilder(builder: (c, set) {
+        final shown = tab == null ? all : all.where((e) => e.$1 == tab).toList();
+        Widget chip(String? emoji, String label) {
+          final on = tab == emoji;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(label),
+              selected: on,
+              showCheckmark: false,
+              onSelected: (_) => set(() => tab = emoji),
+            ),
+          );
+        }
+
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Reactions', style: T.t2),
+            ),
+            SizedBox(
+              height: 44,
+              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 20), children: [
+                chip(null, 'All $total'),
+                for (final r in reactions) chip('${r['emoji']}', '${r['emoji']} ${r['count']}'),
+              ]),
+            ),
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text('Update the app to see who reacted.', style: T.cap),
+              ),
+            Flexible(
+              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(8, 4, 8, 12), children: [
+                for (final (emoji, p) in shown)
+                  ListTile(
+                    leading: p['user'] != null ? Avatar.of(p['user'], size: 40) : const CircleAvatar(child: Icon(Icons.person)),
+                    title: Text('${p['name']}', style: T.body.copyWith(fontWeight: FontWeight.w600)),
+                    subtitle: p['name'] == 'You' ? Text('Tap to remove', style: T.cap) : null,
+                    trailing: Text(emoji, style: const TextStyle(fontSize: 24)),
+                    onTap: p['name'] == 'You'
+                        ? () async {
+                            Navigator.pop(c);
+                            await onRemove(emoji);
+                          }
+                        : null,
+                  ),
+              ]),
+            ),
+          ]),
+        );
+      });
+    },
+  );
 }
 
 /// Nepali stickers and emoji, shown where the keyboard was. Stickers send straight away; emoji go into the text.
@@ -1465,6 +1755,89 @@ class _StoryRef extends StatelessWidget {
               style: T.cap.copyWith(fontSize: 12, fontStyle: FontStyle.italic, color: C.text2)),
         ),
       ]),
+    );
+  }
+}
+
+
+/// Drag a message to the right to reply, like WhatsApp: a reply arrow fades in, the phone ticks once at the
+/// point where letting go will reply, and the bubble springs back.
+class SwipeToReply extends StatefulWidget {
+  const SwipeToReply({super.key, required this.child, required this.onReply});
+  final Widget child;
+  final VoidCallback onReply;
+
+  @override
+  State<SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderStateMixin {
+  static const _trigger = 64.0;
+  static const _max = 90.0;
+  late final AnimationController back = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  double dx = 0;
+  bool armed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    back.addListener(() => setState(() => dx = dx * (1 - back.value)));
+  }
+
+  @override
+  void dispose() {
+    back.dispose();
+    super.dispose();
+  }
+
+  void _update(DragUpdateDetails d) {
+    back.stop();
+    // Rightwards only, with more resistance the further it goes.
+    final next = (dx + d.delta.dx * (1 - dx / (_max * 1.4))).clamp(0.0, _max);
+    final nowArmed = next >= _trigger;
+    if (nowArmed && !armed) HapticFeedback.selectionClick();
+    setState(() {
+      dx = next;
+      armed = nowArmed;
+    });
+  }
+
+  void _end([DragEndDetails? _]) {
+    if (armed) widget.onReply();
+    armed = false;
+    back.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = (dx / _trigger).clamp(0.0, 1.0);
+    return Semantics(
+      customSemanticsActions: {CustomSemanticsAction(label: 'Reply'): widget.onReply},
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragUpdate: _update,
+        onHorizontalDragEnd: _end,
+        onHorizontalDragCancel: _end,
+        child: Stack(alignment: Alignment.centerLeft, children: [
+          Positioned(
+            left: 10,
+            child: Opacity(
+              opacity: t,
+              child: Transform.scale(
+                scale: 0.6 + 0.4 * t,
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.95), shape: BoxShape.circle, boxShadow: S.card),
+                  child: const Icon(Icons.reply_rounded, size: 19, color: C.text2),
+                ),
+              ),
+            ),
+          ),
+          // Full width, so my messages stay on the right (the Stack would otherwise hug the left edge).
+          Transform.translate(offset: Offset(dx, 0), child: SizedBox(width: double.infinity, child: widget.child)),
+        ]),
+      ),
     );
   }
 }

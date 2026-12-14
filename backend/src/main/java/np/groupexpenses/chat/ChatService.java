@@ -70,7 +70,7 @@ public class ChatService {
         String sender = m.getSenderId() == null ? "" : users.get(m.getSenderId()).firstName();
         // A one-to-one chat has no name of its own: it's titled with the sender, like WhatsApp.
         String groupName = group.isDirect() && m.getSenderId() != null ? users.get(m.getSenderId()).getName() : group.getName();
-        String text = m.getKind() == Message.Kind.IMAGE ? "📷 Photo" : m.getBody();
+        String text = m.getKind() == Message.Kind.IMAGE ? "📷 Photo" : m.getKind() == Message.Kind.VIDEO ? "🎥 Video" : m.getKind() == Message.Kind.VOICE ? "🎤 Voice message" : m.getBody();
         var mentioned = m.mentions();
         for (Membership mem : memberships.findByGroupIdAndStatus(m.getGroupId(), Membership.Status.ACTIVE)) {
             boolean me = mentioned.contains(mem.getUserId());

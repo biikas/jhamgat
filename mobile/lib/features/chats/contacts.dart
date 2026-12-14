@@ -23,6 +23,19 @@ class PhoneContact {
 /// Numbers are only compared on the server, never stored. Results are kept for this app session.
 class ContactBook {
   static (List<PhoneContact>, List<PhoneContact>)? _cache;
+  static DateTime? _at;
+
+  /// The last result, if any, so a screen can show it at once and refresh behind it.
+  static (List<PhoneContact>, List<PhoneContact>)? get cached => _cache;
+
+  /// Results older than this are checked again, so friends who just joined appear.
+  static bool get stale => _at == null || DateTime.now().difference(_at!) > const Duration(seconds: 30);
+
+  /// Asks the server whether one number is on Jhamgat now (for someone who just installed it).
+  static Future<Map?> lookup(Api api, String phone) async {
+    final r = await api.post('/api/contacts/match', {'phones': [phone]}) as List;
+    return r.isEmpty ? null : r.first['user'] as Map;
+  }
 
   /// Nepali mobiles only, as 10 digits (98XXXXXXXX), so the same person isn't listed twice.
   static String? _key(String raw) {
@@ -41,7 +54,7 @@ class ContactBook {
 
   /// (on Jhamgat, everyone else), each sorted by name.
   static Future<(List<PhoneContact>, List<PhoneContact>)> load(Api api, {bool refresh = false}) async {
-    if (_cache != null && !refresh) return _cache!;
+    if (_cache != null && !refresh && !stale) return _cache!;
     if (platform.isWeb) {
       // A browser can't read the phone's address book: use the people already in your chats and groups.
       final r = await api.get('/api/contacts/known') as List;
@@ -82,6 +95,7 @@ class ContactBook {
     int byName(PhoneContact a, PhoneContact b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
     on.sort(byName);
     off.sort(byName);
+    _at = DateTime.now();
     return _cache = (on, off);
   }
 }
@@ -105,6 +119,18 @@ void _openReplacing(BuildContext context, String path) {
 }
 
 Future<void> inviteBySms(BuildContext context, PhoneContact c) async {
+  // They may have joined since the list was loaded: check first and open the chat instead.
+  try {
+    final u = await ContactBook.lookup(apiOf(context), c.phone);
+    if (u != null && context.mounted) {
+      toast(context, '${c.name.split(' ').first} is on Jhamgat now');
+      await openDirectChat(context, u);
+      return;
+    }
+  } catch (_) {
+    // Offline: fall through to the SMS invite.
+  }
+  if (!context.mounted) return;
   final body = 'Hi ${c.name.split(' ').first}! I use Jhamgat to plan, chat and split bills with friends. Join me: $playLink';
   final uri = Uri(scheme: 'sms', path: c.phone, queryParameters: {'body': body});
   if (!await launchUrl(uri)) {
@@ -144,6 +170,9 @@ class _ContactsBodyState extends State<_ContactsBody> {
   }
 
   Future<void> _load({bool refresh = false}) async {
+    // Show what we had straight away, then check again so people who just joined appear.
+    final had = ContactBook.cached;
+    if (had != null && data == null && mounted) setState(() => data = had);
     try {
       final d = await ContactBook.load(apiOf(context), refresh: refresh);
       if (mounted) {
@@ -242,6 +271,9 @@ class NewChatScreen extends StatelessWidget {
         header: [
           _action(context, Icons.group_add_rounded, C.groups, 'New group', 'Pick friends from your contacts', () => context.push('/chats/new-group')),
           _action(context, Icons.link_rounded, C.community, 'Join with a code or link', 'If someone sent you an invite', () => context.push('/join')),
+          const Gap(8),
+          // A friend who just installed Jhamgat may not be in the contact list yet: message them by number.
+          PhoneLookup(title: 'Message a mobile number', quiet: true, onFound: (c) => openDirectChat(context, c.user!)),
           const Gap(12),
         ],
         onAppTile: (c) => ListTile(
@@ -434,7 +466,10 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
 
 /// "Add by mobile number": type a number, find the Jhamgat user, or invite them by SMS if they aren't on it yet.
 class PhoneLookup extends StatefulWidget {
-  const PhoneLookup({super.key, required this.onFound, this.exclude = const {}});
+  const PhoneLookup({super.key, required this.onFound, this.exclude = const {}, this.title = 'Add by mobile number', this.quiet = false});
+  final String title;
+  /// No "added to your picks" toast (the caller opens a chat instead).
+  final bool quiet;
   final ValueChanged<PhoneContact> onFound;
 
   /// People already in the group.
@@ -475,7 +510,7 @@ class _PhoneLookupState extends State<PhoneLookup> {
         } else {
           widget.onFound(PhoneContact(u['name'] as String, n, u));
           phone.clear();
-          toast(context, '${u['name']} added to your picks');
+          if (!widget.quiet) toast(context, '${u['name']} added to your picks');
         }
       }
     } catch (e) {
@@ -491,7 +526,7 @@ class _PhoneLookupState extends State<PhoneLookup> {
       Row(children: [
         const IconBadge(Icons.dialpad_rounded, color: C.groups, size: 34, filled: true),
         const SizedBox(width: 10),
-        Expanded(child: Text('Add by mobile number', style: T.body.copyWith(fontWeight: FontWeight.w800))),
+        Expanded(child: Text(widget.title, style: T.body.copyWith(fontWeight: FontWeight.w800))),
       ]),
       Row(children: [
         Expanded(

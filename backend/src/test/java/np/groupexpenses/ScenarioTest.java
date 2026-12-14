@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 /** Walks the reference scenario (brief §17) through the HTTP API and checks every figure reconciles. */
-@SpringBootTest
+@SpringBootTest(properties = "app.official.welcome=true")
 @AutoConfigureMockMvc
 @ActiveProfiles({"dev", "test"})
 @org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
@@ -40,6 +40,12 @@ class ScenarioTest {
     JsonNode confirm(String token, long claimId, int expect) throws Exception {
         long v = call(token, "GET", "/api/claims/" + claimId, null, 200).get("lockVersion").asLong();
         return call(token, "POST", "/api/claims/" + claimId + "/confirm", "{\"lockVersion\":" + v + "}", expect);
+    }
+
+    /** The first real group in someone's chat list (everyone also has a one-to-one chat with Jhamgat). */
+    private long firstGroup(String token) throws Exception {
+        for (JsonNode g : call(token, "GET", "/api/groups", null, 200)) if (!"DIRECT".equals(g.get("kind").asText())) return g.get("id").asLong();
+        throw new AssertionError("No group");
     }
 
     JsonNode call(String token, String method, String path, String body, int expect) throws Exception {
@@ -126,8 +132,7 @@ class ScenarioTest {
     @org.junit.jupiter.api.Order(2)
     void exactSplitMustReconcileAndEqualSplitRoundsToFirst() throws Exception {
         String bikash = login("9800000001");
-        JsonNode groups = call(bikash, "GET", "/api/groups", null, 200);
-        long gid = groups.get(0).get("id").asLong();
+        long gid = firstGroup(bikash);
         JsonNode detail = call(bikash, "GET", "/api/groups/" + gid, null, 200);
         long a = detail.get("members").get(0).get("user").get("id").asLong();
         long b = detail.get("members").get(1).get("user").get("id").asLong();
@@ -155,7 +160,7 @@ class ScenarioTest {
     void reviewRegressions() throws Exception {
         String bikash = login("9800000001");
         String nisha = login("9800000005");
-        long gid = call(bikash, "GET", "/api/groups", null, 200).get(0).get("id").asLong();
+        long gid = firstGroup(bikash);
         JsonNode members = call(bikash, "GET", "/api/groups/" + gid, null, 200).get("members");
         long a = members.get(0).get("user").get("id").asLong(), b = members.get(1).get("user").get("id").asLong();
 
@@ -203,7 +208,7 @@ class ScenarioTest {
         long fileId = json.readTree(up).get("id").asLong();
         JsonNode me = call(bikash, "PUT", "/api/me/avatar", "{\"fileId\":" + fileId + "}", 200);
         assertEquals(fileId, me.get("avatarFileId").asLong());
-        long gid = call(bikash, "GET", "/api/groups", null, 200).get(0).get("id").asLong();
+        long gid = firstGroup(bikash);
         boolean shown = false;
         for (JsonNode m : call(milan, "GET", "/api/groups/" + gid, null, 200).get("members")) {
             if (m.get("user").get("avatarFileId") != null && m.get("user").get("avatarFileId").asLong() == fileId) shown = true;
@@ -242,7 +247,7 @@ class ScenarioTest {
         String bikash = login("9800000001");
         String milan = login("9800000003");
         String outsider = login("9800000005"); // Nisha: not in Friday Friends
-        long gid = call(bikash, "GET", "/api/groups", null, 200).get(0).get("id").asLong();
+        long gid = firstGroup(bikash);
 
         long milanId = call(milan, "GET", "/api/me", null, 200).get("id").asLong();
         long outsiderId = call(outsider, "GET", "/api/me", null, 200).get("id").asLong();
@@ -548,5 +553,67 @@ class ScenarioTest {
         // Groups can't be "deleted" this way.
         long group = call(a, "POST", "/api/groups", "{\"name\":\"Trip\"}", 200).get("id").asLong();
         call(a, "POST", "/api/groups/" + group + "/clear", null, 400);
+    }
+
+    @Test
+    void everyoneHasAJhamgatChatTheyCanReadButNotPostToDeleteOrBlock() throws Exception {
+        String t = login("9800000077");
+        call(t, "PUT", "/api/me", "{\"displayName\":\"Sita Test\",\"acceptTerms\":true}", 200);
+        JsonNode official = null;
+        for (JsonNode g : call(t, "GET", "/api/groups", null, 200)) {
+            if ("DIRECT".equals(g.get("kind").asText()) && g.get("peer") != null && g.get("peer").get("official").asBoolean()) official = g;
+        }
+        assertNotNull(official);
+        long gid = official.get("id").asLong();
+        JsonNode msgs = call(t, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        assertTrue(msgs.toString().contains("Namaste Sita"), msgs.toString());
+        call(t, "POST", "/api/groups/" + gid + "/messages", "{\"body\":\"Hello team\",\"clientRequestId\":\"o1\"}", 403);
+        call(t, "POST", "/api/groups/" + gid + "/clear", null, 400);
+        call(t, "POST", "/api/groups/" + gid + "/leave", null, 400);
+        call(t, "POST", "/api/blocks/" + official.get("peer").get("id").asLong(), null, 400);
+        // Loading the list again doesn't make a second chat or a second welcome.
+        int count = 0;
+        for (JsonNode g : call(t, "GET", "/api/groups", null, 200)) if (g.get("peer") != null && g.get("peer").get("official").asBoolean()) count++;
+        assertEquals(1, count);
+    }
+
+    @Autowired np.groupexpenses.assistant.AssistantService assistant;
+    @Autowired np.groupexpenses.assistant.AssistantController assistantJobs;
+    @Autowired np.groupexpenses.assistant.AssistantEntities.ReminderRepository reminderRepo;
+
+    @Test
+    void assistantSetsRemindersRemembersAndDeliversIntoTheJhamgatChat() throws Exception {
+        String t = login("9800000066");
+        call(t, "PUT", "/api/me", "{\"displayName\":\"Gita Test\",\"acceptTerms\":true}", 200);
+        long me = call(t, "GET", "/api/me", null, 200).get("id").asLong();
+        String soon = java.time.LocalDateTime.now(np.groupexpenses.assistant.AssistantService.NEPAL).plusMinutes(5).withSecond(0).withNano(0).toString();
+        String ok = assistant.runTool(me, "set_reminder", java.util.Map.of("text", "Call mum", "when", soon));
+        assertTrue(ok.startsWith("Reminder "), ok);
+        // The past and the far future are refused.
+        String past = java.time.LocalDateTime.now(np.groupexpenses.assistant.AssistantService.NEPAL).minusHours(1).toString();
+        assertThrows(np.groupexpenses.common.ApiException.class, () -> assistant.runTool(me, "set_reminder", java.util.Map.of("text", "x", "when", past)));
+        assertTrue(assistant.runTool(me, "remember", java.util.Map.of("fact", "Sita's birthday is 3 March")).startsWith("Saved"));
+        JsonNode st = call(t, "GET", "/api/assistant", null, 200);
+        assertEquals(1, st.get("reminders").size());
+        assertEquals(1, st.get("memories").size());
+        assertEquals(10, st.get("limits").get("dailyMessages").asInt());
+
+        // Due now: the job posts it in the person's Jhamgat chat, once.
+        var r = reminderRepo.findByUserIdAndStatusOrderByDueAtAsc(me, np.groupexpenses.assistant.AssistantEntities.Reminder.Status.PENDING).get(0);
+        r.setDueAt(java.time.Instant.now().minusSeconds(1));
+        reminderRepo.save(r);
+        assistantJobs.deliver();
+        assistantJobs.deliver();
+        long gid = -1;
+        for (JsonNode g : call(t, "GET", "/api/groups", null, 200)) {
+            if (g.get("peer") != null && g.get("peer").get("official").asBoolean()) gid = g.get("id").asLong();
+        }
+        JsonNode msgs = call(t, "GET", "/api/groups/" + gid + "/messages", null, 200);
+        int count = 0;
+        for (JsonNode m : msgs) if (m.get("body") != null && m.get("body").asText().equals("⏰ Reminder: Call mum")) count++;
+        assertEquals(1, count, msgs.toString());
+        assertEquals(0, call(t, "GET", "/api/assistant", null, 200).get("reminders").size());
+        // Someone else can't cancel or see it.
+        call(login("9800000067"), "DELETE", "/api/assistant/reminders/" + r.getId(), null, 404);
     }
 }

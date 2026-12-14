@@ -17,6 +17,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class GroupController {
     private final GroupService service;
+    private final np.groupexpenses.official.OfficialThreads official;
     private final GroupAccess access;
     private final MoneyService money;
     private final UserRepository users;
@@ -29,7 +30,11 @@ public class GroupController {
     public record Code(String code) {}
 
     @GetMapping("/groups")
-    public List<Map<String, Object>> list(@Auth Long userId) { return service.list(userId); }
+    public List<Map<String, Object>> list(@Auth Long userId) {
+        // Everyone has the Jhamgat chat; it's created (with a welcome) the first time the list loads.
+        official.ensure(userId);
+        return service.list(userId);
+    }
 
     @PostMapping("/groups")
     public Map<String, Object> create(@Auth Long userId, @RequestBody GroupService.GroupInput in) { return service.create(userId, in); }
@@ -69,6 +74,7 @@ public class GroupController {
 
     @PostMapping("/groups/{id}/leave")
     public Map<String, Object> leave(@Auth Long userId, @PathVariable Long id, @RequestBody(required = false) LeaveIn in) {
+        if (official.isOfficialThread(access.group(id))) throw np.groupexpenses.common.ApiException.bad("OFFICIAL", "The Jhamgat chat can't be left. You can mute it.");
         return service.leave(userId, id, in == null ? null : in.newOwnerId());
     }
 
@@ -129,7 +135,8 @@ public class GroupController {
         if (byE164.isEmpty()) return List.of();
         List<Map<String, Object>> out = new ArrayList<>();
         for (User u : users.findByPhoneInAndDeletedAtIsNullAndSuspendedAtIsNull(byE164.keySet())) {
-            if (u.getId().equals(userId) || u.getDisplayName() == null) continue;
+            // People who joined but haven't typed their name yet still match: the app shows the contact's name.
+            if (u.getId().equals(userId)) continue;
             for (String raw : byE164.get(u.getPhone())) out.add(Map.of("phone", raw, "user", UserSummary.of(u)));
         }
         return out;

@@ -94,14 +94,6 @@ class StoryTrayState extends State<StoryTray> {
                 onLongPress: all[i]['muted'] == true ? () => _unmute(all[i]) : null,
               ),
             ),
-          if (all.isEmpty && mine.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 8, top: 22),
-              child: SizedBox(
-                width: 210,
-                child: Text('Stories from your contacts appear here for 24 hours. Add yours with +.', style: T.cap),
-              ),
-            ),
         ],
       ),
     );

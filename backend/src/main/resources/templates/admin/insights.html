@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Insights', ~{::main}, 'insights')}">
+<body>
+<main>
+  <div class="head"><div><h1>Insights</h1>
+    <p class="muted">When people use Jhamgat, what they use, who uses it most, where they leave, and who has gone.
+      Times are Nepal time. Jhamgat's own account and deleted accounts are left out.</p></div>
+    <div class="actions">
+      <a class="btn" th:classappend="${days != 7} ? 'ghost'" th:href="@{/admin/insights(days=7)}">7 days</a>
+      <a class="btn" th:classappend="${days != 30} ? 'ghost'" th:href="@{/admin/insights(days=30)}">30 days</a>
+      <a class="btn" th:classappend="${days != 90} ? 'ghost'" th:href="@{/admin/insights(days=90)}">90 days</a>
+    </div>
+  </div>
+
+  <div class="card insights-tips">
+    <h2>What this says</h2>
+    <ul><li th:each="t : ${tips}" th:text="${t}">Tip</li></ul>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">People</div><div class="v" th:text="${realUsers}">0</div>
+      <div class="s" th:text="${noPhone} + ' can\'t get notifications'">0</div></div>
+    <div class="kpi"><div class="l">Opened today</div><div class="v" th:text="${active1}">0</div>
+      <div class="s" th:text="${active7} + ' in 7 days · ' + ${active30} + ' in 30 days'">0</div></div>
+    <div class="kpi"><div class="l">Things done</div><div class="v" th:text="${totalActions}">0</div>
+      <div class="s" th:text="'in the last ' + ${days} + ' days'">0</div></div>
+    <div class="kpi"><div class="l">Busiest time</div><div class="v" th:text="${peak}">–</div><div class="s">day and hour</div></div>
+    <div class="kpi"><div class="l">App opens</div><div class="v" th:text="${sessions}">0</div>
+      <div class="s" th:text="'avg ' + ${avgSession} + ' · ' + ${avgScreens} + ' screens each'">0</div></div>
+    <div class="kpi" th:classappend="${goneNotBack > 0} ? 'alert'"><div class="l">Uninstalled</div><div class="v" th:text="${goneNotBack}">0</div>
+      <div class="s" th:text="${driftingCount} + ' not seen in 14+ days'">0</div></div>
+  </div>
+
+  <div class="section-title">When people use the app</div>
+  <div class="card chart">
+    <h2>Busy hours (darker = more activity)</h2>
+    <svg viewBox="0 0 668 190" role="img" aria-label="Activity by weekday and hour">
+      <text th:each="d, it : ${dayNames}" class="axis" x="0" th:attr="y=${it.index * 22 + 15}" th:text="${d}">Sun</text>
+      <rect th:each="c : ${cells}" class="heat" width="23" height="19" rx="3"
+            th:attr="x=${36 + c.x * 26}, y=${c.y * 22}, fill-opacity=${c.opacity}"><title th:text="${c.title}">x</title></rect>
+      <text th:each="h : ${#numbers.sequence(0, 23, 3)}" class="axis" th:attr="x=${36 + h * 26}, y=170"
+            th:text="${h == 0} ? '12am' : (${h < 12} ? ${h} + 'am' : (${h == 12} ? '12pm' : ${h - 12} + 'pm'))">0</text>
+    </svg>
+  </div>
+
+  <div class="grid g2">
+    <div class="card chart"><h2>By hour of day</h2>
+      <svg viewBox="0 0 480 150">
+        <g th:each="b, it : ${hours}">
+          <rect class="bar" width="16" th:attr="x=${it.index * 20}, y=${125 - b.pct * 1.15}, height=${b.pct * 1.15}"><title th:text="${b.label} + ': ' + ${b.value}">x</title></rect>
+          <text th:if="${it.index % 3 == 0}" class="axis" th:attr="x=${it.index * 20}, y=140" th:text="${b.label}">0</text>
+        </g>
+      </svg></div>
+    <div class="card chart"><h2>People active per day</h2>
+      <svg th:attr="viewBox='0 0 ' + ${dailyActive.size() * 16 + 10} + ' 150'">
+        <g th:each="b, it : ${dailyActive}">
+          <rect class="bar alt" width="12" th:attr="x=${it.index * 16}, y=${125 - b.pct * 1.15}, height=${b.pct * 1.15}"><title th:text="${b.note} + ' ' + ${b.label} + ': ' + ${b.value} + ' people'">x</title></rect>
+          <text th:if="${it.index % (dailyActive.size() > 31 ? 14 : 5) == 0}" class="axis" th:attr="x=${it.index * 16}, y=140" th:text="${b.label}">0</text>
+        </g>
+      </svg></div>
+  </div>
+
+  <div class="section-title">Features</div>
+  <div class="card flush">
+    <h2>Most used features</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Feature</th><th></th><th class="right">Times used</th><th class="right">People</th><th class="right">vs previous</th><th>Top users</th></tr></thead>
+      <tbody>
+      <tr th:each="f, it : ${features}">
+        <td th:text="${it.count}">1</td>
+        <td class="nowrap" th:text="${f.label}">Chat</td>
+        <td class="chart insights-bar"><svg viewBox="0 0 100 8" preserveAspectRatio="none"><rect class="bar" height="8" th:attr="width=${f.actions * 100.0 / maxFeature}"/></svg></td>
+        <td class="right" th:text="${f.actions}">0</td>
+        <td class="right" th:text="${f.users}">0</td>
+        <td class="right nowrap"><span class="badge" th:classappend="${f.trend == '–'} ? '' : (${f.up} ? 'ok' : 'bad')" th:text="${f.trend}">+0%</span></td>
+        <td class="small">
+          <span th:each="r, ri : ${f.top}"><a th:href="@{/admin/users/{id}(id=${r.userId})}" th:text="${r.rank} + '. ' + ${r.name}">Name</a>
+            <span class="muted" th:text="'(' + ${r.value} + ')'">(0)</span><span th:if="${!ri.last}"> · </span></span>
+          <span class="muted" th:if="${f.top.isEmpty()}">–</span>
+        </td>
+      </tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="card flush">
+    <h2>Most active people</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Rank</th><th>Person</th><th class="right">Things done</th><th class="right">Features used</th><th>Uses most</th><th class="right">Time in app</th><th>Last seen</th></tr></thead>
+      <tbody>
+      <tr th:each="p : ${people}">
+        <td th:text="${p.rank}">1</td>
+        <td><a th:href="@{/admin/users/{id}(id=${p.userId})}" th:text="${p.name}">Name</a></td>
+        <td class="right" th:text="${p.actions}">0</td>
+        <td class="right" th:text="${p.features}">0</td>
+        <td th:text="${p.topFeature}">Chat</td>
+        <td class="right nowrap" th:text="${p.minutes > 0} ? ${p.minutes} + ' min' : '–'">–</td>
+        <td class="nowrap" th:text="${@fmt.ago(p.lastActive)}">–</td>
+      </tr>
+      <tr th:if="${people.isEmpty()}"><td colspan="7" class="empty">No activity in this period.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="section-title">Screens</div>
+  <p class="muted small" th:if="${screens.isEmpty()}">Screen time and where people close the app start appearing once people update to the app version that reports screens.</p>
+  <div class="grid g2" th:unless="${screens.isEmpty()}">
+    <div class="card flush">
+      <h2>Where people spend time</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Screen</th><th class="right">Visits</th><th class="right">People</th><th class="right">Avg stay</th><th class="right">Total</th></tr></thead>
+        <tbody>
+        <tr th:each="s : ${screens}">
+          <td th:title="${s.screen}" th:text="${s.name}">Screen</td>
+          <td class="right" th:text="${s.views}">0</td>
+          <td class="right" th:text="${s.users}">0</td>
+          <td class="right nowrap" th:text="${s.avgSeconds} + ' s'">0 s</td>
+          <td class="right nowrap" th:text="${s.totalMinutes} + ' min'">0</td>
+        </tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <h2>Where people close the app</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Last screen before leaving</th><th></th><th class="right">Closes</th><th class="right">Share</th></tr></thead>
+        <tbody>
+        <tr th:each="s : ${exits}">
+          <td th:title="${s.screen}" th:text="${s.name}">Screen</td>
+          <td class="chart insights-bar"><svg viewBox="0 0 100 8" preserveAspectRatio="none"><rect class="bar pay" height="8" th:attr="width=${s.closePct}"/></svg></td>
+          <td class="right" th:text="${s.closes}">0</td>
+          <td class="right" th:text="${#numbers.formatDecimal(s.closePct, 1, 0)} + '%'">0%</td>
+        </tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="section-title">Do people stay?</div>
+  <div class="card flush">
+    <h2>New people per week, and how many still use the app (seen in the last 7 days)</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Joined</th><th class="right">New people</th><th class="right">Still active</th><th></th><th class="right">Kept</th></tr></thead>
+      <tbody>
+      <tr th:each="c : ${cohorts}">
+        <td th:text="${c.week}">Week</td>
+        <td class="right" th:text="${c.signups}">0</td>
+        <td class="right" th:text="${c.active7}">0</td>
+        <td class="chart insights-bar"><svg viewBox="0 0 100 8" preserveAspectRatio="none"><rect class="bar alt" height="8" th:attr="width=${c.pct}"/></svg></td>
+        <td class="right" th:text="${c.signups == 0} ? '–' : ${#numbers.formatDecimal(c.pct, 1, 0)} + '%'">0%</td>
+      </tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card flush">
+      <h2>Uninstalled</h2>
+      <p class="muted small insights-pad">Google tells us when a phone no longer has the app, the next time we send it a notification. Recorded from 12 Dec 2026.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Person</th><th>Noticed</th><th>Had the app since</th><th>Status</th></tr></thead>
+        <tbody>
+        <tr th:each="g : ${gone}">
+          <td><a th:href="@{/admin/users/{id}(id=${g.userId})}" th:text="${g.name}">Name</a></td>
+          <td class="nowrap" th:text="${@fmt.time(g.detectedAt)}">–</td>
+          <td class="nowrap" th:text="${@fmt.date(g.installedAt)}">–</td>
+          <td><span class="badge ok" th:if="${g.backAt != null}" th:text="'Back ' + ${@fmt.date(g.backAt)}">Back</span>
+              <span class="badge bad" th:if="${g.backAt == null}">Gone</span></td>
+        </tr>
+        <tr th:if="${gone.isEmpty()}"><td colspan="4" class="empty">No uninstalls noticed yet.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card flush">
+      <h2 th:text="'Not seen in 14+ days (' + ${driftingCount} + ')'">Not seen</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Person</th><th>Joined</th><th>Last seen</th><th>Notifications</th></tr></thead>
+        <tbody>
+        <tr th:each="g : ${drifting}">
+          <td><a th:href="@{/admin/users/{id}(id=${g.userId})}" th:text="${g.name}">Name</a></td>
+          <td class="nowrap" th:text="${@fmt.date(g.installedAt)}">–</td>
+          <td class="nowrap" th:text="${g.lastActive == null} ? 'never' : ${@fmt.ago(g.lastActive)}">–</td>
+          <td><span class="badge" th:classappend="${g.platform == 'yes'} ? 'ok' : 'bad'" th:text="${g.platform == 'yes'} ? 'Can reach' : 'No phone'">x</span></td>
+        </tr>
+        <tr th:if="${drifting.isEmpty()}"><td colspan="4" class="empty">Everyone has been around recently.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

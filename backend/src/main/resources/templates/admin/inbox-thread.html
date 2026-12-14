@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(${person.name}, ~{::main}, 'inbox')}">
+<body>
+<main>
+  <div class="head"><div>
+    <p class="small"><a th:href="@{/admin/inbox}">← Jhamgat inbox</a></p>
+    <h1 th:text="${person.name}">Name</h1>
+    <p class="muted"><a th:href="@{/admin/users/{id}(id=${person.id})}" class="mono" th:text="${person.phone}">+977</a></p>
+  </div></div>
+  <div class="card">
+    <div th:each="m : ${messages}" th:style="${m.senderId == officialId} ? 'margin:10px 0 10px 18%;text-align:right' : 'margin:10px 18% 10px 0'">
+      <div th:style="${m.senderId == officialId} ? 'display:inline-block;background:#d5f6ec;border-radius:14px;padding:8px 12px;max-width:100%;text-align:left' : 'display:inline-block;background:#f2f4f7;border-radius:14px;padding:8px 12px;max-width:100%'">
+        <div class="small muted" th:text="${(m.senderId == officialId ? 'Jhamgat' : person.name) + ' · ' + @fmt.time(m.createdAt)}">–</div>
+        <img th:if="${m.kind.name() == 'IMAGE' and m.imageFileId != null}" th:src="@{/admin/inbox/file/{id}(id=${m.id})}" style="max-width:260px;border-radius:10px;display:block;margin-top:6px" alt="Photo">
+        <video th:if="${m.kind.name() == 'VIDEO' and m.imageFileId != null}" controls preload="metadata" th:src="@{/admin/inbox/file/{id}(id=${m.id})}" style="max-width:300px;border-radius:10px;display:block;margin-top:6px"></video>
+        <audio th:if="${m.kind.name() == 'VOICE' and m.imageFileId != null}" controls th:src="@{/admin/inbox/file/{id}(id=${m.id})}" style="display:block;margin-top:6px"></audio>
+        <div class="pre" th:if="${m.body != null and m.kind.name() != 'VOICE' and m.deletedAt == null}" th:text="${m.body}">Text</div>
+        <div class="muted small" th:if="${m.deletedAt != null}">Deleted</div>
+      </div>
+    </div>
+    <p th:if="${messages.isEmpty()}" class="muted">No messages yet.</p>
+  </div>
+  <form class="card" method="post" enctype="multipart/form-data" th:action="@{/admin/inbox/{id}(id=${group.id})}">
+    <h2>Reply as Jhamgat</h2>
+    <textarea name="body" maxlength="2000" placeholder="Write a message…"></textarea>
+    <p><input type="file" name="file" accept="image/jpeg,image/png,image/webp,video/mp4"></p>
+    <button class="btn" type="submit">Send</button>
+  </form>
+</main>
+</body>
+</html>

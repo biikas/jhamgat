@@ -15,7 +15,7 @@
 
   <div class="kpis">
     <div class="kpi"><div class="l">Status</div><div class="v" th:text="${aiOn and mapsOn} ? 'On' : 'Off'">On</div>
-      <div class="s" th:text="${googleCalls} + ' Google Maps calls since the server started'">0</div></div>
+      <div class="s" th:text="${googleCalls} + ' Google Maps calls since the server started · ' + ${googlePhotosToday} + ' paid photos today (limit 100)'">0</div></div>
     <div class="kpi" th:each="p : ${periods}">
       <div class="l" th:text="${p[0]}">Today</div>
       <div class="v" th:text="${p[1]}">0</div>

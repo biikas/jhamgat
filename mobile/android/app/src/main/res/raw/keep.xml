@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Notification sound and icon are referenced only from push messages, so release shrinking must keep them. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/jhamgat_soft,@raw/jhamgat_ring,@drawable/ic_notification" />
+    tools:keep="@raw/jhamgat_soft,@raw/jhamgat_ring,@raw/jhamgat_bowl,@raw/jhamgat_bansuri,@raw/jhamgat_marimba,@raw/jhamgat_chime,@raw/jhamgat_bubble,@raw/jhamgat_ting,@drawable/ic_notification" />

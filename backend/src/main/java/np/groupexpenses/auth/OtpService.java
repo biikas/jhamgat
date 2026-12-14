@@ -23,9 +23,12 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class OtpService {
-    static final int CODE_TTL_SECONDS = 300;
-    static final int RESEND_COOLDOWN_SECONDS = 30;
-    static final int MAX_SENDS_PER_HOUR = 5;
+    /** A code is valid for one minute; a new one can be requested once it has expired. */
+    static final int CODE_TTL_SECONDS = 60;
+    static final int RESEND_COOLDOWN_SECONDS = 60;
+    /** The first code plus three resends. After that the number is blocked for {@link #BLOCK_HOURS}. */
+    static final int MAX_RESENDS = 3;
+    static final int BLOCK_HOURS = 3;
     static final int MAX_ATTEMPTS = 5;
 
     private final OtpChallengeRepository challenges;
@@ -71,13 +74,11 @@ public class OtpService {
     @Transactional
     public Map<String, Object> send(String phone, String purpose, Long userId) {
         Instant now = Instant.now();
-        var recent = challenges.findByPhoneAndCreatedAtAfter(phone, now.minus(Duration.ofHours(1)));
-        if (recent.size() >= MAX_SENDS_PER_HOUR) {
-            Instant oldest = recent.stream().map(OtpChallenge::getCreatedAt).min(Instant::compareTo).orElse(now);
-            long wait = Duration.between(now, oldest.plus(Duration.ofHours(1))).toSeconds();
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "THROTTLED",
-                    "Too many codes requested. Try again in " + Math.max(1, wait / 60) + " minutes.",
-                    Map.of("retryAfterSeconds", wait));
+        boolean exempt = usesFixedCode(phone) && sms.isLive();
+        Streak st = streak(phone, now);
+        if (!exempt && st.sends() > MAX_RESENDS) {
+            long wait = Duration.between(now, st.last().plus(Duration.ofHours(BLOCK_HOURS))).toSeconds();
+            throw blocked(wait);
         }
         var last = challenges.findFirstByPhoneAndPurposeOrderByCreatedAtDesc(phone, purpose);
         if (last.isPresent()) {
@@ -100,16 +101,42 @@ public class OtpService {
         if (fixed && sms.isLive()) {
             log.info("Fixed-code test number {} signed in for {}; no SMS sent", phone, purpose);
         } else {
-            sms.send(phone, "Your Jhamgat code is " + code + ". It expires in " + (CODE_TTL_SECONDS / 60)
-                    + " minutes. Don't share it with anyone.", purpose);
+            sms.send(phone, "Your Jhamgat code is " + code + ". It expires in " + CODE_TTL_SECONDS
+                    + " seconds. Don't share it with anyone.", purpose);
         }
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("phone", phone);
         r.put("expiresInSeconds", CODE_TTL_SECONDS);
         r.put("resendInSeconds", RESEND_COOLDOWN_SECONDS);
+        r.put("resendsLeft", exempt ? MAX_RESENDS : Math.max(0, MAX_RESENDS - st.sends()));
         if (exposeCode) r.put("devCode", code);
         return r;
+    }
+
+    /** Codes sent to this phone since its last successful sign-in, within the block window. */
+    record Streak(int sends, Instant last) {}
+
+    Streak streak(String phone, Instant now) {
+        var recent = new java.util.ArrayList<>(challenges.findByPhoneAndCreatedAtAfter(phone, now.minus(Duration.ofHours(BLOCK_HOURS))));
+        recent.sort(java.util.Comparator.comparing(OtpChallenge::getCreatedAt));
+        int n = 0;
+        Instant last = null;
+        for (OtpChallenge c : recent) {
+            if (c.isConsumed()) { n = 0; last = null; continue; }
+            n++;
+            last = c.getCreatedAt();
+        }
+        return new Streak(n, last);
+    }
+
+    private static ApiException blocked(long waitSeconds) {
+        long mins = Math.max(1, (waitSeconds + 59) / 60);
+        String when = mins >= 60 ? (mins / 60) + " h " + (mins % 60) + " min" : mins + " min";
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "OTP_BLOCKED",
+                "Too many codes for this number. For your safety it's blocked for " + BLOCK_HOURS
+                        + " hours. Try again in " + when + ".",
+                Map.of("retryAfterSeconds", Math.max(1, waitSeconds)));
     }
 
     /**
@@ -119,6 +146,14 @@ public class OtpService {
      */
     @Transactional(noRollbackFor = ApiException.class)
     public OtpChallenge verify(String phone, String purpose, String code) {
+        Streak st = streak(phone, Instant.now());
+        if (st.sends() > MAX_RESENDS && !(usesFixedCode(phone) && sms.isLive())) {
+            // The last allowed code can still be used until it expires; after that the block applies.
+            OtpChallenge latest = challenges.findFirstByPhoneAndPurposeOrderByCreatedAtDesc(phone, purpose).orElse(null);
+            if (latest == null || latest.getExpiresAt().isBefore(Instant.now()) || latest.getAttempts() >= MAX_ATTEMPTS) {
+                throw blocked(Duration.between(Instant.now(), st.last().plus(Duration.ofHours(BLOCK_HOURS))).toSeconds());
+            }
+        }
         OtpChallenge c = challenges.findFirstByPhoneAndPurposeOrderByCreatedAtDesc(phone, purpose)
                 .filter(x -> !x.isConsumed())
                 .orElseThrow(() -> ApiException.bad("OTP_EXPIRED", "This code has expired. Request a new one."));

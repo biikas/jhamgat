@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../assistant/assistant.dart' show AssistantButton;
+import '../../core/api.dart';
 import '../../core/chat_lock.dart';
 import '../../core/formats.dart';
 import '../../core/money.dart';
@@ -43,7 +45,9 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _loadCalls();
-    _callsTimer = Timer.periodic(const Duration(seconds: 20), (_) => _loadCalls());
+    _callsTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (Api.foreground) _loadCalls();
+    });
   }
 
   bool get _onCalls => tabs.index == 1;
@@ -261,14 +265,19 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               foregroundColor: Colors.white,
               child: const Icon(Icons.add_call),
             )
-          : FloatingActionButton(
-              key: const ValueKey('new-chat'),
-              tooltip: 'New chat',
-              onPressed: () => _go('/chats/new'),
-              backgroundColor: C.chat,
-              foregroundColor: Colors.white,
-              child: const Icon(Icons.chat_rounded),
-            ),
+          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+              // The Jhamgat assistant: reminders and things to remember.
+              AssistantButton(onTap: () => _go('/assistant')),
+              FloatingActionButton(
+                key: const ValueKey('new-chat'),
+                heroTag: 'new-chat',
+                tooltip: 'New chat',
+                onPressed: () => _go('/chats/new'),
+                backgroundColor: C.chat,
+                foregroundColor: Colors.white,
+                child: const Icon(Icons.chat_rounded),
+              ),
+            ]),
       body: TabBarView(
         controller: tabs,
         children: [
@@ -443,13 +452,27 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               padding: const EdgeInsets.only(bottom: 2),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
+                  // The name takes all the room it needs; the time keeps a fixed column on the right.
                   Expanded(
-                    child: Text(g['name'], overflow: TextOverflow.ellipsis,
-                        style: T.body.copyWith(fontWeight: unread > 0 ? FontWeight.w900 : FontWeight.w800, fontSize: 16, letterSpacing: -0.1)),
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(g['name'], overflow: TextOverflow.ellipsis, maxLines: 1,
+                            style: T.body.copyWith(fontWeight: unread > 0 ? FontWeight.w900 : FontWeight.w800, fontSize: 16, letterSpacing: -0.1)),
+                      ),
+                      if (direct && (g['peer']?['official'] == true || g['peer']?['verified'] == true))
+                        const Padding(padding: EdgeInsets.only(left: 4), child: VerifiedTick(size: 17)),
+                    ]),
                   ),
-                  if (last != null)
-                    Text(fmtAgo(last['at']),
-                        style: T.cap.copyWith(fontSize: 12, color: unread > 0 ? C.chat : C.text2, fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w500)),
+                  if (last != null) ...[
+                    const SizedBox(width: 8),
+                    Text(fmtChatTime(last['at']),
+                        textAlign: TextAlign.right,
+                        style: T.cap.copyWith(
+                            fontSize: 12,
+                            color: unread > 0 ? C.chat : C.text2,
+                            fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()])),
+                  ],
                 ]),
                 const SizedBox(height: 3),
                 Row(children: [
@@ -536,7 +559,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                       ),
                       if (last != null)
                         Text(
-                          fmtAgo(last['at']),
+                          fmtChatTime(last['at']),
                           style: T.cap.copyWith(fontSize: 12, color: unread > 0 ? C.groups : null, fontWeight: unread > 0 ? FontWeight.w800 : null),
                         ),
                     ],

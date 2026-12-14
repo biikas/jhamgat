@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'auth_layout.dart';
+import 'primer.dart';
 
 /// A04 · Display name and terms. QR setup is not asked for here; it's optional and can wait.
 class ProfileSetupScreen extends StatefulWidget {
@@ -52,35 +55,74 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final ok = name.text.trim().length >= 2 && terms;
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: false, title: const Text('About you')),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        Center(child: Avatar(initials, size: 72)),
-        const Gap(6),
-        Center(child: Text('Friends see your initials. You can add a photo later in Profile.', style: T.cap)),
-        const Gap(20),
+    return AuthPage(
+      step: 3,
+      canBack: false,
+      title: 'What should friends call you?',
+      subtitle: 'Use the name people know you by. It shows in chats, plans and bills.',
+      button: AuthButton('Continue', busy: busy, onPressed: ok ? save : null),
+      children: [
         TextField(
           controller: name,
+          autofocus: name.text.isEmpty,
           textCapitalization: TextCapitalization.words,
           maxLength: 40,
-          decoration: InputDecoration(labelText: 'Your name', hintText: 'The name friends know you by', errorText: error),
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.text),
+          decoration: authInput(
+            hint: 'Full name',
+            error: error,
+            prefix: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 10, 10), child: Avatar(initials, size: 34)),
+          ),
           onChanged: (_) => setState(() {}),
         ),
-        const Gap(8),
-        CheckboxListTile(
-          value: terms,
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          onChanged: (v) => setState(() => terms = v ?? false),
-          title: Text('I agree to the Terms and Privacy Policy', style: T.body),
-          subtitle: Text('We keep track of bills and who has paid. We never move money.', style: T.cap),
+        const Gap(22),
+        InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => setState(() => terms = !terms),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: terms ? C.text : C.border, width: terms ? 1.4 : 1),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 22,
+                height: 22,
+                margin: const EdgeInsets.only(top: 1),
+                decoration: BoxDecoration(
+                  color: terms ? C.text : Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: terms ? C.text : C.text3, width: 1.5),
+                ),
+                child: terms ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Semantics(checked: terms, child: Text('I agree to the Terms and Privacy Policy', style: T.body.copyWith(fontWeight: FontWeight.w600))),
+                  const SizedBox(height: 3),
+                  Text('We keep track of bills and who has paid. We never move money.', style: T.cap.copyWith(fontSize: 13)),
+                ]),
+              ),
+            ]),
+          ),
         ),
+        const Gap(6),
         Row(children: [
-          TextButton(onPressed: () => openPublicPage(context, PublicPage.terms), child: const Text('Read terms')),
-          TextButton(onPressed: () => openPublicPage(context, PublicPage.privacy), child: const Text('Read privacy policy')),
+          TextButton(
+            onPressed: () => openPublicPage(context, PublicPage.terms),
+            style: TextButton.styleFrom(foregroundColor: C.text2),
+            child: const Text('Read terms', style: TextStyle(decoration: TextDecoration.underline)),
+          ),
+          TextButton(
+            onPressed: () => openPublicPage(context, PublicPage.privacy),
+            style: TextButton.styleFrom(foregroundColor: C.text2),
+            child: const Text('Read privacy policy', style: TextStyle(decoration: TextDecoration.underline)),
+          ),
         ]),
-      ]),
-      bottomNavigationBar: Footer(children: [Btn('Continue', busy: busy, onPressed: ok ? save : null)]),
+      ],
     );
   }
 }
@@ -90,6 +132,7 @@ class PermissionScreen extends StatelessWidget {
   const PermissionScreen({super.key});
 
   void _next(BuildContext context) {
+    SharedPreferences.getInstance().then((p) => p.setBool('pushPermissionAsked', true));
     final s = sessionOf(context);
     final dest = s.pendingDestination ?? '/explore';
     s.pendingDestination = null;
@@ -97,39 +140,18 @@ class PermissionScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: false),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        const Icon(Icons.notifications_active_outlined, size: 48, color: C.accent),
-        const Gap(16),
-        Text('Know when it matters', style: T.t1),
-        const Gap(12),
-        Text('Get a notification when:', style: T.body),
-        const Gap(8),
-        for (final t in [
-          'a friend reports paying you, so you can check and confirm',
-          'your payment is confirmed',
-          'a plan you\'re in changes',
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.check, size: 20, color: C.accent),
-              const SizedBox(width: 10),
-              Expanded(child: Text(t, style: T.body)),
-            ]),
-          ),
-        const Gap(8),
-        const Note(text: 'Amounts are hidden on your lock screen by default. Everything is also in Activity, even if you say no.'),
-      ]),
-      bottomNavigationBar: Footer(children: [
-        Btn('Turn on notifications', onPressed: () async {
+  Widget build(BuildContext context) => PrimerLayout(
+        art: const NotifyArt(),
+        eyebrow: 'Stay in the loop',
+        title: 'Know when it matters',
+        body: 'Get a heads-up the moment something needs you, and nothing more.',
+        points: notifyPoints,
+        promise: notifyPromise,
+        allow: 'Turn on notifications',
+        onAllow: () async {
           await Permission.notification.request();
           if (context.mounted) _next(context);
-        }),
-        Btn('Not now', kind: BtnKind.text, onPressed: () => _next(context)),
-      ]),
-    );
-  }
+        },
+        onLater: () => _next(context),
+      );
 }

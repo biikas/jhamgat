@@ -37,6 +37,7 @@ public class ChatController {
     private final ExpenseAccess expenseAccess;
     private final FileService files;
     private final np.groupexpenses.support.SupportEntities.BlockRepository blocks;
+    private final np.groupexpenses.official.OfficialThreads official;
     private final ChatRead.Repo reads;
     private final np.groupexpenses.group.MembershipRepository memberships;
     private final np.groupexpenses.activity.ActivityRepository activity;
@@ -46,7 +47,8 @@ public class ChatController {
     private final np.groupexpenses.game.GameController gameCards;
     private final np.groupexpenses.game.GameEntities.GameRepository gameRepo;
 
-    public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds, String gif) {}
+    public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds, String gif,
+                       Long videoFileId, Long voiceFileId, Integer mediaSeconds) {}
     public record Edit(String body) {}
     public record React(String emoji) {}
     public record Read(Long messageId) {}
@@ -133,7 +135,10 @@ public class ChatController {
         if (outingId != null) {
             outings.findById(outingId).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
         }
-        List<Message> list = outingId == null
+        List<Message> list = outingId == null && afterId != null
+                // Only what's new: the live chat asks for this after every change, so keep it to the new rows.
+                ? messages.findTop100ByGroupIdAndIdGreaterThanAndCreatedAtAfterOrderByIdDesc(gid, afterId, m.getJoinedAt())
+                : outingId == null
                 ? messages.findTop100ByGroupIdAndCreatedAtAfterOrderByIdDesc(gid, m.getJoinedAt())
                 : messages.findTop100ByOutingIdAndCreatedAtAfterOrderByIdDesc(outingId, m.getJoinedAt());
         List<Message> ordered = new ArrayList<>(list);
@@ -150,6 +155,10 @@ public class ChatController {
     @Transactional
     public Map<String, Object> send(@Auth Long userId, @PathVariable Long gid, @RequestBody Send in) {
         Membership me = access.requireActive(gid, userId);
+        // The Jhamgat chat is announcements only: the team posts from the admin portal, people read.
+        if (official.isOfficialThread(access.group(gid)) && !official.isOfficial(userId)) {
+            throw ApiException.forbidden("Only Jhamgat can send messages in this chat.");
+        }
         if (in.replyToId() != null) {
             messages.findById(in.replyToId())
                     .filter(r -> r.getGroupId().equals(gid) && !r.getCreatedAt().isBefore(me.getJoinedAt()))
@@ -159,13 +168,21 @@ public class ChatController {
             Optional<Message> dup = messages.findBySenderIdAndClientId(userId, in.clientId());
             if (dup.isPresent()) return render(userId, List.of(dup.get())).get(0);
         }
-        boolean hasImage = in.imageFileId() != null;
+        int media = (in.imageFileId() != null ? 1 : 0) + (in.videoFileId() != null ? 1 : 0) + (in.voiceFileId() != null ? 1 : 0);
+        if (media > 1) throw ApiException.bad("MEDIA", "Send one photo, video or voice message at a time.");
+        Message.Kind mediaKind = in.videoFileId() != null ? Message.Kind.VIDEO : in.voiceFileId() != null ? Message.Kind.VOICE : Message.Kind.IMAGE;
+        Long fileId = in.videoFileId() != null ? in.videoFileId() : in.voiceFileId() != null ? in.voiceFileId() : in.imageFileId();
+        boolean hasImage = fileId != null;
         String gif = in.gif() == null || in.gif().isBlank() ? null : in.gif().trim();
         if (gif != null && (hasImage || in.sticker() != null || !GifController.valid(gif))) throw ApiException.bad("GIF", "That GIF isn't available.");
         if (!hasImage && gif == null && (in.body() == null || in.body().isBlank())) throw ApiException.bad("EMPTY", "Type a message.");
         if (in.body() != null && in.body().length() > 2000) throw ApiException.bad("TOO_LONG", "Messages can be up to 2,000 characters.");
         if (in.outingId() != null) outings.findById(in.outingId()).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
-        if (hasImage) files.requireOwned(in.imageFileId(), userId, StoredFile.Purpose.CHAT_IMAGE);
+        if (hasImage) files.requireOwned(fileId, userId, switch (mediaKind) {
+            case VIDEO -> StoredFile.Purpose.CHAT_VIDEO;
+            case VOICE -> StoredFile.Purpose.CHAT_VOICE;
+            default -> StoredFile.Purpose.CHAT_IMAGE;
+        });
         if (in.sticker() != null && (hasImage || !STICKER.matcher(in.sticker()).matches())) throw ApiException.bad("STICKER", "That sticker isn't available.");
         // Only people in this chat can be mentioned.
         Set<Long> mentioned = new LinkedHashSet<>();
@@ -178,10 +195,15 @@ public class ChatController {
         msg.setGroupId(gid);
         msg.setOutingId(in.outingId());
         msg.setSenderId(userId);
-        msg.setKind(hasImage ? Message.Kind.IMAGE : Message.Kind.TEXT);
-        msg.setBody(gif != null ? "GIF" : in.body() == null ? null : in.body().trim());
+        msg.setKind(hasImage ? mediaKind : Message.Kind.TEXT);
+        String caption = in.body() == null || in.body().isBlank() ? null : in.body().trim();
+        // Older apps don't know VIDEO and VOICE: they show this text instead.
+        if (mediaKind == Message.Kind.VIDEO && hasImage && caption == null) caption = "🎥 Video";
+        if (mediaKind == Message.Kind.VOICE && hasImage) caption = "🎤 Voice message";
+        msg.setBody(gif != null ? "GIF" : caption);
+        if (hasImage && mediaKind != Message.Kind.IMAGE && in.mediaSeconds() != null) msg.setMediaSeconds(Math.max(0, Math.min(3600, in.mediaSeconds())));
         msg.setGif(gif);
-        msg.setImageFileId(in.imageFileId());
+        msg.setImageFileId(fileId);
         msg.setReplyToId(in.replyToId());
         msg.setClientId(in.clientId());
         msg.setSticker(in.sticker());
@@ -242,6 +264,7 @@ public class ChatController {
     public Map<String, Object> clear(@Auth Long userId, @PathVariable Long gid) {
         access.requireActive(gid, userId);
         if (!access.group(gid).isDirect()) throw ApiException.bad("NOT_DIRECT", "Only one-to-one chats can be deleted. Leave the group instead.");
+        if (official.isOfficialThread(access.group(gid))) throw ApiException.bad("OFFICIAL", "The Jhamgat chat can't be deleted. You can mute it.");
         long upTo = messages.findFirstByGroupIdOrderByIdDesc(gid).map(Message::getId).orElse(0L);
         ChatRead r = reads.findByGroupIdAndUserId(gid, userId).orElseGet(() -> {
             ChatRead n = new ChatRead();
@@ -303,6 +326,25 @@ public class ChatController {
         List<Membership> active = memberships.findByGroupIdAndStatus(gid, Membership.Status.ACTIVE);
         Map<Long, List<Reaction>> rx = new HashMap<>();
         reactions.findByMessageIdIn(list.stream().map(Message::getId).toList()).forEach(r -> rx.computeIfAbsent(r.getMessageId(), k -> new ArrayList<>()).add(r));
+        // Everyone and every quoted message the page needs, in two queries instead of one or two per message.
+        Map<Long, Message> replies = new HashMap<>();
+        Set<Long> replyIds = new HashSet<>();
+        list.forEach(m -> { if (m.getReplyToId() != null) replyIds.add(m.getReplyToId()); });
+        if (!replyIds.isEmpty()) messages.findAllById(replyIds).forEach(r -> replies.put(r.getId(), r));
+        Set<Long> people = new HashSet<>();
+        for (Message m : list) {
+            if (m.getSenderId() != null) people.add(m.getSenderId());
+            people.addAll(m.mentions());
+        }
+        replies.values().forEach(r -> { if (r.getSenderId() != null) people.add(r.getSenderId()); });
+        rx.values().forEach(l -> l.forEach(r -> people.add(r.getUserId())));
+        Map<Long, np.groupexpenses.user.UserSummary> who = people.isEmpty() ? Map.of() : users.summaries(people);
+        java.util.function.Function<Long, String> first = id -> {
+            var u = who.get(id);
+            if (u == null) return "";
+            int sp = u.name().indexOf(' ');
+            return sp > 0 ? u.name().substring(0, sp) : u.name();
+        };
         List<Map<String, Object>> out = new ArrayList<>();
         for (Message m : list) {
             Map<String, Object> v = new LinkedHashMap<>();
@@ -310,20 +352,22 @@ public class ChatController {
             v.put("groupId", m.getGroupId());
             v.put("outingId", m.getOutingId());
             v.put("kind", m.getKind());
-            v.put("sender", m.getSenderId() == null ? null : users.summary(m.getSenderId()));
+            v.put("sender", m.getSenderId() == null ? null : who.containsKey(m.getSenderId()) ? who.get(m.getSenderId()) : users.summary(m.getSenderId()));
             v.put("mine", viewerId.equals(m.getSenderId()));
             v.put("deleted", m.getDeletedAt() != null);
-            boolean hidden = m.getSenderId() != null && blocked.contains(m.getSenderId()) && (m.getKind() == Message.Kind.TEXT || m.getKind() == Message.Kind.IMAGE);
+            boolean hidden = m.getSenderId() != null && blocked.contains(m.getSenderId()) && (m.getKind() == Message.Kind.TEXT || m.getKind() == Message.Kind.IMAGE
+                    || m.getKind() == Message.Kind.VIDEO || m.getKind() == Message.Kind.VOICE);
             v.put("blockedSender", hidden);
             v.put("body", m.getDeletedAt() != null || hidden ? null : m.getKind() == Message.Kind.SYSTEM ? chat.systemText(m, viewerId) : m.getBody());
             v.put("imageFileId", hidden ? null : m.getImageFileId());
+            if (m.getMediaSeconds() != null) v.put("mediaSeconds", m.getMediaSeconds());
             v.put("edited", m.getEditedAt() != null);
             v.put("pinned", m.isPinned());
             v.put("sticker", m.getDeletedAt() != null || hidden ? null : m.getSticker());
             v.put("gif", m.getDeletedAt() != null || hidden ? null : m.getGif());
             Set<Long> mentions = m.mentions();
             if (!mentions.isEmpty()) {
-                v.put("mentions", mentions.stream().map(id -> Map.of("id", id, "name", users.get(id).firstName())).toList());
+                v.put("mentions", mentions.stream().map(id -> Map.of("id", id, "name", first.apply(id))).toList());
                 v.put("mentionsMe", mentions.contains(viewerId));
             }
             v.put("createdAt", m.getCreatedAt());
@@ -351,17 +395,28 @@ public class ChatController {
             }
             if (m.getStoryId() != null && m.getDeletedAt() == null && !hidden) v.put("story", stories.chatCard(viewerId, m.getStoryId()));
             if (m.getReplyToId() != null) {
-                messages.findById(m.getReplyToId()).filter(r -> r.getGroupId().equals(m.getGroupId())).ifPresent(r -> v.put("replyTo", Map.of("id", r.getId(),
-                        "sender", r.getSenderId() == null ? "" : viewerId.equals(r.getSenderId()) ? "You" : users.get(r.getSenderId()).firstName(),
+                Optional.ofNullable(replies.get(m.getReplyToId())).filter(r -> r.getGroupId().equals(m.getGroupId())).ifPresent(r -> v.put("replyTo", Map.of("id", r.getId(),
+                        "sender", r.getSenderId() == null ? "" : viewerId.equals(r.getSenderId()) ? "You" : first.apply(r.getSenderId()),
                         "snippet", r.getDeletedAt() != null ? "Deleted message" : r.getBody() == null ? "Photo" : r.getBody().length() > 60 ? r.getBody().substring(0, 57) + "…" : r.getBody())));
             }
             Map<String, long[]> counts = new LinkedHashMap<>();
+            // Who reacted, per emoji ("You" first), so people can see it by tapping the reaction.
+            Map<String, List<Map<String, Object>>> by = new LinkedHashMap<>();
             for (Reaction r : rx.getOrDefault(m.getId(), List.of())) {
                 long[] c = counts.computeIfAbsent(r.getEmoji(), k -> new long[2]);
                 c[0]++;
-                if (r.getUserId().equals(viewerId)) c[1] = 1;
+                boolean me = r.getUserId().equals(viewerId);
+                if (me) c[1] = 1;
+                var u = who.get(r.getUserId());
+                Map<String, Object> person = new LinkedHashMap<>();
+                person.put("id", r.getUserId());
+                person.put("name", me ? "You" : u == null ? "Someone" : u.name());
+                if (u != null) person.put("user", u);
+                List<Map<String, Object>> l = by.computeIfAbsent(r.getEmoji(), k -> new ArrayList<>());
+                if (me) l.add(0, person); else l.add(person);
             }
-            v.put("reactions", counts.entrySet().stream().map(e -> Map.of("emoji", e.getKey(), "count", e.getValue()[0], "mine", e.getValue()[1] == 1)).toList());
+            v.put("reactions", counts.entrySet().stream().map(e -> Map.of("emoji", e.getKey(), "count", e.getValue()[0], "mine", e.getValue()[1] == 1,
+                    "by", by.getOrDefault(e.getKey(), List.of()))).toList());
             if (m.getDeletedAt() == null && m.getGameId() != null) {
                 gameRepo.findById(m.getGameId()).ifPresent(g -> v.put("game", gameCards.card(g, viewerId)));
             }

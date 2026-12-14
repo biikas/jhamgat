@@ -375,134 +375,310 @@ class _LudoScreenState extends State<LudoScreen> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final me = meAsUser(context);
     final remaining = turnSeconds == 0 ? null : math.max(0, turnSeconds - ((h.now - ((s['turnAt'] as num?)?.toInt() ?? h.now)) / 1000).floor());
+    int? seatOf(String col) {
+      final i = cols.indexOf(col);
+      return i < 0 ? null : i;
+    }
+
     return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Ludo', style: T.t2),
-          Text('${cols.length} players · ${rules.quick ? 'Quick (2 tokens)' : 'Classic'}${h.online ? '' : ' · vs Computer'}', style: T.cap.copyWith(fontSize: 12)),
-        ]),
-      ),
-      body: SafeArea(
-        child: centredScroll(padding: const EdgeInsets.fromLTRB(6, 4, 6, 16), children: [
-          if (h.error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Note(text: h.error!)),
-          _players(me),
-          const SizedBox(height: 10),
-          AspectRatio(
-            aspectRatio: 1,
-            child: LayoutBuilder(builder: (context, box) {
-              final cell = box.maxWidth / 15;
-              final mov = myTurn && dice != null ? movable(tok[turn], dice!).toSet() : <int>{};
-              final spots = <(int, int, Offset)>[];
-              for (var p = 0; p < cols.length; p++) {
-                for (var k = 0; k < 4; k++) {
-                  spots.add((p, k, tokenSpot(cols[p], tok[p][k], k)));
-                }
-              }
-              // Tokens on the same square sit side by side.
-              final counts = <String, int>{};
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(children: [
-                  Positioned.fill(child: CustomPaint(painter: _LudoBoard(cols))),
-                  for (final (p, k, at) in spots)
-                    Builder(builder: (_) {
-                      final key = '${at.dx.toStringAsFixed(1)},${at.dy.toStringAsFixed(1)}';
-                      final n = counts[key] = (counts[key] ?? 0) + 1;
-                      final shift = (n - 1) * 0.22;
-                      final canMove = p == turn && mov.contains(k);
-                      final size = cell * (tok[p][k] < 0 ? 0.95 : 0.78);
-                      return AnimatedPositioned(
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutBack,
-                        left: (at.dx + shift) * cell - size / 2,
-                        top: (at.dy - shift) * cell - size / 2,
-                        width: size,
-                        height: size,
-                        child: GestureDetector(onTap: canMove ? () => _move(k) : null, child: _Token(color: ludoPaint[cols[p]]!, glow: canMove)),
-                      );
-                    }),
-                ]),
-              );
-            }),
-          ),
-          const SizedBox(height: 14),
-          Row(children: [
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [Color(0xFF1C2A6B), Color(0xFF0E1440), Color(0xFF0A0D2A)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+        ),
+        child: SafeArea(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 12, 0),
+              child: Row(children: [
+                const BackButton(color: Colors.white),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('LUDO', style: T.t2.copyWith(color: Colors.white, fontSize: 19, letterSpacing: 2, fontWeight: FontWeight.w900)),
+                    Text('${cols.length} players · ${rules.quick ? 'Quick (2 tokens)' : 'Classic'}${h.online ? '' : ' · vs Computer'}',
+                        style: T.cap.copyWith(fontSize: 12, color: Colors.white60)),
+                  ]),
+                ),
+                if (remaining != null && h.active)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: remaining < 5 ? C.err : Colors.white12, borderRadius: BorderRadius.circular(20)),
+                    child: Row(children: [
+                      const Icon(Icons.timer_rounded, size: 15, color: Colors.white),
+                      const SizedBox(width: 4),
+                      Text('${remaining}s', style: T.amt.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+              ]),
+            ),
+            if (h.error != null) Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 0), child: Note(text: h.error!)),
             Expanded(
-              child: Text(
-                s['winner'] != null
-                    ? ''
-                    : myTurn
-                        ? (dice == null ? 'Your turn: roll the dice' : 'Tap a glowing token to move $dice')
-                        : '${h.seatName(turn)}${h.seats[turn].isBot ? ' (computer)' : ''} is playing…',
-                style: T.body.copyWith(fontWeight: FontWeight.w700, color: myTurn ? ludoPaint[cols[turn]] : C.text2),
-              ),
-            ),
-            if (remaining != null && h.active) Text('${remaining}s', style: T.amt.copyWith(color: remaining < 5 ? C.err : C.text2)),
-            const SizedBox(width: 12),
-            GestureDetector(
-              onTap: myTurn && dice == null && !busy ? _rollDice : null,
-              child: RotationTransition(
-                turns: CurvedAnimation(parent: _roll, curve: Curves.easeOut),
-                child: _Dice(value: _shownFace, color: ludoPaint[cols[turn]]!, active: myTurn && dice == null),
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(children: [
+                      Row(children: [
+                        Expanded(child: _panel(seatOf('R'), me, left: true)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _panel(seatOf('G'), me, left: false)),
+                      ]),
+                      const SizedBox(height: 8),
+                      _boardFrame(),
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        Expanded(child: _panel(seatOf('B'), me, left: true)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _panel(seatOf('Y'), me, left: false)),
+                      ]),
+                      const SizedBox(height: 14),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          s['winner'] != null
+                              ? ''
+                              : myTurn
+                                  ? (dice == null ? 'Your turn: tap the dice' : 'Tap a glowing token to move $dice')
+                                  : '${h.seatName(turn)}${h.seats[turn].isBot ? ' (computer)' : ''} is playing…',
+                          key: ValueKey('$turn$dice${s['winner']}'),
+                          style: T.body.copyWith(fontWeight: FontWeight.w900, color: myTurn ? Colors.white : Colors.white70, fontSize: 15),
+                        ),
+                      ),
+                      if ((s['log'] as String? ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(s['log'], style: T.cap.copyWith(color: Colors.white54), textAlign: TextAlign.center),
+                      ],
+                      const SizedBox(height: 12),
+                      Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
+                        for (final (on, t) in [(rules.needSix, 'Roll a 6 to start'), (rules.mustCapture, 'Capture to enter home'), (rules.threeSixes, 'Three 6s lose the turn'), (rules.safe, 'Safe stars')])
+                          if (on)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(20)),
+                              child: Text(t, style: T.cap.copyWith(color: Colors.white60, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                            ),
+                      ]),
+                    ]),
+                  ),
+                ),
               ),
             ),
           ]),
-          if ((s['log'] as String? ?? '').isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(s['log'], style: T.cap),
-          ],
-          const SizedBox(height: 14),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final (on, t) in [(rules.needSix, 'Roll a 6 to start'), (rules.mustCapture, 'Capture to enter home'), (rules.threeSixes, 'Three 6s lose the turn'), (rules.safe, 'Safe stars')])
-              if (on) Tag(t, tone: Tone.neutral),
-          ]),
-        ]),
+        ),
       ),
     );
   }
 
-  Widget _players(Map me) => Wrap(spacing: 8, runSpacing: 8, children: [
-        for (var i = 0; i < cols.length; i++)
-          Container(
-            padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: i == turn && h.active ? ludoPaint[cols[i]]! : Colors.transparent, width: 2),
-              boxShadow: S.card,
+  Widget _boardFrame() => Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: const LinearGradient(colors: [Color(0xFFFFE29A), Color(0xFFC8902E), Color(0xFFFFD873), Color(0xFF9E6B1C)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, offset: Offset(0, 12))],
+        ),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: LayoutBuilder(builder: (context, box) {
+            final cell = box.maxWidth / 15;
+            final mov = myTurn && dice != null ? movable(tok[turn], dice!).toSet() : <int>{};
+            final spots = <(int, int, Offset)>[];
+            for (var p = 0; p < cols.length; p++) {
+              for (var k = 0; k < 4; k++) {
+                spots.add((p, k, tokenSpot(cols[p], tok[p][k], k)));
+              }
+            }
+            // Draw from the top of the board down, so nearer pawns overlap farther ones.
+            spots.sort((a, b) => a.$3.dy.compareTo(b.$3.dy));
+            final counts = <String, int>{};
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(clipBehavior: Clip.none, children: [
+                Positioned.fill(child: CustomPaint(painter: _LudoBoard(cols))),
+                for (final (p, k, at) in spots)
+                  Builder(builder: (_) {
+                    final key = '${at.dx.toStringAsFixed(1)},${at.dy.toStringAsFixed(1)}';
+                    final n = counts[key] = (counts[key] ?? 0) + 1;
+                    final shift = (n - 1) * 0.22;
+                    final canMove = p == turn && mov.contains(k);
+                    final size = cell * (tok[p][k] < 0 ? 1.05 : 0.95);
+                    return AnimatedPositioned(
+                      key: ValueKey('t$p$k'),
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutBack,
+                      left: (at.dx + shift) * cell - size / 2,
+                      top: (at.dy - shift) * cell - size * 0.88,
+                      width: size,
+                      height: size,
+                      child: GestureDetector(onTap: canMove ? () => _move(k) : null, child: _Token(color: ludoPaint[cols[p]]!, glow: canMove)),
+                    );
+                  }),
+              ]),
+            );
+          }),
+        ),
+      );
+
+  /// A player's corner panel, beside their base. The dice sits in the panel of whoever's turn it is.
+  Widget _panel(int? i, Map me, {required bool left}) {
+    if (i == null) return const SizedBox(height: 58);
+    final color = ludoPaint[cols[i]]!;
+    final active = i == turn && h.active && s['winner'] == null;
+    final dicePart = active
+        ? GestureDetector(
+            onTap: myTurn && dice == null && !busy ? _rollDice : null,
+            child: RotationTransition(
+              turns: CurvedAnimation(parent: _roll, curve: Curves.easeOut),
+              child: _Dice(value: _shownFace, color: color, active: myTurn && dice == null),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SeatAvatar(h.seats[i], size: 28, me: me),
-              const SizedBox(width: 6),
-              Container(width: 10, height: 10, decoration: BoxDecoration(color: ludoPaint[cols[i]], shape: BoxShape.circle)),
-              const SizedBox(width: 5),
-              Text(h.seatName(i), style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.text)),
-              const SizedBox(width: 6),
-              Text('${tok[i].where((p) => p >= 56).length}/4', style: T.cap.copyWith(fontSize: 12)),
-            ]),
-          ),
-      ]);
+          )
+        : const SizedBox(width: 50);
+    final info = Expanded(
+      child: Column(crossAxisAlignment: left ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
+        Text(h.seatName(i), maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var k = 0; k < 4; k++)
+            Container(
+              width: 9,
+              height: 9,
+              margin: const EdgeInsets.only(right: 3, top: 3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tok[i][k] >= 56 ? Colors.white : Colors.white24,
+              ),
+            ),
+        ]),
+      ]),
+    );
+    final avatar = Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? Colors.white : color, width: 2.5)),
+      child: SeatAvatar(h.seats[i], size: 36, me: me),
+    );
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      height: 58,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+            colors: active ? [color, Color.lerp(color, Colors.black, 0.35)!] : [color.withValues(alpha: 0.35), color.withValues(alpha: 0.15)]),
+        border: Border.all(color: active ? Colors.white70 : Colors.white12, width: active ? 2 : 1),
+        boxShadow: active ? [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 16)] : null,
+      ),
+      child: Row(
+        children: left
+            ? [avatar, const SizedBox(width: 6), info, dicePart]
+            : [dicePart, info, const SizedBox(width: 6), avatar],
+      ),
+    );
+  }
 }
 
+/// A glossy 3D pawn: round head on a flared body, with a soft floor shadow.
 class _Token extends StatelessWidget {
   const _Token({required this.color, required this.glow});
   final Color color;
   final bool glow;
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [Color.lerp(color, Colors.white, 0.35)!, color, Color.lerp(color, Colors.black, 0.3)!], stops: const [0, 0.6, 1], center: const Alignment(-0.3, -0.4)),
-          border: Border.all(color: Colors.white, width: 2),
-          boxShadow: [
-            const BoxShadow(color: Color(0x55000000), blurRadius: 3, offset: Offset(0, 2)),
-            if (glow) BoxShadow(color: color.withValues(alpha: 0.9), blurRadius: 10, spreadRadius: 2),
-          ],
-        ),
+  Widget build(BuildContext context) => _Pulse(on: glow, child: CustomPaint(painter: _PawnPainter(color, glow)));
+}
+
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.on) c.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(_Pulse old) {
+    super.didUpdateWidget(old);
+    if (widget.on && !c.isAnimating) c.repeat(reverse: true);
+    if (!widget.on && c.isAnimating) {
+      c.stop();
+      c.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: c,
+        child: widget.child,
+        builder: (_, child) => Transform.translate(offset: Offset(0, -4 * Curves.easeOut.transform(c.value)), child: child),
       );
 }
 
+class _PawnPainter extends CustomPainter {
+  _PawnPainter(this.color, this.glow);
+  final Color color;
+  final bool glow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final light = Color.lerp(color, Colors.white, 0.45)!, dark = Color.lerp(color, Colors.black, 0.4)!;
+    final baseY = h * 0.88;
+    // Floor shadow / glow ring
+    canvas.drawOval(Rect.fromCenter(center: Offset(w / 2, baseY), width: w * 0.8, height: h * 0.24),
+        Paint()..color = glow ? Colors.white.withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.35));
+    if (glow) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(w / 2, baseY), width: w * 1.05, height: h * 0.34),
+          Paint()
+            ..color = color.withValues(alpha: 0.55)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    }
+    // Body
+    final body = Path()
+      ..moveTo(w * 0.16, baseY)
+      ..quadraticBezierTo(w * 0.2, h * 0.62, w * 0.38, h * 0.48)
+      ..lineTo(w * 0.62, h * 0.48)
+      ..quadraticBezierTo(w * 0.8, h * 0.62, w * 0.84, baseY)
+      ..quadraticBezierTo(w * 0.5, h * 1.0, w * 0.16, baseY)
+      ..close();
+    final shade = Paint()
+      ..shader = LinearGradient(colors: [light, color, dark], stops: const [0, 0.45, 1]).createShader(Rect.fromLTWH(w * 0.16, h * 0.4, w * 0.68, h * 0.55));
+    canvas.drawPath(body, shade);
+    canvas.drawPath(body, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: 0.7));
+    // Collar
+    canvas.drawOval(Rect.fromCenter(center: Offset(w / 2, h * 0.49), width: w * 0.42, height: h * 0.1), Paint()..color = dark);
+    // Head
+    final head = Offset(w / 2, h * 0.3);
+    final r = w * 0.24;
+    canvas.drawCircle(head, r,
+        Paint()..shader = RadialGradient(colors: [Colors.white, light, color, dark], stops: const [0, 0.25, 0.6, 1], center: const Alignment(-0.35, -0.45)).createShader(Rect.fromCircle(center: head, radius: r)));
+    canvas.drawCircle(head, r, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.white.withValues(alpha: 0.8));
+  }
+
+  @override
+  bool shouldRepaint(_PawnPainter o) => o.color != color || o.glow != glow;
+}
+
+/// An ivory die with rounded edges and sunk pips.
 class _Dice extends StatelessWidget {
   const _Dice({required this.value, required this.color, required this.active});
   final int value;
@@ -521,23 +697,33 @@ class _Dice extends StatelessWidget {
     };
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
-      width: 62,
-      height: 62,
-      padding: const EdgeInsets.all(9),
+      width: 46,
+      height: 46,
+      padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: active ? color : C.border, width: active ? 3 : 1.5),
-        boxShadow: [BoxShadow(color: active ? color.withValues(alpha: 0.45) : const Color(0x22000000), blurRadius: active ? 14 : 6, offset: const Offset(0, 3))],
+        gradient: const LinearGradient(colors: [Colors.white, Color(0xFFE9E4D8)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: active ? Colors.white : const Color(0xFFD5CFC0), width: active ? 2.5 : 1),
+        boxShadow: [
+          const BoxShadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 4)),
+          if (active) BoxShadow(color: Colors.white.withValues(alpha: 0.8), blurRadius: 14, spreadRadius: 1),
+        ],
       ),
       child: LayoutBuilder(builder: (_, b) {
         final c = b.maxWidth / 3;
         return Stack(children: [
           for (final (r, k) in pips[value]!)
             Positioned(
-              left: k * c + c * 0.18,
-              top: r * c + c * 0.18,
-              child: Container(width: c * 0.64, height: c * 0.64, decoration: const BoxDecoration(color: C.text, shape: BoxShape.circle)),
+              left: k * c + c * 0.16,
+              top: r * c + c * 0.16,
+              child: Container(
+                width: c * 0.68,
+                height: c * 0.68,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(colors: value == 1 ? [const Color(0xFFFF6B6B), const Color(0xFFB3141B)] : [const Color(0xFF4A4A4A), const Color(0xFF111111)], center: const Alignment(-0.3, -0.3)),
+                ),
+              ),
             ),
         ]);
       }),
@@ -552,7 +738,7 @@ class _LudoBoard extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.width / 15;
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFDFBF4));
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.8
@@ -563,11 +749,19 @@ class _LudoBoard extends CustomPainter {
       final color = ludoPaint[col]!;
       final used = cols.contains(col);
       final outer = Rect.fromLTWH(c0 * c, r0 * c, 6 * c, 6 * c);
-      canvas.drawRect(outer, Paint()..color = used ? color : color.withValues(alpha: 0.25));
-      final inner = RRect.fromRectAndRadius(outer.deflate(c * 0.8), Radius.circular(c * 0.6));
-      canvas.drawRRect(inner, Paint()..color = Colors.white);
+      final base = used ? color : Color.lerp(color, Colors.white, 0.7)!;
+      canvas.drawRect(outer, Paint()..shader = LinearGradient(colors: [Color.lerp(base, Colors.white, 0.25)!, base, Color.lerp(base, Colors.black, 0.25)!], begin: Alignment.topLeft, end: Alignment.bottomRight).createShader(outer));
+      final inner = RRect.fromRectAndRadius(outer.deflate(c * 0.75), Radius.circular(c * 0.7));
+      canvas.drawRRect(inner.shift(Offset(0, c * 0.08)), Paint()..color = Colors.black.withValues(alpha: 0.25));
+      canvas.drawRRect(inner, Paint()..color = const Color(0xFFFFFDF7));
       for (final s in const [Offset(1.9, 1.9), Offset(4.1, 1.9), Offset(1.9, 4.1), Offset(4.1, 4.1)]) {
-        canvas.drawCircle(Offset((c0 + s.dx) * c, (r0 + s.dy) * c), c * 0.55, Paint()..color = color.withValues(alpha: used ? 0.18 : 0.08));
+        final at = Offset((c0 + s.dx) * c, (r0 + s.dy) * c);
+        canvas.drawCircle(at, c * 0.62, Paint()..color = base);
+        canvas.drawCircle(at, c * 0.62, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = c * 0.08
+          ..color = Color.lerp(base, Colors.black, 0.3)!);
+        canvas.drawCircle(at.translate(-c * 0.12, -c * 0.12), c * 0.2, Paint()..color = Colors.white.withValues(alpha: 0.35));
       }
     }
     // Track squares.
@@ -578,8 +772,9 @@ class _LudoBoard extends CustomPainter {
       for (final e in _startIdx.entries) {
         if (e.value == i) fill = ludoPaint[e.key]!.withValues(alpha: 0.85);
       }
-      if (fill != null) canvas.drawRect(rect, Paint()..color = fill);
-      canvas.drawRect(rect, line);
+      final cellR = RRect.fromRectAndRadius(rect.deflate(c * 0.04), Radius.circular(c * 0.14));
+      canvas.drawRRect(cellR, Paint()..color = fill ?? Colors.white);
+      canvas.drawRRect(cellR, line);
       if (_safeIdx.contains(i) && fill == null) _star(canvas, rect.center, c * 0.32, const Color(0xFF9AA3B5));
     }
     // Home columns.
@@ -587,8 +782,9 @@ class _LudoBoard extends CustomPainter {
       for (var step = 1; step <= 5; step++) {
         final (r, cc) = _homeCell(col, step);
         final rect = cell(r, cc);
-        canvas.drawRect(rect, Paint()..color = ludoPaint[col]!.withValues(alpha: cols.contains(col) ? 0.85 : 0.3));
-        canvas.drawRect(rect, line);
+        final cellR = RRect.fromRectAndRadius(rect.deflate(c * 0.04), Radius.circular(c * 0.14));
+        canvas.drawRRect(cellR, Paint()..color = ludoPaint[col]!.withValues(alpha: cols.contains(col) ? 0.9 : 0.3));
+        canvas.drawRRect(cellR, line);
       }
     }
     // Centre triangles.

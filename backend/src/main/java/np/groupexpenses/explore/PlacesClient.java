@@ -60,7 +60,9 @@ public class PlacesClient {
 
     public PlacesClient(ObjectMapper json, @Value("${app.explore.google-key:}") String key,
                         @Value("${app.explore.places-url:" + BASE + "}") String baseUrl,
-                        @Value("${app.explore.signing-secret:}") String secret) {
+                        @Value("${app.explore.signing-secret:}") String secret,
+                        @Value("${app.explore.photo-daily-cap:100}") int photoDailyCap) {
+        this.photoDailyCap = photoDailyCap;
         this.json = json;
         this.key = key == null ? "" : key.trim();
         this.baseUrl = baseUrl;
@@ -244,12 +246,29 @@ public class PlacesClient {
                 sig.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Google bills every photo fetch, so the whole server makes at most this many a day (0 = no limit). */
+    private final int photoDailyCap;
+    private final java.util.concurrent.atomic.AtomicInteger photosToday = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile java.time.LocalDate photoDay = java.time.LocalDate.now();
+
+    /** Google photo fetches so far today (for the admin page). */
+    public int photosToday() { return photoDay.equals(java.time.LocalDate.now()) ? photosToday.get() : 0; }
+
     /** Google's direct image URL for a photo (no key in it), cached for 50 minutes. */
     public String photoUri(String name, int width) {
         requireKey();
         String cacheKey = name + "|" + width;
         var hit = photoCache.get(cacheKey);
         if (hit != null && hit.getValue().isAfter(Instant.now().minus(Duration.ofMinutes(50)))) return hit.getKey();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (!today.equals(photoDay)) {
+            photoDay = today;
+            photosToday.set(0);
+        }
+        if (photoDailyCap > 0 && photosToday.incrementAndGet() > photoDailyCap) {
+            // Over today's budget: the app shows the place's icon instead of a photo.
+            throw new ApiException(HttpStatus.NOT_FOUND, "NO_PHOTO", "Photo not available.");
+        }
         JsonNode r = get("/" + name + "/media?maxWidthPx=" + Math.max(100, Math.min(1600, width)) + "&skipHttpRedirect=true", null);
         String uri = r.path("photoUri").asText(null);
         if (uri == null) throw new ApiException(HttpStatus.NOT_FOUND, "NO_PHOTO", "Photo not available.");

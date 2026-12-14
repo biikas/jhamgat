@@ -16,8 +16,9 @@ import java.util.Map;
 public class PushController {
     private final PushTokenRepository tokens;
     private final PushService push;
+    private final np.groupexpenses.insights.UninstallRecorder uninstalls;
 
-    public record TokenIn(String token, String platform) {}
+    public record TokenIn(String token, String platform, String tone) {}
 
     @PostMapping
     @Transactional
@@ -28,8 +29,12 @@ public class PushController {
         t.setToken(in.token());
         t.setUserId(userId);
         t.setPlatform("IOS".equalsIgnoreCase(in.platform()) ? "IOS" : "ANDROID");
+        // Older apps don't send a sound: keep what the device had. "jhamgat" (or anything unknown) is the classic sound.
+        if (in.tone() != null) t.setTone(PushService.TONES.contains(in.tone()) ? in.tone() : null);
         t.setLastSeenAt(Instant.now());
+        boolean fresh = t.getId() == null;
         tokens.save(t);
+        if (fresh) uninstalls.back(userId); // a new phone token: if this person had uninstalled, they're back
         return Map.of("registered", true, "pushEnabled", push.isEnabled());
     }
 

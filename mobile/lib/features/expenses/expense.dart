@@ -98,7 +98,8 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
               if (role == 'PAYER' || role == 'AUTHOR') ..._payerHeader(e) else if (e['me'] != null) ..._participantHeader(e) else ..._viewerHeader(e),
               ..._adjustments(e),
               const Gap(16),
-              if (role == 'PAYER' || role == 'AUTHOR') ..._repayments(e),
+              // The person who raised the bill sees who has paid, even when a friend paid and they have a share.
+              if (role == 'PAYER' || role == 'AUTHOR' || e['isAuthor'] == true) ..._repayments(e),
               ..._splitBreakdown(e),
               ..._questions(e),
               ..._myClaims(e),
@@ -209,7 +210,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
     if (rows.isEmpty) return [];
     final isPayer = e['myRole'] == 'PAYER';
     return [
-      const SectionLabel('Who has paid'),
+      SectionLabel(isPayer ? 'Who has paid' : 'Who has paid ${firstName(e['payer'])}'),
       AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
         for (var i = 0; i < rows.length; i++) ...[
           if (i > 0) const Hr(),

@@ -1,6 +1,15 @@
 package np.groupexpenses.group_expenses
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.Priority
 import android.graphics.drawable.ColorDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -18,6 +27,13 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var ringtone: Ringtone? = null
     private var vibrating = false
+    private var speechResult: MethodChannel.Result? = null
+    private var locationResult: MethodChannel.Result? = null
+
+    companion object {
+        private const val REQ_SPEECH = 7101
+        private const val REQ_LOCATION = 7102
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +65,15 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // Voice search (the phone's own speech recogniser, no microphone permission needed by the app) and the
+        // "Turn on location" system dialog when the phone's location is switched off.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jhamgat/device").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "speech" -> startSpeech(call.argument<String>("prompt"), call.argument<String>("language"), result)
+                "enableLocation" -> enableLocation(result)
+                else -> result.notImplemented()
+            }
+        }
         // Incoming call while the app is open: the phone's own ringtone, looping, following the ringer switch
         // (silent = nothing, vibrate = vibration only), like a normal phone call.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jhamgat/ringtone").setMethodCallHandler { call, result ->
@@ -57,6 +82,63 @@ class MainActivity : FlutterActivity() {
                 "stop" -> { stopRingtone(); result.success(null) }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startSpeech(prompt: String?, language: String?, result: MethodChannel.Result) {
+        speechResult?.success(null)
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt ?: "Speak now")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (!language.isNullOrBlank()) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        }
+        try {
+            speechResult = result
+            startActivityForResult(intent, REQ_SPEECH)
+        } catch (e: ActivityNotFoundException) {
+            speechResult = null
+            result.error("NO_SPEECH", "This phone has no speech recogniser.", null)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun enableLocation(result: MethodChannel.Result) {
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000).build()
+        val settings = LocationSettingsRequest.Builder().addLocationRequest(request).setAlwaysShow(true).build()
+        LocationServices.getSettingsClient(this).checkLocationSettings(settings)
+            .addOnSuccessListener { result.success(true) }
+            .addOnFailureListener { e ->
+                if (e is ResolvableApiException) {
+                    try {
+                        locationResult?.success(false)
+                        locationResult = result
+                        e.startResolutionForResult(this, REQ_LOCATION)
+                    } catch (x: Exception) {
+                        locationResult = null
+                        result.success(false)
+                    }
+                } else {
+                    result.success(false)
+                }
+            }
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        when (requestCode) {
+            REQ_SPEECH -> {
+                val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+                speechResult?.success(if (resultCode == Activity.RESULT_OK) text else null)
+                speechResult = null
+            }
+            REQ_LOCATION -> {
+                locationResult?.success(resultCode == Activity.RESULT_OK)
+                locationResult = null
+            }
+            else -> super.onActivityResult(requestCode, resultCode, data)
         }
     }
 

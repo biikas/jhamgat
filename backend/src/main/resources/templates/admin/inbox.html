@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Jhamgat inbox', ~{::main}, 'inbox')}">
+<body>
+<main>
+  <div class="head"><div><h1>Jhamgat inbox</h1>
+    <p class="muted">Every person's chat with the official Jhamgat account. It is announcements only: people read and can mute it, but can't send messages, delete it or block it. Older chats may still hold replies sent before this change.
+      <strong th:text="|${waiting} waiting for a reply · ${total} chats|">0</strong></p></div></div>
+
+  <form class="card" method="post" enctype="multipart/form-data" th:action="@{/admin/inbox/broadcast}">
+    <h2>Send to everyone</h2>
+    <p class="muted small">Goes into each person's Jhamgat chat with a notification. Text, a photo or a video (MP4).</p>
+    <textarea name="body" maxlength="2000" placeholder="Message to everyone…"></textarea>
+    <p><input type="file" name="file" accept="image/jpeg,image/png,image/webp,video/mp4"></p>
+    <label><input type="checkbox" name="confirm" value="true"> I'm sure: send this to everyone on Jhamgat</label>
+    <p></p>
+    <button class="btn" type="submit">Send to everyone</button>
+  </form>
+
+  <form id="filters" class="filters" method="get" th:action="@{/admin/inbox}">
+    <input type="search" name="q" th:value="${q}" placeholder="Name or phone" aria-label="Search">
+    <select name="show" data-autosubmit aria-label="Show">
+      <option value="replies" th:selected="${show == 'replies'}">Waiting for a reply</option>
+      <option value="all" th:selected="${show == 'all'}">All chats</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>Person</th><th>Last message</th><th>When</th><th></th></tr></thead>
+      <tbody>
+      <tr th:each="t : ${threads}">
+        <td><a th:href="@{/admin/inbox/{id}(id=${t.group.id})}" th:text="${t.user.name}">Name</a><br><span class="mono small muted" th:text="${t.user.phone}">+977</span></td>
+        <td th:text="${t.last == null ? '–' : (t.last.body != null ? #strings.abbreviate(t.last.body, 90) : @fmt.label(t.last.kind))}">…</td>
+        <td class="nowrap" th:text="${t.last == null ? '–' : @fmt.ago(t.last.createdAt)}">–</td>
+        <td><span th:if="${t.waiting}" class="badge wait">Replied</span></td>
+      </tr>
+      <tr th:if="${threads.isEmpty()}"><td colspan="4" class="empty">Nothing here.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</main>
+</body>
+</html>

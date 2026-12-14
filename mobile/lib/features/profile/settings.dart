@@ -2,14 +2,18 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/api.dart';
 import '../../core/formats.dart';
 import '../../core/money.dart';
+import '../../core/push.dart';
 import '../../core/theme.dart';
+import '../../core/tones.dart';
 import '../../core/widgets.dart';
 import 'receiving.dart';
 
@@ -76,13 +80,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ]),
           ),
         const Gap(8),
-        AppCard(children: [
-          Row(children: [
-            const IconBadge(Icons.notifications_active_rounded, color: C.activity),
-            const SizedBox(width: 12),
-            Expanded(child: Text('Check that notifications and sound work on this phone.', style: T.body)),
-          ]),
-          Btn('Send a test notification', kind: BtnKind.secondary, icon: Icons.volume_up_rounded, onPressed: _test),
+        const SectionLabel('Sound'),
+        AppCard(gap: 0, children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(12)),
+              child: Icon(Tones.tone.icon, color: C.accentInk, size: 21),
+            ),
+            title: Text('Notification sound', style: T.body),
+            subtitle: Text(Tones.tone.name, style: T.cap),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _pickSound,
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: C.neutralBg, borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.send_rounded, color: C.neutralInk, size: 19),
+            ),
+            title: Text('Send a test notification', style: T.body),
+            subtitle: Text('Hear it the way it will arrive', style: T.cap),
+            onTap: _test,
+          ),
         ]),
         const Gap(16),
         const SectionLabel('What to notify'),
@@ -126,6 +150,27 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
       ]),
     );
+  }
+
+  Future<void> _pickSound() async {
+    await Tones.load();
+    if (!mounted) return;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: C.surface,
+      builder: (_) => const _SoundPicker(),
+    );
+    if (chosen == null || chosen == Tones.current || !mounted) return;
+    try {
+      await context.read<Push>().setTone(chosen);
+    } catch (_) {
+      await Tones.save(chosen);
+    }
+    if (!mounted) return;
+    setState(() {});
+    toast(context, 'Notifications will now use ${Tones.tone.name}.');
   }
 
   Future<void> _test() async {
@@ -527,4 +572,84 @@ class LaterFeaturesScreen extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Pick a notification sound: tap one to hear it, then "Use this sound".
+class _SoundPicker extends StatefulWidget {
+  const _SoundPicker();
+
+  @override
+  State<_SoundPicker> createState() => _SoundPickerState();
+}
+
+class _SoundPickerState extends State<_SoundPicker> {
+  final player = AudioPlayer();
+  late String picked = Tones.current;
+
+  @override
+  void dispose() {
+    player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _play(NotifSound t) async {
+    setState(() => picked = t.id);
+    HapticFeedback.selectionClick();
+    await player.stop();
+    final f = t.file;
+    if (f != null) await player.play(AssetSource('sounds/$f.wav'));
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Notification sound', style: T.t2),
+            const Gap(4),
+            Text('Tap a sound to hear it. Calls keep their own ringtone.', style: T.cap),
+            const Gap(10),
+            Flexible(
+              child: ListView(shrinkWrap: true, children: [
+                for (final t in Tones.all)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Material(
+                      color: picked == t.id ? C.accentSoft : C.bg,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _play(t),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          child: Row(children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(color: picked == t.id ? C.accent : C.surface, borderRadius: BorderRadius.circular(12)),
+                              child: Icon(t.icon, color: picked == t.id ? Colors.white : C.text2, size: 21),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(t.name, style: T.body.copyWith(fontWeight: FontWeight.w700)),
+                                Text(t.about, style: T.cap),
+                              ]),
+                            ),
+                            Icon(
+                              picked == t.id ? Icons.check_circle_rounded : (t.file == null ? Icons.smartphone_rounded : Icons.play_circle_outline_rounded),
+                              color: picked == t.id ? C.accent : C.text2,
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+            const Gap(8),
+            Btn('Use this sound', onPressed: () => Navigator.pop(context, picked)),
+          ]),
+        ),
+      );
 }

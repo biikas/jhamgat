@@ -40,6 +40,15 @@ class _MembersScreenState extends State<MembersScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: Avatar.of(u), title: Text(u['name'], style: T.t2), subtitle: Text(_role(role))),
           const Divider(),
+          ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('View profile'),
+            subtitle: const Text('Message, call, story, groups in common'),
+            onTap: () {
+              Navigator.pop(c);
+              context.push('/people/${u['id']}');
+            },
+          ),
           if (isOwner && role == 'MEMBER')
             ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Make admin'), subtitle: const Text('Can manage plans, invites and moderate chat'), onTap: () {
               Navigator.pop(c);

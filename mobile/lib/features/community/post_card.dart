@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../groups/chat_media.dart' show linkSpans;
 import '../../core/api.dart';
 import '../../core/formats.dart';
 import '../../core/photo_viewer.dart';
@@ -259,7 +260,7 @@ class _PostCardState extends State<PostCard> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(body,
+                  Text.rich(TextSpan(children: linkSpans(body, C.community)),
                       style: T.body.copyWith(fontSize: body.length < 90 && p['imageFileId'] == null ? 18 : 15.5, height: 1.45,
                           fontWeight: body.length < 90 && p['imageFileId'] == null ? FontWeight.w600 : FontWeight.w400),
                       maxLines: clamp ? 6 : null,

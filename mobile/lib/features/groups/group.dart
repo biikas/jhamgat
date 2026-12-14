@@ -17,6 +17,9 @@ import '../../desktop.dart';
 import '../../router.dart' show openRef;
 
 /// Group: Chat (G05) · Outings (G06) · Money (G07). Details, members and settings through the header.
+/// Chats opened in this session, so reopening one is instant (refreshed in the background).
+final groupCache = <int, Map<String, dynamic>>{};
+
 class GroupScreen extends StatefulWidget {
   const GroupScreen({super.key, required this.groupId, this.initialTab});
   final int groupId;
@@ -45,6 +48,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Opened before: show it at once and refresh behind it.
+    group = groupCache[widget.groupId];
     _gate();
   }
 
@@ -66,7 +71,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   Future<void> _gate() async {
     if (!ChatLock.needsPin(widget.groupId)) {
       unlocked = true;
-      if (group == null) _load();
+      _load();
       return;
     }
     if (asking) return;
@@ -88,13 +93,15 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   Future<void> _load() async {
     try {
       final g = Map<String, dynamic>.from(await apiOf(context).get('/api/groups/${widget.groupId}'));
+      groupCache[widget.groupId] = g;
+      if (!mounted) return;
       setState(() {
         group = g;
         error = null;
       });
       if (g['restricted'] == true && mounted) context.pushReplacement('/groups/${widget.groupId}/restricted');
     } catch (e) {
-      setState(() => error = e);
+      if (mounted) setState(() => error = e);
     }
   }
 
@@ -109,6 +116,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
     final archived = g['archived'] == true;
     final direct = g['kind'] == 'DIRECT';
+    final official = direct && g['peer']?['official'] == true;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -116,15 +124,30 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
         automaticallyImplyLeading: !(isDesktop(context) && !context.canPop()),
         leading: context.canPop() || isDesktop(context) ? null : IconButton(tooltip: 'Chats', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/groups')),
         title: InkWell(
-          onTap: direct ? null : () => context.push('/groups/${widget.groupId}/members').then((_) => _load()),
+          // A one-to-one chat opens the other person's profile, like WhatsApp.
+          onTap: official
+              ? null
+              : direct
+              ? (g['peer']?['id'] == null ? null : () => context.push('/people/${g['peer']['id']}').then((_) => _load()))
+              : () => context.push('/groups/${widget.groupId}/members').then((_) => _load()),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [
-              direct ? Avatar.of(g['peer'], size: 40) : Avatar(_initials(g['name']), size: 40, label: g['name']),
+              if (direct)
+                Avatar.of(g['peer'], size: 40)
+              else if (_faces(g).isNotEmpty)
+                // A group shows its members' faces, so you can see who is in it at a glance.
+                FaceStack(_faces(g), size: 30, max: 3, total: (g['members'] as List?)?.length)
+              else
+                Avatar(_initials(g['name']), size: 40, label: g['name']),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(g['name'], overflow: TextOverflow.ellipsis, style: T.t2),
+                  Row(children: [
+                    Flexible(child: Text(g['name'], overflow: TextOverflow.ellipsis, style: T.t2)),
+                    if (direct && (official || g['peer']?['verified'] == true))
+                      const Padding(padding: EdgeInsets.only(left: 4), child: VerifiedTick(size: 17)),
+                  ]),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
                     child: Text(_subtitle(g), key: ValueKey(_subtitle(g)),
@@ -138,7 +161,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           ),
         ),
         actions: [
-          if (direct && !archived && !kIsWeb) // calls ring on the phone; Jhamgat Web has no calling
+          if (direct && !official && !archived && !kIsWeb) // calls ring on the phone; Jhamgat Web has no calling
             IconButton(
               tooltip: 'Voice call',
               icon: const Icon(Icons.call_rounded),
@@ -154,11 +177,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
               _item('theme', Icons.palette_outlined, 'Chat theme'),
               if (!direct && !archived) _item('rename', Icons.edit_outlined, 'Change group name'),
               _item('mute', g['muted'] == true ? Icons.volume_up_rounded : Icons.volume_off_rounded, g['muted'] == true ? 'Unmute notifications' : 'Mute notifications'),
-              if (direct)
+              if (direct && !official)
                 ChatLock.isLocked(widget.groupId)
                     ? _item('unlock', Icons.lock_open_rounded, 'Remove chat lock')
                     : _item('lock', Icons.lock_outline_rounded, 'Lock chat with PIN'),
-              if (direct) _item('delete', Icons.delete_outline_rounded, 'Delete chat'),
+              if (direct && !official) _item('delete', Icons.delete_outline_rounded, 'Delete chat'),
               if (!direct) _item('settings', Icons.settings_outlined, 'Group settings'),
             ],
           ),
@@ -220,6 +243,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     final muted = g['muted'] == true ? ' · muted' : '';
     if (g['kind'] == 'DIRECT') {
       if (typing.isNotEmpty) return 'typing…';
+      if (g['peer']?['official'] == true) return 'Official · Jhamgat team$muted';
       final peerId = '${g['peer']?['id']}';
       final p = presence[peerId] ?? g['peerPresence'];
       final line = fmtPresence(p);
@@ -288,7 +312,9 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   /// Says plainly who can read this chat. It does not claim encryption the app doesn't have.
   Widget _privacyLine(Map g) {
     final direct = g['kind'] == 'DIRECT';
-    final text = direct
+    final text = direct && g['peer']?['official'] == true
+        ? 'Official news and updates from Jhamgat. For help, go to Profile, then Help and support.'
+        : direct
         ? 'Only you and ${firstName(g['peer'])} can see these messages.'
         : (g['memberCount'] as num? ?? 0) <= 1
             ? 'Only you can see these messages until someone joins.'
@@ -306,6 +332,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  bool _official(Map g) => g['kind'] == 'DIRECT' && g['peer']?['official'] == true;
 
   Widget _chatTab(Map g) => Column(children: [
         _privacyLine(g),
@@ -326,7 +354,9 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           child: ChatView(
             groupId: widget.groupId,
             groupName: g['name'],
-            readOnly: g['archived'] == true,
+            // The Jhamgat chat is for announcements: people read it, only the team posts.
+            readOnly: g['archived'] == true || _official(g),
+            readOnlyNote: _official(g) ? 'Only Jhamgat can send messages here' : null,
             visible: tab == 'chat',
             members: g['members'] as List?,
             theme: g['theme'],
@@ -649,6 +679,16 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
         ]),
       ),
     );
+  }
+
+  /// Active members' user maps, other people first and those with photos before those without.
+  List _faces(Map g) {
+    final ms = ((g['members'] as List?) ?? []).where((m) => m['status'] == null || m['status'] == 'ACTIVE').toList();
+    ms.sort((a, b) {
+      int rank(m) => (m['isMe'] == true ? 2 : 0) + (m['user']?['avatarFileId'] == null ? 1 : 0);
+      return rank(a).compareTo(rank(b));
+    });
+    return ms.map((m) => m['user']).where((u) => u != null).toList();
   }
 
   String _initials(String n) {

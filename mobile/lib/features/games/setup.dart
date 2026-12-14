@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'callbreak.dart';
+import 'marriage.dart';
 import 'chess.dart';
 import 'common.dart';
 import 'ludo.dart';
@@ -12,9 +13,9 @@ import 'skins.dart';
 /// Before a game: who plays and the house rules. Against the computer it starts on this phone; with friends it
 /// posts a game card in the chat that the others join.
 
-const gameTitle = {'CHESS': 'Chess', 'LUDO': 'Ludo', 'CALLBREAK': 'Callbreak'};
-const gameIcon = {'CHESS': Icons.castle_rounded, 'LUDO': Icons.casino_rounded, 'CALLBREAK': Icons.style_rounded};
-const gameColor = {'CHESS': Color(0xFF5B3FD6), 'LUDO': Color(0xFFE5484D), 'CALLBREAK': Color(0xFF0A8F78)};
+const gameTitle = {'CHESS': 'Chess', 'LUDO': 'Ludo', 'CALLBREAK': 'Callbreak', 'MARRIAGE': 'Marriage'};
+const gameIcon = {'CHESS': Icons.castle_rounded, 'LUDO': Icons.casino_rounded, 'CALLBREAK': Icons.style_rounded, 'MARRIAGE': Icons.favorite_rounded};
+const gameColor = {'CHESS': Color(0xFF5B3FD6), 'LUDO': Color(0xFFE5484D), 'CALLBREAK': Color(0xFF0A8F78), 'MARRIAGE': Color(0xFFB0306A)};
 
 Future<void> openGameSetup(BuildContext context, String kind, {int? groupId, List? members}) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => GameSetupScreen(kind: kind, groupId: groupId, members: members)));
@@ -32,6 +33,10 @@ void startLocalGame(BuildContext context, String kind, Map<String, dynamic> cfg,
     case 'LUDO':
       final n = int.parse('${cfg['n'] ?? 4}');
       host = GameHost.local(kind: kind, seats: [{'name': 'You'}, for (var i = 1; i < n; i++) {'bot': level}], state: ludoInitial(n), config: cfg);
+    case 'MARRIAGE':
+      final n = int.parse('${cfg['n'] ?? 4}');
+      host = GameHost.local(kind: kind, seats: [{'name': 'You'}, for (var i = 1; i < n; i++) {'bot': level}],
+          state: marriageRound(null, n, int.parse('${cfg['rounds'] ?? 3}')), config: cfg);
     default:
       host = GameHost.local(kind: kind, seats: [{'name': 'You'}, for (var i = 1; i < 4; i++) {'bot': level}],
           state: callbreakRound(null, int.parse('${cfg['rounds'] ?? 5}')), config: cfg);
@@ -63,6 +68,7 @@ class _HostedGameState extends State<HostedGame> {
 Widget gameScreenFor(GameHost host) => switch (host.kind) {
       'CHESS' => ChessScreen(host: host),
       'LUDO' => LudoScreen(host: host),
+      'MARRIAGE' => MarriageScreen(host: host),
       _ => CallbreakScreen(host: host),
     };
 
@@ -90,6 +96,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
   String timer = '0';
   // Callbreak
   String rounds = '5';
+  // Marriage
+  String mRounds = '3';
   bool over = true, eight = false, botsFill = true;
   bool busy = false;
   List members = [];
@@ -127,6 +135,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             'takeback': takeback,
           },
         'LUDO' => {'level': level, 'n': players, 'mode': ludoMode, 'six': six, 'cap': cap, 'three': three, 'safe': safe, 'timer': timer},
+        'MARRIAGE' => {'level': level, 'n': players, 'rounds': mRounds, 'bots': botsFill},
         _ => {'level': level, 'rounds': rounds, 'over': over, 'eight': eight, 'timer': timer, 'bots': botsFill},
       };
 
@@ -151,6 +160,9 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       case 'LUDO':
         seats = [{'userId': me}, for (var i = 1; i < players; i++) {'open': true}];
         state = ludoInitial(players);
+      case 'MARRIAGE':
+        seats = [{'userId': me}, for (var i = 1; i < players; i++) {'open': true}];
+        state = marriageRound(null, players, int.parse(mRounds));
       default:
         seats = [{'userId': me}, for (var i = 1; i < 4; i++) {'open': true}];
         state = callbreakRound(null, int.parse(rounds));
@@ -194,7 +206,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
             value: level,
             onChanged: (v) => setState(() => level = v),
           ),
-        ...switch (widget.kind) { 'CHESS' => _chess(), 'LUDO' => _ludo(), _ => _callbreak() },
+        ...switch (widget.kind) { 'CHESS' => _chess(), 'LUDO' => _ludo(), 'MARRIAGE' => _marriage(), _ => _callbreak() },
       ]),
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -309,6 +321,14 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           SwitchRow(title: 'Computer fills empty seats', subtitle: 'You can start without waiting for everyone', value: botsFill, onChanged: (v) => setState(() => botsFill = v)),
       ];
 
+  List<Widget> _marriage() => [
+        OptionGroup<int>(label: 'Players', options: const [(2, '2'), (3, '3'), (4, '4'), (5, '5')], value: players, onChanged: (v) => setState(() => players = v)),
+        OptionGroup<String>(label: 'Rounds', options: const [('1', '1'), ('3', '3'), ('5', '5')], value: mRounds, onChanged: (v) => setState(() => mRounds = v)),
+        const Note(icon: Icons.info_outline_rounded, text: 'Three decks, 21 cards each. Show 3 pure sets to see the Maal, then finish with seven sets. Points only, never money.'),
+        if (!vsComputer)
+          SwitchRow(title: 'Computer fills empty seats', subtitle: 'Start without waiting for everyone', value: botsFill, onChanged: (v) => setState(() => botsFill = v)),
+      ];
+
   List<Widget> _callbreak() => [
         OptionGroup<String>(label: 'Rounds', options: const [('1', '1'), ('3', '3'), ('5', '5'), ('10', '10')], value: rounds, onChanged: (v) => setState(() => rounds = v)),
         OptionGroup<String>(label: 'Turn timer', options: const [('0', 'Off'), ('15', '15 s'), ('30', '30 s')], value: timer, onChanged: (v) => setState(() => timer = v)),
@@ -348,12 +368,12 @@ Future<void> playWithFriends(BuildContext context, {String? kind}) async {
               const SizedBox(height: 4),
               Text('Pick a game, then who to play with.', style: T.cap),
               const SizedBox(height: 8),
-              for (final g in ['CHESS', 'LUDO', 'CALLBREAK'])
+              for (final g in ['CHESS', 'LUDO', 'CALLBREAK', 'MARRIAGE'])
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: IconBadge(gameIcon[g]!, color: gameColor[g]!, filled: true),
                   title: Text(gameTitle[g]!, style: T.body.copyWith(fontWeight: FontWeight.w800)),
-                  subtitle: Text(switch (g) { 'CHESS' => 'One friend', 'LUDO' => '1 to 3 friends', _ => 'Up to 3 friends, computer fills the rest' }),
+                  subtitle: Text(switch (g) { 'CHESS' => 'One friend', 'LUDO' => '1 to 3 friends', 'MARRIAGE' => '1 to 4 friends', _ => 'Up to 3 friends, computer fills the rest' }),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.pop(c, g),
                 ),

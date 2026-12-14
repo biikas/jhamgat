@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page(|BIZ-${1000 + b.id}|, ~{::main}, 'business')}">
+<body>
+<main>
+  <div class="head">
+    <div>
+      <p class="small"><a th:href="@{/admin/business}">← Business requests</a></p>
+      <h1><span th:text="${b.businessName}">Business</span> <span th:replace="~{admin/parts :: badge(${b.status})}">New</span></h1>
+      <p class="muted" th:text="|BIZ-${1000 + b.id} · ${@fmt.label(b.category)} · received ${@fmt.time(b.createdAt)}|">–</p>
+    </div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h2>Request</h2>
+      <dl class="facts">
+        <dt>Contact</dt><dd th:text="${b.contactName}">Name</dd>
+        <dt>Phone</dt><dd class="mono"><a th:href="|tel:${b.contactPhone}|" th:text="${b.contactPhone}">+977</a></dd>
+        <dt th:if="${b.email}">Email</dt><dd th:if="${b.email}"><a th:href="|mailto:${b.email}|" th:text="${b.email}">mail</a></dd>
+        <dt>Location</dt><dd th:text="${b.location ?: '–'}">Place</dd>
+        <dt>Interested in</dt><dd th:text="${b.interests == null ? '–' : #strings.replace(b.interests, ',', ', ')}">–</dd>
+        <dt>Budget / month</dt><dd th:text="${@fmt.label(b.budget)}">–</dd>
+        <dt>From account</dt><dd><a th:replace="~{admin/parts :: user(${users}, ${b.userId})}">Name</a></dd>
+      </dl>
+      <hr>
+      <p class="pre" th:text="${b.message ?: 'No message.'}">Message</p>
+    </div>
+    <form class="card" method="post" th:action="@{/admin/business/{id}(id=${b.id})}">
+      <h2>Follow-up</h2>
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${b.status == s}">New</option>
+      </select>
+      <label for="internalNote">Internal note (not shown to the business)</label>
+      <textarea id="internalNote" name="internalNote" maxlength="1500" th:text="${b.internalNote}"></textarea>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>

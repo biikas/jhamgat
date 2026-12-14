@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
 import 'desktop.dart';
+import 'features/offline/offline.dart';
 
 /// Four destinations around one loop: Explore (find a place), Chats (plan and talk), Community (friends' news)
 /// and Money (settle up). Profile is behind your photo and Activity behind the bell on every tab.
@@ -24,13 +25,15 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unread = context.watch<Session>().unreadCount;
+    final unread = context.watch<Session>().unreadMessages;
     final current = _tabs[shell.currentIndex].$4;
     // Jhamgat Web on a computer: the sidebar (desktop.dart) replaces these tabs.
     if (isDesktop(context)) return Scaffold(body: shell);
     return Scaffold(
       body: TabEntrance(index: shell.currentIndex, child: shell),
-      bottomNavigationBar: DecoratedBox(
+      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+        const OfflineBar(),
+        DecoratedBox(
         decoration: const BoxDecoration(
           color: Colors.white,
           boxShadow: [BoxShadow(color: Color(0x12101828), blurRadius: 24, offset: Offset(0, -4))],
@@ -50,6 +53,7 @@ class AppShell extends StatelessWidget {
           ],
         ),
       ),
+      ]),
     );
   }
 

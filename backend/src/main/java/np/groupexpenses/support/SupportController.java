@@ -25,6 +25,7 @@ public class SupportController {
 
     private final ReportRepository reports;
     private final BlockRepository blocks;
+    private final np.groupexpenses.official.OfficialThreads official;
     private final TicketRepository tickets;
     private final UserLookup users;
 
@@ -54,6 +55,7 @@ public class SupportController {
     @PostMapping("/blocks/{uid}")
     public void block(@Auth Long userId, @PathVariable Long uid) {
         if (uid.equals(userId)) throw ApiException.bad("VALIDATION", "You can't block yourself.");
+        if (official.isOfficial(uid)) throw ApiException.bad("OFFICIAL", "The Jhamgat account can't be blocked. Mute its chat instead.");
         if (blocks.findByBlockerIdAndBlockedId(userId, uid).isPresent()) return;
         Block b = new Block();
         b.setBlockerId(userId);

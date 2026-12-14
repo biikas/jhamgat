@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/frames.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'akshar.dart';
 import 'bhanchha.dart';
+import 'cards.dart';
 import 'common.dart';
 import 'leaderboard.dart';
+import 'pieces.dart';
 import 'setup.dart';
 import 'skins.dart';
 import 'studio.dart';
@@ -66,25 +69,12 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
               _profile(me),
               const SizedBox(height: 14),
-              _bhanchhaCard(),
-              const SizedBox(height: 22),
-              const SectionLabel('Play with friends'),
+              // Bhanchha (the solo game) is paused for now; its card stays in the code: _bhanchhaCard().
+              _aksharCard(me),
+              const SizedBox(height: 8),
+              const SectionLabel('Games'),
               const SizedBox(height: 10),
-              Row(children: [
-                for (final k in ['CHESS', 'LUDO', 'CALLBREAK']) ...[
-                  Expanded(child: _gameTile(k, friends: true)),
-                  if (k != 'CALLBREAK') const SizedBox(width: 10),
-                ],
-              ]),
-              const SizedBox(height: 22),
-              const SectionLabel('Play against the computer'),
-              const SizedBox(height: 10),
-              Row(children: [
-                for (final k in ['CHESS', 'LUDO', 'CALLBREAK']) ...[
-                  Expanded(child: _gameTile(k)),
-                  if (k != 'CALLBREAK') const SizedBox(width: 10),
-                ],
-              ]),
+              for (final k in ['CHESS', 'LUDO', 'CALLBREAK', 'MARRIAGE']) ...[_gameCard(k), const SizedBox(height: 14)],
               const SizedBox(height: 22),
               _quests(me),
               const SizedBox(height: 22),
@@ -157,6 +147,45 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
         ),
       );
 
+  Widget _aksharCard(Map me) => Material(
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(colors: [Color(0xFF2E3A87), Color(0xFF7C5CC4), Color(0xFFF28C6A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          ),
+          child: InkWell(
+            onTap: () => _push(const AksharScreen()),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
+                      child: Text('SOLO · WORD PUZZLE', style: T.lab.copyWith(color: Colors.white, fontSize: 10.5)),
+                    ),
+                    const SizedBox(height: 10),
+                    Text('Akshar', style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
+                    Text('Slide letters, find words. 1,270 levels.', style: T.cap.copyWith(color: Colors.white70)),
+                    const SizedBox(height: 10),
+                    Text('Level ${me['trekLevel'] ?? 1}', style: T.base.copyWith(color: const Color(0xFFFFD66B), fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: const Icon(Icons.play_arrow_rounded, color: Color(0xFF2E3A87), size: 38),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  // ignore: unused_element
   Widget _bhanchhaCard() => Material(
         color: const Color(0xFF2B211B),
         borderRadius: BorderRadius.circular(24),
@@ -195,6 +224,74 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
         ),
       );
 
+  static const _blurb = {
+    'CHESS': 'Live or daily · 2 players',
+    'LUDO': 'Roll, race, capture · 2 to 4',
+    'CALLBREAK': 'Bid and win tricks · 4 players',
+    'MARRIAGE': '21 cards, 3 decks · 2 to 5',
+  };
+
+  /// A full-width game card: gradient, big emblem art, and two big ways to play.
+  Widget _gameCard(String kind) {
+    final c = gameColor[kind]!;
+    final dark = Color.lerp(c, Colors.black, 0.6)!;
+    return Container(
+      height: 176,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(colors: [Color.lerp(c, Colors.white, 0.12)!, c, dark], stops: const [0, 0.45, 1], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.4), blurRadius: 20, offset: const Offset(0, 10))],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Stack(children: [
+          // Emblem art on the right
+          Positioned(right: -30, top: -30, child: Container(width: 190, height: 190, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.08)))),
+          Positioned(right: 14, top: 10, child: _GameEmblem(kind: kind)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(gameTitle[kind]!.toUpperCase(),
+                  style: T.t1.copyWith(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1.5, shadows: const [Shadow(color: Colors.black38, blurRadius: 8)])),
+              const SizedBox(height: 2),
+              Text(_blurb[kind]!, style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.85), fontSize: 13, fontWeight: FontWeight.w600)),
+              const Spacer(),
+              Row(children: [
+                Expanded(child: _bigBtn('Play friends', Icons.groups_rounded, c, () => playWithFriends(context, kind: kind).then((_) => _load()), solid: true)),
+                const SizedBox(width: 10),
+                Expanded(child: _bigBtn('Play vs AI', Icons.smart_toy_rounded, c, () => openGameSetup(context, kind).then((_) => _load()))),
+              ]),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _bigBtn(String label, IconData icon, Color c, VoidCallback onTap, {bool solid = false}) => Material(
+        color: solid ? Colors.white : Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(16),
+        elevation: solid ? 4 : 0,
+        shadowColor: Colors.black45,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            HapticFeedback.lightImpact();
+            onTap();
+          },
+          child: Container(
+            height: 52,
+            decoration: solid ? null : BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white38, width: 1.5)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 22, color: solid ? Color.lerp(c, Colors.black, 0.25) : Colors.white),
+              const SizedBox(width: 8),
+              Text(label, style: T.body.copyWith(fontWeight: FontWeight.w900, fontSize: 15, color: solid ? Color.lerp(c, Colors.black, 0.25) : Colors.white)),
+            ]),
+          ),
+        ),
+      );
+
+  // ignore: unused_element
   Widget _gameTile(String kind, {bool friends = false}) => Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
@@ -259,5 +356,93 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
       for (final r in rows.take(3)) LeaderRow(row: r, compact: true),
       if (mine != null && (mine['rank'] as num) > 3) ...[const Hr(), LeaderRow(row: mine, compact: true, me: true)],
     ]);
+  }
+}
+
+/// Big drawn emblem for each game card: a king, a die, a fanned hand, a ring of cards.
+class _GameEmblem extends StatelessWidget {
+  const _GameEmblem({required this.kind});
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget card(String face, double angle, Offset off) => Transform.translate(
+          offset: off,
+          child: Transform.rotate(
+            angle: angle,
+            child: Container(
+              decoration: const BoxDecoration(boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 4))]),
+              child: PlayingCard(face, width: 50, height: 72),
+            ),
+          ),
+        );
+    return SizedBox(
+      width: 130,
+      height: 96,
+      child: switch (kind) {
+        'CHESS' => Stack(alignment: Alignment.center, children: [
+            Transform.translate(offset: const Offset(-26, 10), child: PieceView('n', size: 64)),
+            Transform.translate(offset: const Offset(22, -4), child: PieceView('K', size: 86)),
+          ]),
+        'LUDO' => Stack(alignment: Alignment.center, children: [
+            for (final (i, col) in const [(0, Color(0xFFE5484D)), (1, Color(0xFF12A150)), (2, Color(0xFFF5B300)), (3, Color(0xFF2F6BFF))])
+              Transform.translate(
+                offset: Offset(-40.0 + i * 24, 18),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(colors: [Color.lerp(col, Colors.white, 0.5)!, col], center: const Alignment(-0.3, -0.4)),
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 2))],
+                  ),
+                ),
+              ),
+            Transform.translate(
+              offset: const Offset(18, -16),
+              child: Transform.rotate(
+                angle: -0.25,
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 5))],
+                  ),
+                  child: GridView.count(
+                    crossAxisCount: 3,
+                    padding: const EdgeInsets.all(7),
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      for (var i = 0; i < 9; i++)
+                        Center(child: [0, 2, 3, 5, 6, 8].contains(i) ? Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF1B1B1B), shape: BoxShape.circle)) : null),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        'CALLBREAK' => Stack(alignment: Alignment.center, children: [
+            card('KS', -0.35, const Offset(-30, 8)),
+            card('AS', 0, const Offset(0, 0)),
+            card('QS', 0.35, const Offset(30, 8)),
+          ]),
+        _ => Stack(alignment: Alignment.center, children: [
+            card('7H', -0.3, const Offset(-28, 6)),
+            card('8H', 0, const Offset(0, -2)),
+            card('9H', 0.3, const Offset(28, 6)),
+            Transform.translate(
+              offset: const Offset(44, -34),
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: const BoxDecoration(color: Color(0xFFFFC24B), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 6)]),
+                child: const Icon(Icons.favorite_rounded, size: 16, color: Colors.white),
+              ),
+            ),
+          ]),
+      },
+    );
   }
 }

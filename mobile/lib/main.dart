@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import 'core/app_update.dart';
 import 'core/calls.dart';
 import 'core/push.dart';
+import 'core/usage.dart';
 import 'core/review_prompt.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
@@ -59,6 +60,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Uri>? _links;
   AppLifecycleListener? _life;
+  late final _usage = UsageReporter(widget.session, router);
   static const _mainTabs = {'/explore', '/groups', '/home', '/money'};
 
   String get _path => router.routerDelegate.currentConfiguration.uri.path;
@@ -92,6 +94,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
       _maybeReview();
     });
     router.routerDelegate.addListener(_maybeReview);
+    _usage.start(); // screen use for the admin Insights page
     // Invite links: groupexpenses://join/FRI-4829 or https://groupexpenses.app/join/FRI-4829
     if (!kIsWeb) _links = AppLinks().uriLinkStream.listen((uri) {
       // ignore: avoid_print
@@ -165,6 +168,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
   @override
   void dispose() {
     _life?.dispose();
+    _usage.dispose();
     router.routerDelegate.removeListener(_maybeReview);
     ReviewPrompt.cancel();
     _links?.cancel();

@@ -23,6 +23,7 @@
     </nav>
     <nav sec:authorize="!hasRole('SMS_SENDER')">
       <a th:href="@{/admin}" th:classappend="${active == 'dashboard'} ? 'on'">Dashboard</a>
+      <a th:href="@{/admin/insights}" th:classappend="${active == 'insights'} ? 'on'">Insights</a>
       <div class="sep">Records</div>
       <a th:href="@{/admin/users}" th:classappend="${active == 'users'} ? 'on'">Users</a>
       <a th:href="@{/admin/groups}" th:classappend="${active == 'groups'} ? 'on'">Groups</a>
@@ -31,6 +32,8 @@
       <a th:href="@{/admin/community}" th:classappend="${active == 'community'} ? 'on'">Community</a>
       <a th:href="@{/admin/notifications}" th:classappend="${active == 'notifications'} ? 'on'">Notifications</a>
       <a th:href="@{/admin/website}" th:classappend="${active == 'website'} ? 'on'">Website</a>
+      <a th:href="@{/admin/inbox}" th:classappend="${active == 'inbox'} ? 'on'">Jhamgat inbox</a>
+      <a th:href="@{/admin/business}" th:classappend="${active == 'business'} ? 'on'">Business requests</a>
       <div class="sep">Problems</div>
       <a th:href="@{/admin/reports}" th:classappend="${active == 'reports'} ? 'on'">Reports
         <span class="count" th:if="${badgeReports != null and badgeReports > 0}" th:text="${badgeReports}">0</span></a>

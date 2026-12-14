@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 @RequiredArgsConstructor
 public class ChatSignals {
-    public static final long WAIT_MS = 25_000;
+    public static final long WAIT_MS = 20_000;
     static final long TYPING_MS = 6_000;
 
     private final MessageRepository messages;

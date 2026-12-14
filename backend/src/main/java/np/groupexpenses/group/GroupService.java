@@ -104,6 +104,7 @@ public class GroupService {
 
     public List<Map<String, Object>> list(Long userId) {
         List<Map<String, Object>> out = new ArrayList<>();
+        Map<Long, Long> unread = unreadByGroup(userId);
         for (Membership m : memberships.findByUserId(userId)) {
             if (m.getStatus() == Membership.Status.DENIED || m.getStatus() == Membership.Status.REMOVED && !hasOutstanding(m.getGroupId(), userId)) continue;
             if (m.getStatus() == Membership.Status.LEFT && !hasOutstanding(m.getGroupId(), userId)) continue;
@@ -123,13 +124,35 @@ public class GroupService {
                 v.putAll(money.totals(userId, money.load(List.of(g.getId()))));
                 last.filter(x -> !x.getCreatedAt().isBefore(m.getJoinedAt()))
                         .ifPresent(msg -> v.put("lastMessage", preview(msg, userId, g.isDirect())));
-                long lastRead = Math.max(read.map(ChatRead::getLastReadId).orElse(0L), cleared);
-                v.put("unreadCount", messages.countByGroupIdAndIdGreaterThanAndSenderIdNotAndCreatedAtAfterAndDeletedAtIsNull(
-                        g.getId(), lastRead, userId, m.getJoinedAt() == null ? java.time.Instant.EPOCH : m.getJoinedAt()));
+                v.put("unreadCount", unread.getOrDefault(g.getId(), 0L));
             }
             out.add(v);
         }
         out.sort(Comparator.comparing((Map<String, Object> v) -> String.valueOf(v.getOrDefault("lastActivityAt", ""))).reversed());
+        return out;
+    }
+
+    /**
+     * Messages I haven't seen yet across my chats, for the number on the Chats tab. Muted and archived chats don't
+     * count, the same way they don't buzz the phone.
+     */
+    public long unreadMessages(Long userId) {
+        Map<Long, Long> unread = unreadByGroup(userId);
+        if (unread.isEmpty()) return 0;
+        long n = 0;
+        for (Membership m : memberships.findByUserId(userId)) {
+            Long c = unread.get(m.getGroupId());
+            if (c == null || !m.isActive() || m.isMutedNow()) continue;
+            if (access.group(m.getGroupId()).getArchivedAt() != null) continue;
+            n += c;
+        }
+        return n;
+    }
+
+    /** Unseen messages per chat (one query for all chats). */
+    public Map<Long, Long> unreadByGroup(Long userId) {
+        Map<Long, Long> out = new HashMap<>();
+        for (Object[] row : messages.unreadByGroup(userId)) out.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
         return out;
     }
 

@@ -1,3 +1,4 @@
+import 'tones.dart';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -89,7 +90,8 @@ class ChatNotifications {
             m['me'] == true ? null : Person(name: '${m['s']}', key: 'u${m['k']}')),
     ];
     final quiet = d['channel'] == 'quiet' || silent;
-    final channelId = quiet ? 'quiet' : 'chat2';
+    await Tones.load(); // may run in the background, where nothing is loaded yet
+    final channelId = quiet ? 'quiet' : Tones.channel('chat2');
     final incoming = list.where((m) => m['me'] != true).length;
     final payload = jsonEncode({
       'category': 'MESSAGES',
@@ -112,7 +114,7 @@ class ChatNotifications {
           importance: quiet ? Importance.low : Importance.high,
           priority: quiet ? Priority.low : Priority.high,
           playSound: !quiet,
-          sound: quiet ? null : sound,
+          sound: quiet ? null : Tones.sound(),
           onlyAlertOnce: silent,
           icon: 'ic_notification',
           color: _accent,

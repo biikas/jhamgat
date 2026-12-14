@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Business requests', ~{::main}, 'business')}">
+<body>
+<main>
+  <div class="head"><div><h1>Business requests</h1>
+    <p class="muted">Businesses that asked to advertise from the app's "Own a business" page. Call them back and track the deal here.
+      <strong th:if="${newCount > 0}" th:text="|${newCount} new|">0 new</strong></p></div></div>
+  <form id="filters" class="filters" method="get" th:action="@{/admin/business}">
+    <input type="search" name="q" th:value="${q}" placeholder="Business, contact, phone or place" aria-label="Search">
+    <select name="status" data-autosubmit aria-label="Status">
+      <option value="open" th:selected="${status == 'open'}">Open</option>
+      <option value="all" th:selected="${status == 'all'}">All</option>
+      <option th:each="s : ${statuses}" th:value="${s}" th:text="${@fmt.label(s)}" th:selected="${status == s}">New</option>
+    </select>
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <div class="card flush">
+    <div class="table-wrap"><table>
+      <thead><tr><th>Reference</th><th>Received</th><th>Business</th><th>Type</th><th>Contact</th><th>Budget / month</th><th>Status</th></tr></thead>
+      <tbody>
+      <tr th:each="b : ${page.items}">
+        <td class="nowrap"><a th:href="@{/admin/business/{id}(id=${b.id})}" th:text="|BIZ-${1000 + b.id}|">BIZ-</a></td>
+        <td class="nowrap" th:text="${@fmt.ago(b.createdAt)}">–</td>
+        <td><strong th:text="${b.businessName}">Name</strong><br><span class="muted small" th:text="${b.location}">Place</span></td>
+        <td th:text="${@fmt.label(b.category)}">Cafe</td>
+        <td><span th:text="${b.contactName}">Name</span><br><span class="mono small" th:text="${b.contactPhone}">+977</span></td>
+        <td th:text="${@fmt.label(b.budget)}">Not sure</td>
+        <td><span th:replace="~{admin/parts :: badge(${b.status})}">New</span></td>
+      </tr>
+      <tr th:if="${page.items.isEmpty()}"><td colspan="7" class="empty">No requests yet.</td></tr>
+      </tbody>
+    </table></div>
+    <div th:replace="~{admin/parts :: pager(${page})}"></div>
+  </div>
+</main>
+</body>
+</html>

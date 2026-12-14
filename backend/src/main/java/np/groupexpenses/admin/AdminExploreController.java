@@ -40,6 +40,7 @@ public class AdminExploreController {
         model.addAttribute("mapsOn", places.enabled());
         model.addAttribute("modelName", assistant.model());
         model.addAttribute("googleCalls", places.calls());
+        model.addAttribute("googlePhotosToday", places.photosToday());
         model.addAttribute("periods", new Object[][]{period("Today", today), period("Last 7 days", week), period("Last 30 days", month)});
         model.addAttribute("recent", queries.findTop100ByOrderByIdDesc());
         return "admin/explore";

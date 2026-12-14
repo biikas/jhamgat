@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class GameController {
-    static final Set<String> KINDS = Set.of("CHESS", "LUDO", "CALLBREAK");
+    static final Set<String> KINDS = Set.of("CHESS", "LUDO", "CALLBREAK", "MARRIAGE");
     static final Set<String> BOT_LEVELS = Set.of("easy", "medium", "hard");
     static final ObjectMapper JSON = new ObjectMapper();
 
@@ -60,10 +60,11 @@ public class GameController {
     @Transactional
     public Map<String, Object> create(@Auth Long me, @PathVariable Long gid, @RequestBody Create in) {
         access.requireActive(gid, me);
-        if (in.kind() == null || !KINDS.contains(in.kind())) throw ApiException.bad("KIND", "Pick Chess, Ludo or Callbreak.");
+        if (in.kind() == null || !KINDS.contains(in.kind())) throw ApiException.bad("KIND", "Pick Chess, Ludo, Callbreak or Marriage.");
         List<Map<String, Object>> seats = in.seats() == null ? List.of() : in.seats();
         int need = switch (in.kind()) { case "CHESS" -> 2; case "CALLBREAK" -> 4; default -> -1; };
-        if (need > 0 ? seats.size() != need : seats.size() < 2 || seats.size() > 4) throw ApiException.bad("SEATS", "Wrong number of players.");
+        int most = "MARRIAGE".equals(in.kind()) ? 5 : 4;
+        if (need > 0 ? seats.size() != need : seats.size() < 2 || seats.size() > most) throw ApiException.bad("SEATS", "Wrong number of players.");
         List<Map<String, Object>> clean = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         boolean mine = false;
@@ -94,7 +95,7 @@ public class GameController {
         g.setStatus(waiting(clean) ? Game.Status.OPEN : Game.Status.ACTIVE);
         g = games.save(g);
         User u = users.findById(me).orElseThrow();
-        String name = switch (in.kind()) { case "CHESS" -> "♟️ Chess"; case "LUDO" -> "🎲 Ludo"; default -> "🃏 Callbreak"; };
+        String name = switch (in.kind()) { case "CHESS" -> "♟️ Chess"; case "LUDO" -> "🎲 Ludo"; case "MARRIAGE" -> "💍 Marriage"; default -> "🃏 Callbreak"; };
         Message m = new Message();
         m.setGroupId(gid);
         m.setSenderId(me);
@@ -216,7 +217,7 @@ public class GameController {
                 }
             }
             points.gameFinished(g.getId(), g.getKind(), humans, winners);
-            String game = switch (g.getKind()) { case "CHESS" -> "Chess"; case "LUDO" -> "Ludo"; default -> "Callbreak"; };
+            String game = switch (g.getKind()) { case "CHESS" -> "Chess"; case "LUDO" -> "Ludo"; case "MARRIAGE" -> "Marriage"; default -> "Callbreak"; };
             chat.system(g.getGroupId(), null, names.isEmpty() ? game + " ended in a draw 🤝" : String.join(" & ", names) + " won " + game + " 🏆",
                     winners.size() == 1 ? winners.iterator().next() : null);
         }

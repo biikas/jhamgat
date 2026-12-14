@@ -31,6 +31,9 @@ spring:
     serialization:
       write-dates-as-timestamps: false
 app:
+  official:
+    # The welcome message in everyone's Jhamgat chat. Off until its wording is approved.
+    welcome: ${OFFICIAL_WELCOME:false}
   session:
     idle-days: 30
   web:
@@ -57,9 +60,20 @@ app:
     google-key: ${GOOGLE_MAPS_API_KEY:}
     model: ${EXPLORE_MODEL:claude-haiku-5-5}
     signing-secret: ${EXPLORE_SIGNING_SECRET:}
-    daily-questions: ${EXPLORE_DAILY_QUESTIONS:40}
+    daily-questions: ${EXPLORE_DAILY_QUESTIONS:10}
     daily-browses: ${EXPLORE_DAILY_BROWSES:300}
     places-url: ${EXPLORE_PLACES_URL:https://places.googleapis.com/v1}
+    # Google bills each place photo (~US$0.007); the server fetches at most this many a day, then shows icons.
+    photo-daily-cap: ${EXPLORE_PHOTO_DAILY_CAP:100}
+  assistant:
+    # The Jhamgat assistant (reminders and remembered facts). Uses the same Claude key as Explore. Free; these are
+    # the limits per person, changeable in setenv.sh without a new app.
+    enabled: ${ASSISTANT_ENABLED:true}
+    model: ${ASSISTANT_MODEL:claude-haiku-5-5}
+    daily-messages: ${ASSISTANT_DAILY_MESSAGES:10}
+    max-reminders: ${ASSISTANT_MAX_REMINDERS:10}
+    max-memories: ${ASSISTANT_MAX_MEMORIES:30}
+    history-turns: ${ASSISTANT_HISTORY_TURNS:12}
   sms:
     sparrow:
       # Token from web.sparrowsms.com → Tokens; it only works from the whitelisted server IP. Empty = log only.

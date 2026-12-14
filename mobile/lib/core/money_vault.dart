@@ -9,6 +9,7 @@ class MoneyVault {
   static const _storage = FlutterSecureStorage();
   static const _overviewKey = 'money.overview';
   static const _draftKey = 'money.draft';
+  static const _notesKey = 'money.offlineNotes';
 
   static Future<void> saveOverview(int ownerId, Map overview) async {
     try {
@@ -55,8 +56,29 @@ class MoneyVault {
     } catch (_) {}
   }
 
+  /// Money noted while offline (Offline screen): amount text in rupees, kind EXPENSE/INCOME, what for, when.
+  /// Each becomes a pre-filled My Money entry once the phone is back online.
+  static Future<List<Map<String, dynamic>>> offlineNotes(int ownerId) async {
+    try {
+      final raw = await _storage.read(key: _notesKey);
+      if (raw == null) return [];
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      if (m['owner'] != ownerId) return [];
+      return [for (final n in (m['notes'] as List)) Map<String, dynamic>.from(n as Map)];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveOfflineNotes(int ownerId, List<Map<String, dynamic>> notes) async {
+    try {
+      await _storage.write(key: _notesKey, value: jsonEncode({'owner': ownerId, 'notes': notes}));
+    } catch (_) {}
+  }
+
   static Future<void> clear() async {
     try {
+      await _storage.delete(key: _notesKey);
       await _storage.delete(key: _overviewKey);
       await _storage.delete(key: _draftKey);
     } catch (_) {}

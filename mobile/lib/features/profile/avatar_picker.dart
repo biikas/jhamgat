@@ -8,6 +8,7 @@ import '../../core/platform.dart' as platform;
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../auth/auth_layout.dart';
 import '../expenses/receipt.dart' show pickAndCropImage;
 
 /// The avatar gallery, read from assets/avatars/index.txt ("group/key" per line), drawn by brand/avatars/make_avatars.py.
@@ -37,9 +38,9 @@ class AvatarPickerScreen extends StatefulWidget {
 }
 
 class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
-  static const _groups = [('people', 'People'), ('animals', 'Animals'), ('things', 'Food & places')];
+  static const _groups = [('himalaya', 'Himalaya'), ('heritage', 'Heritage'), ('abstract', 'Abstract')];
   List<(String, String)> all = const [];
-  String group = 'people';
+  String group = 'himalaya';
   String? selected; // avatar key
   String? photoPath; // own photo, cropped
   bool busy = false;
@@ -86,6 +87,20 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
     }
   }
 
+  Widget _source(IconData icon, String label, VoidCallback onTap) => OutlinedButton.icon(
+        onPressed: busy ? null : onTap,
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: C.text,
+          backgroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(50),
+          side: const BorderSide(color: C.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final me = context.watch<Session>().me ?? {};
@@ -103,11 +118,24 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
     return PopScope(
       canPop: !widget.required,
       child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: !widget.required,
-          title: Text(widget.required ? 'Your profile picture' : 'Change profile picture'),
-        ),
+        backgroundColor: Colors.white,
+        appBar: widget.required
+            ? null
+            : AppBar(backgroundColor: Colors.white, surfaceTintColor: Colors.white, title: const Text('Change profile picture')),
         body: CustomScrollView(slivers: [
+          if (widget.required)
+            const SliverSafeArea(bottom: false, sliver: SliverToBoxAdapter(child: AuthHeader(step: 4, canBack: false))),
+          if (widget.required)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Semantics(header: true, child: Text('Add your picture', style: T.hero.copyWith(fontSize: 30, height: 1.12, letterSpacing: -0.6))),
+                  const Gap(10),
+                  Text('Friends see it next to your name in chats, bills and posts.', style: T.body.copyWith(color: C.text2, fontSize: 15.5, height: 1.45)),
+                ]),
+              ),
+            ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -118,32 +146,28 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
                   child: Container(
                     key: ValueKey('$photoPath$selected'),
                     padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(shape: BoxShape.circle, gradient: C.brandGradient),
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
-                      child: preview,
-                    ),
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: chosen ? C.text : C.border, width: 1.5)),
+                    child: preview,
                   ),
                 ),
-                const Gap(12),
-                Text(widget.required ? 'Pick a photo or an avatar' : 'A photo or an avatar', style: T.t2),
-                const Gap(4),
-                Text('Friends see it next to your name in chats, bills and posts.', textAlign: TextAlign.center, style: T.cap),
-                const Gap(14),
-                Row(children: [
-                  Expanded(child: Btn('Camera', icon: Icons.photo_camera_rounded, kind: BtnKind.secondary, onPressed: busy ? null : () => _photo(true))),
-                  const SizedBox(width: 10),
-                  Expanded(child: Btn('Gallery', icon: Icons.photo_library_rounded, kind: BtnKind.secondary, onPressed: busy ? null : () => _photo(false))),
-                ]),
+                if (!widget.required) ...[
+                  const Gap(10),
+                  Text('Friends see it next to your name in chats, bills and posts.', textAlign: TextAlign.center, style: T.cap),
+                ],
                 const Gap(18),
                 Row(children: [
-                  Text('OR CHOOSE AN AVATAR', style: T.lab),
+                  Expanded(child: _source(Icons.photo_camera_outlined, 'Take a photo', () => _photo(true))),
+                  const SizedBox(width: 10),
+                  Expanded(child: _source(Icons.photo_library_outlined, 'From gallery', () => _photo(false))),
+                ]),
+                const Gap(22),
+                Row(children: [
+                  Text('Or choose an artwork', style: T.body.copyWith(fontWeight: FontWeight.w700, fontSize: 16)),
                   const Spacer(),
-                  Text('${all.length} avatars', style: T.cap.copyWith(fontSize: 12)),
+                  Text('${all.length}', style: T.cap.copyWith(fontSize: 12.5)),
                 ]),
                 const Gap(8),
-                Seg<String>(options: _groups, value: group, color: C.community, onChanged: (v) => setState(() => group = v)),
+                Seg<String>(options: _groups, value: group, color: C.text, onChanged: (v) => setState(() => group = v)),
               ]),
             ),
           ),
@@ -170,8 +194,7 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
                         padding: EdgeInsets.all(on ? 3 : 0),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: on ? C.community : Colors.transparent,
-                          boxShadow: on ? S.glow(C.community) : null,
+                          color: on ? C.text : Colors.transparent,
                         ),
                         child: Stack(children: [
                           Positioned.fill(child: ClipOval(child: Image.asset(AvatarGallery.asset(key), fit: BoxFit.cover, cacheWidth: 220))),
@@ -179,7 +202,7 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
                             const Positioned(
                               right: 0,
                               bottom: 0,
-                              child: CircleAvatar(radius: 11, backgroundColor: C.community, child: Icon(Icons.check_rounded, size: 15, color: Colors.white)),
+                              child: CircleAvatar(radius: 11, backgroundColor: C.text, child: Icon(Icons.check_rounded, size: 15, color: Colors.white)),
                             ),
                         ]),
                       ),
@@ -190,9 +213,12 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
             ),
           ),
         ]),
-        bottomNavigationBar: Footer(children: [
-          Btn(chosen ? 'Use this picture' : 'Choose a photo or avatar', busy: busy, onPressed: chosen && !busy ? _save : null),
-        ]),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+            child: AuthButton(chosen ? 'Use this picture' : 'Choose a photo or artwork', busy: busy, onPressed: chosen ? _save : null),
+          ),
+        ),
       ),
     );
   }

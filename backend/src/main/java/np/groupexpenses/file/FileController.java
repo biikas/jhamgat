@@ -51,7 +51,8 @@ public class FileController {
         StoredFile f = files.get(id);
         if (!canRead(userId, f)) throw ApiException.notFound("File");
         // Videos stream: the player asks for byte ranges and Spring answers 206 Partial Content.
-        if (f.getPurpose() == StoredFile.Purpose.POST_VIDEO || f.getPurpose() == StoredFile.Purpose.STORY_VIDEO) {
+        if (f.getPurpose() == StoredFile.Purpose.POST_VIDEO || f.getPurpose() == StoredFile.Purpose.STORY_VIDEO
+                || f.getPurpose() == StoredFile.Purpose.CHAT_VIDEO || f.getPurpose() == StoredFile.Purpose.CHAT_VOICE) {
             return ResponseEntity.ok().contentType(MediaType.parseMediaType(f.getContentType()))
                     .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(1)).cachePrivate()).body(files.resource(f));
         }
@@ -81,7 +82,7 @@ public class FileController {
             case POST_VIDEO -> community.canViewVideo(userId, f.getId());
             // Story photos and videos: the people it's shared with, until it expires.
             case STORY_IMAGE, STORY_VIDEO -> stories.canViewFile(userId, f.getId());
-            case CHAT_IMAGE -> messages.findByImageFileId(f.getId()).stream()
+            case CHAT_IMAGE, CHAT_VIDEO, CHAT_VOICE -> messages.findByImageFileId(f.getId()).stream()
                     .anyMatch(m -> access.membership(m.getGroupId(), userId)
                             .filter(x -> x.isActive() && !m.getCreatedAt().isBefore(x.getJoinedAt())).isPresent());
         };

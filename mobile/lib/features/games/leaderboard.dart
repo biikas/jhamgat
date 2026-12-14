@@ -130,6 +130,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           for (final (a, b) in [
                             ('Win a game with friends', '+50'),
                             ('Win a Callbreak table', '+60'),
+                            ('Win a Marriage table', '+50'),
                             ('Play a game with friends', '+10'),
                             ('Beat the computer (Easy / Medium / Hard)', '+10 / 20 / 40'),
                             ('Open Games each day (streak)', '+10'),

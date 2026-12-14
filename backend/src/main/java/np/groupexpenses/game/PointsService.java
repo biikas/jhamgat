@@ -26,6 +26,7 @@ public class PointsService {
     static final int MAX_AI_WINS_A_DAY = 10;
     static final int MAX_GAME_WINS_A_DAY = 10;
     static final int MAX_REPLAYS_A_DAY = 10;
+    static final int MAX_LEVELS_A_DAY = 30;
 
     private final PointsRepository points;
     private final UserRepository users;
@@ -187,14 +188,17 @@ public class PointsService {
         add(u.getId(), pts, "AI_WIN", game + ":" + level);
     }
 
-    /** A Teer level cleared. The next trek level moves the trek on; replays earn a little, a few times a day. */
+    /**
+     * A word-puzzle (Akshar) level cleared. The next level moves progress on (trekLevel); the first
+     * MAX_LEVELS_A_DAY new levels a day earn points, later ones still count. Replays earn a little, a few times a day.
+     */
     @Transactional
     public Map<String, Object> level(User u, int level, int stars) {
         stars = Math.max(1, Math.min(3, stars));
         int pts;
         if (level == u.getTrekLevel()) {
-            pts = 30 + 10 * stars;
-            add(u.getId(), pts, "LEVEL", String.valueOf(level));
+            pts = countToday(u.getId(), "LEVEL") < MAX_LEVELS_A_DAY ? 10 + 5 * stars : 0;
+            if (pts > 0) add(u.getId(), pts, "LEVEL", String.valueOf(level));
             u.setTrekLevel(level + 1);
             users.save(u);
         } else if (level < u.getTrekLevel() && level >= 1 && countToday(u.getId(), "LEVEL_REPLAY") < MAX_REPLAYS_A_DAY) {
@@ -282,10 +286,17 @@ public class PointsService {
         List<Map<String, Object>> out = new ArrayList<>();
         int myRank = 0;
         long mine = earned.getOrDefault(me, 0L);
+        // Equal points share a rank (1, 2, 2, 4), so a tie never looks like a loss.
+        int rank = 0;
+        long prev = Long.MIN_VALUE;
         for (int i = 0; i < rows.size(); i++) {
             var e = rows.get(i);
-            if (e.getKey().equals(me)) myRank = i + 1;
-            if (i < 50) out.add(row(i + 1, people.get(e.getKey()), e.getValue()));
+            if (e.getValue() != prev) {
+                rank = i + 1;
+                prev = e.getValue();
+            }
+            if (e.getKey().equals(me)) myRank = rank;
+            if (i < 50) out.add(row(rank, people.get(e.getKey()), e.getValue()));
         }
         if (myRank == 0) myRank = rows.size() + 1;
         Map<String, Object> res = new LinkedHashMap<>();

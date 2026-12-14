@@ -31,9 +31,41 @@ public class PushService {
             CH_COMMUNITY = "community2", CH_QUIET = "quiet", CH_NEWS = "news";
     public static final String SOUND = "jhamgat_soft";
 
+    /** Notification sounds people can choose in the app; each has its own set of Android channels. */
+    public static final java.util.Set<String> TONES = java.util.Set.of("system", "bowl", "bansuri", "marimba", "chime", "bubble", "ting");
+
+    /**
+     * The message as this device should get it: its chosen sound's channel ("money2_bowl") and sound file. Devices with
+     * no choice (and older apps) get the message unchanged. Quiet-hours messages stay silent.
+     */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> forDevice(Map<String, Object> msg, String tone) {
+        if (tone == null || !TONES.contains(tone)) return msg;
+        Map<String, Object> copy = new LinkedHashMap<>(msg);
+        Object a = msg.get("android");
+        if (a instanceof Map<?, ?> am && am.get("notification") instanceof Map<?, ?> nm) {
+            Map<String, Object> n = new LinkedHashMap<>((Map<String, Object>) nm);
+            Object ch = n.get("channel_id");
+            if (ch != null && !CH_QUIET.equals(ch)) {
+                n.put("channel_id", ch + "_" + tone);
+                n.put("sound", "system".equals(tone) ? "default" : "jhamgat_" + tone);
+            }
+            Map<String, Object> android = new LinkedHashMap<>((Map<String, Object>) am);
+            android.put("notification", n);
+            copy.put("android", android);
+        }
+        if (msg.get("data") instanceof Map<?, ?> dm && dm.get("channel") != null && !CH_QUIET.equals(dm.get("channel"))) {
+            Map<String, Object> data = new LinkedHashMap<>((Map<String, Object>) dm);
+            data.put("channel", data.get("channel") + "_" + tone);
+            copy.put("data", data);
+        }
+        return copy;
+    }
+
     private final FcmSender fcm;
     private final PushTokenRepository tokens;
     private final UserRepository users;
+    private final np.groupexpenses.insights.UninstallRecorder uninstalls;
     private final ZoneId zone;
     private final ExecutorService pool = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "push-sender");
@@ -41,10 +73,12 @@ public class PushService {
         return t;
     });
 
-    public PushService(FcmSender fcm, PushTokenRepository tokens, UserRepository users, @Value("${app.admin.zone:Asia/Kathmandu}") String zone) {
+    public PushService(FcmSender fcm, PushTokenRepository tokens, UserRepository users,
+                       np.groupexpenses.insights.UninstallRecorder uninstalls, @Value("${app.admin.zone:Asia/Kathmandu}") String zone) {
         this.fcm = fcm;
         this.tokens = tokens;
         this.users = users;
+        this.uninstalls = uninstalls;
         this.zone = ZoneId.of(zone);
     }
 
@@ -94,13 +128,13 @@ public class PushService {
         for (PushToken t : tokens.findByUserId(userId)) {
             FcmSender.Result r;
             try {
-                r = sendWithRetry(t.getToken(), msg);
+                r = sendWithRetry(t.getToken(), forDevice(msg, t.getTone()));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
             }
             if (r == FcmSender.Result.SENT) ok++;
-            if (r == FcmSender.Result.UNREGISTERED) tokens.deleteByToken(t.getToken());
+            if (r == FcmSender.Result.UNREGISTERED) uninstalls.gone(t);
         }
         return ok;
     }
@@ -148,7 +182,7 @@ public class PushService {
             for (PushToken t : list) {
                 FcmSender.Result r = sendWithRetry(t.getToken(), msg);
                 log.info("push {}: user {} CHAT group {} message {}", r, recipientId, groupId, messageId);
-                if (r == FcmSender.Result.UNREGISTERED) tokens.deleteByToken(t.getToken());
+                if (r == FcmSender.Result.UNREGISTERED) uninstalls.gone(t);
             }
         } catch (Exception e) {
             log.warn("Chat push failed for user {}: {}", recipientId, e.getMessage());
@@ -171,7 +205,7 @@ public class PushService {
                 for (PushToken t : tokens.findByUserId(recipientId)) {
                     FcmSender.Result r = sendWithRetry(t.getToken(), msg);
                     log.info("push {}: user {} {} call {}", r, recipientId, d.get("kind"), d.get("callId"));
-                    if (r == FcmSender.Result.UNREGISTERED) tokens.deleteByToken(t.getToken());
+                    if (r == FcmSender.Result.UNREGISTERED) uninstalls.gone(t);
                 }
             } catch (Exception e) {
                 log.warn("Call push failed for user {}: {}", recipientId, e.getMessage());
@@ -206,9 +240,9 @@ public class PushService {
             }
             Map<String, Object> msg = message(u, s);
             for (PushToken t : list) {
-                FcmSender.Result r = sendWithRetry(t.getToken(), msg);
+                FcmSender.Result r = sendWithRetry(t.getToken(), forDevice(msg, t.getTone()));
                 log.info("push {}: user {} {} activity {}", r, s.userId(), s.type(), s.id());
-                if (r == FcmSender.Result.UNREGISTERED) tokens.deleteByToken(t.getToken()); // app uninstalled or token rotated
+                if (r == FcmSender.Result.UNREGISTERED) uninstalls.gone(t); // app uninstalled or token rotated
             }
         } catch (Exception e) {
             log.warn("Push delivery failed for activity {}: {}", s.id(), e.getMessage());

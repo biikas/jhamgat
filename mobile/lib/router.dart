@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/session.dart';
+import 'features/offline/offline.dart';
+import 'features/assistant/assistant.dart';
+import 'features/profile/security.dart';
+import 'features/profile/business.dart';
+import 'features/chats/person.dart';
 import 'features/games/hub.dart';
 import 'features/games/online.dart';
 import 'features/activity/activity.dart';
@@ -85,7 +90,7 @@ GoRouter buildRouter(Session session) {
     routes: [
       GoRoute(path: '/welcome', builder: (c, s) => const WelcomeScreen()),
       GoRoute(path: '/login/phone', builder: (c, s) => PhoneScreen(intent: s.uri.queryParameters['intent'])),
-      GoRoute(path: '/login/otp', builder: (c, s) => OtpScreen(phone: s.uri.queryParameters['phone'] ?? '', devCode: s.uri.queryParameters['dev'])),
+      GoRoute(path: '/login/otp', builder: (c, s) => OtpScreen(phone: s.uri.queryParameters['phone'] ?? '', devCode: s.uri.queryParameters['dev'], resendsLeft: int.tryParse(s.uri.queryParameters['left'] ?? ''))),
       GoRoute(path: '/recovery', builder: (c, s) => const RecoveryScreen()),
       GoRoute(path: '/setup/profile', builder: (c, s) => const ProfileSetupScreen()),
       GoRoute(path: '/setup/permissions', builder: (c, s) => const PermissionScreen()),
@@ -113,6 +118,7 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/dashboard', redirect: (c, s) => '/money'),
       GoRoute(path: '/activity', builder: (c, s) => const ActivityScreen()),
       GoRoute(path: '/games', builder: (c, s) => const GamesHubScreen()),
+      GoRoute(path: '/offline', builder: (c, s) => const OfflineScreen()),
       GoRoute(path: '/games/:id', builder: (c, s) => OnlineGameScreen(gameId: _id(s))),
       GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen()),
       GoRoute(path: '/community', redirect: (c, s) => '/home'),
@@ -121,8 +127,11 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/explore/place/:id', builder: (c, s) => PlaceScreen(placeId: s.pathParameters['id']!, preview: s.extra as Map?)),
       GoRoute(path: '/groups-new', builder: (c, s) => const GroupFormScreen()),
       GoRoute(path: '/chats/new', builder: (c, s) => const NewChatScreen()),
+      GoRoute(path: '/assistant', builder: (c, s) => const AssistantScreen()),
       GoRoute(path: '/chats/new-group', builder: (c, s) => const NewGroupScreen()),
       GoRoute(path: '/calls/new', builder: (c, s) => const NewCallScreen()),
+      GoRoute(path: '/profile/business', builder: (c, s) => const BusinessScreen()),
+      GoRoute(path: '/people/:id', builder: (c, s) => PersonScreen(userId: _id(s))),
       GoRoute(path: '/groups/:id', builder: (c, s) => GroupScreen(groupId: _id(s), initialTab: s.uri.queryParameters['tab'])),
       GoRoute(path: '/groups/:id/edit', builder: (c, s) => GroupFormScreen(groupId: _id(s))),
       GoRoute(path: '/groups/:id/invite', builder: (c, s) => InviteScreen(groupId: _id(s), fromCreate: s.uri.queryParameters['new'] == '1')),
@@ -173,6 +182,7 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/receiving/:id/edit', builder: (c, s) => ReceivingFormScreen(replaceId: _id(s))),
       GoRoute(path: '/profile/notifications', builder: (c, s) => const NotificationsScreen()),
       GoRoute(path: '/profile/privacy', builder: (c, s) => const PrivacyScreen()),
+      GoRoute(path: '/profile/security', builder: (c, s) => const SecurityScreen()),
       GoRoute(path: '/profile/sessions', builder: (c, s) => const SessionsScreen()),
       GoRoute(path: '/linked-devices', builder: (c, s) => const LinkedDevicesScreen()),
       GoRoute(path: '/linked-devices/scan', builder: (c, s) => const LinkScanScreen()),

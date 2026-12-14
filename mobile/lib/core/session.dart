@@ -24,6 +24,9 @@ class Session extends ChangeNotifier {
 
   int waitingCount = 0;
   int unreadCount = 0;
+
+  /// Messages not seen yet across chats (muted and archived chats left out): the number on the Chats tab.
+  int unreadMessages = 0;
   Timer? _poll;
   AppLifecycleListener? _lifecycle;
 
@@ -109,6 +112,7 @@ class Session extends ChangeNotifier {
     me = null;
     waitingCount = 0;
     unreadCount = 0;
+    unreadMessages = 0;
     _latestId = -1;
     _latestAt = '';
     incoming.value = null;
@@ -161,11 +165,12 @@ class Session extends ChangeNotifier {
       final a = await api.get('/api/activity/pulse');
       final w = (a['waitingCount'] as num).toInt();
       final u = (a['unreadCount'] as num).toInt();
+      final um = (a['unreadMessages'] as num?)?.toInt() ?? 0;
       final latest = (a['latestId'] as num).toInt();
       final latestAt = (a['latestAt'] ?? '').toString();
       final first = _latestId < 0;
       final isNew = !first && latest > _latestId;
-      final changed = isNew || (!first && latestAt != _latestAt) || w != waitingCount || u != unreadCount;
+      final changed = isNew || (!first && latestAt != _latestAt) || w != waitingCount || u != unreadCount || um != unreadMessages;
       _latestId = latest;
       _latestAt = latestAt;
       if (isNew && a['latest'] != null) incoming.value = Map.from(a['latest']);
@@ -173,6 +178,7 @@ class Session extends ChangeNotifier {
       if (changed) {
         waitingCount = w;
         unreadCount = u;
+        unreadMessages = um;
         if (!first) changeTick++;
         notifyListeners();
       }

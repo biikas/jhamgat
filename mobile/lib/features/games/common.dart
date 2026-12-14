@@ -375,26 +375,30 @@ class PlayerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: Colors.white,
+          gradient: LinearGradient(colors: active ? const [Color(0xFF3A3630), Color(0xFF2A2723)] : const [Color(0xFF2A2825), Color(0xFF23211F)]),
           borderRadius: BorderRadius.circular(16),
-          boxShadow: S.card,
-          border: Border.all(color: active ? C.accent : Colors.transparent, width: 2),
+          border: Border.all(color: active ? const Color(0xFFE7C27D) : Colors.white10, width: active ? 2 : 1),
+          boxShadow: active ? [BoxShadow(color: const Color(0xFFE7C27D).withValues(alpha: 0.25), blurRadius: 14)] : null,
         ),
         child: Row(children: [
-          SeatAvatar(seat, size: 38, me: me),
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: active ? const Color(0xFFE7C27D) : Colors.white24, width: 2)),
+            child: SeatAvatar(seat, size: 38, me: me),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
-                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w800))),
+                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w800, color: Colors.white))),
                 if (seat.isBot) ...[
                   const SizedBox(width: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: C.neutralBg, borderRadius: BorderRadius.circular(6)),
-                    child: Text('COMPUTER · ${levelLabel[seat.bot]?.toUpperCase() ?? ''}', style: T.lab.copyWith(fontSize: 9.5, letterSpacing: 0.4)),
+                    decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(6)),
+                    child: Text('COMPUTER · ${levelLabel[seat.bot]?.toUpperCase() ?? ''}', style: T.lab.copyWith(fontSize: 9.5, letterSpacing: 0.4, color: Colors.white70)),
                   ),
                 ],
               ]),

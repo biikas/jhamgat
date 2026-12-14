@@ -27,6 +27,7 @@ import java.util.*;
 @RequestMapping("/api/me")
 public class MeController {
     private final UserRepository users;
+    private final np.groupexpenses.official.OfficialThreads official;
     private final OtpService otp;
     private final AuthSessionRepository sessions;
     private final MembershipRepository memberships;
@@ -43,7 +44,8 @@ public class MeController {
                         ReceivingProfileRepository profiles, @Lazy MoneyService money, GroupAccess access,
                         @Lazy np.groupexpenses.payment.PaymentRepos.ClaimRepository claims, FileService files,
                         np.groupexpenses.push.PushTokenRepository pushTokens, @Lazy np.groupexpenses.personal.OverviewService myMoney,
-                        @Lazy np.groupexpenses.story.StoryService stories) {
+                        @Lazy np.groupexpenses.story.StoryService stories, @Lazy np.groupexpenses.official.OfficialThreads official) {
+        this.official = official;
         this.stories = stories;
         this.pushTokens = pushTokens;
         this.myMoney = myMoney;
@@ -96,7 +98,10 @@ public class MeController {
             u.setDisplayName(n);
         }
         if (Boolean.TRUE.equals(in.acceptTerms()) && u.getTermsAcceptedAt() == null) u.setTermsAcceptedAt(Instant.now());
-        return view(users.save(u));
+        Map<String, Object> out = view(users.save(u));
+        // New on Jhamgat: open their chat with the Jhamgat account with a greeting.
+        if (u.getDisplayName() != null) official.ensure(userId);
+        return out;
     }
 
     /** Sets the profile photo to an image the user uploaded with purpose AVATAR. */

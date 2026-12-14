@@ -16,6 +16,11 @@ public class LegalPagesController {
         return "forward:/legal/terms.html";
     }
 
+    @GetMapping({"/child-safety", "/child-safety-standards"})
+    public String childSafety() {
+        return "forward:/legal/child-safety.html";
+    }
+
     @GetMapping({"/delete-account", "/account-deletion"})
     public String deleteAccount() {
         return "forward:/legal/delete-account.html";

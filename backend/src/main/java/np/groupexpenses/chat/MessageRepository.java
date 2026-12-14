@@ -8,6 +8,22 @@ import java.util.Optional;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
     /** Unread for a member: newer than their read marker, from someone else, sent after they joined. */
+    /**
+     * Unseen messages per chat for one person, in one query: after their read point (or "Delete chat" point), since
+     * they joined, from someone else, not deleted. Rows are [groupId, count]; chats with none are left out.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+            select m.groupId, count(m) from Message m
+              join Membership mem on mem.groupId = m.groupId and mem.userId = ?1
+              left join ChatRead r on r.groupId = m.groupId and r.userId = ?1
+            where m.senderId <> ?1 and m.deletedAt is null
+              and (mem.joinedAt is null or m.createdAt > mem.joinedAt)
+              and m.id > coalesce(r.lastReadId, 0) and m.id > coalesce(r.clearedUpTo, 0)
+            group by m.groupId""")
+    List<Object[]> unreadByGroup(Long userId);
+
+    List<Message> findTop100ByGroupIdAndIdGreaterThanAndCreatedAtAfterOrderByIdDesc(Long groupId, Long afterId, java.time.Instant joinedAt);
+
     long countByGroupIdAndIdGreaterThanAndSenderIdNotAndCreatedAtAfterAndDeletedAtIsNull(Long groupId, Long afterId, Long senderId, java.time.Instant joinedAt);
 
     List<Message> findTop100ByGroupIdAndCreatedAtAfterOrderByIdDesc(Long groupId, Instant after);

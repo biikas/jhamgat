@@ -273,10 +273,14 @@ class _ChessScreenState extends State<ChessScreen> {
     final me = meAsUser(context);
     final check = inCheck(p) && h.state['end'] == null;
     return Scaffold(
+      backgroundColor: const Color(0xFF1B1A18),
       appBar: AppBar(
+        backgroundColor: const Color(0xFF1B1A18),
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Chess', style: T.t2),
-          Text(_subtitle(), style: T.cap.copyWith(fontSize: 12)),
+          Text('Chess', style: T.t2.copyWith(color: Colors.white)),
+          Text(_subtitle(), style: T.cap.copyWith(fontSize: 12, color: Colors.white54)),
         ]),
         actions: [
           IconButton(tooltip: 'Turn the board', onPressed: () => setState(() => flipped = !flipped), icon: const Icon(Icons.swap_vert_rounded)),
@@ -305,7 +309,7 @@ class _ChessScreenState extends State<ChessScreen> {
             Center(
               child: Text(
                 thinking ? '${h.seatName(p.white ? 0 : 1)} is thinking…' : myTurn ? (check ? 'Check! Your move' : 'Your move') : 'Waiting for ${h.seatName(p.white ? 0 : 1)}…',
-                style: T.cap.copyWith(fontWeight: FontWeight.w700, color: myTurn ? C.accent : C.text2),
+                style: T.cap.copyWith(fontWeight: FontWeight.w800, fontSize: 13.5, color: myTurn ? const Color(0xFFE7C27D) : Colors.white54),
               ),
             ),
           ],
@@ -347,7 +351,7 @@ class _ChessScreenState extends State<ChessScreen> {
       label: h.seatName(seat),
       active: turn,
       detail: captured.isEmpty
-          ? Text(seat == 0 ? 'White' : 'Black', style: T.cap.copyWith(fontSize: 12))
+          ? Text(seat == 0 ? 'White' : 'Black', style: T.cap.copyWith(fontSize: 12, color: Colors.white54))
           : SizedBox(
               height: 18,
               child: Row(children: [for (final c in captured) PieceView(c, size: 17)]),
@@ -356,9 +360,9 @@ class _ChessScreenState extends State<ChessScreen> {
           ? null
           : Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: turn ? C.text : C.neutralBg, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(color: turn ? Colors.white : const Color(0xFF3A3834), borderRadius: BorderRadius.circular(10)),
               child: Text(fmtClock(rem),
-                  style: T.amt.copyWith(fontSize: 16, color: turn ? Colors.white : C.text, fontWeight: FontWeight.w800)),
+                  style: T.amt.copyWith(fontSize: 18, color: turn ? const Color(0xFF1B1A18) : Colors.white54, fontWeight: FontWeight.w900)),
             ),
     );
   }
@@ -392,8 +396,8 @@ class _ChessScreenState extends State<ChessScreen> {
               padding: const EdgeInsets.only(left: 6),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-                child: Text('${n + 1}. $w $b', style: T.cap.copyWith(fontSize: 12.5, color: C.text, fontWeight: FontWeight.w600)),
+                decoration: BoxDecoration(color: i == 0 ? const Color(0xFF3A3834) : const Color(0xFF2A2825), borderRadius: BorderRadius.circular(8)),
+                child: Text('${n + 1}. $w $b', style: T.cap.copyWith(fontSize: 12.5, color: i == 0 ? Colors.white : Colors.white60, fontWeight: FontWeight.w700)),
               ),
             );
           },
