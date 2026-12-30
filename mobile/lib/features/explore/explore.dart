@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import '../home/today.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -13,10 +15,13 @@ import '../../core/location.dart';
 import '../../core/theme.dart';
 import '../../core/top_bar.dart';
 import '../../core/widgets.dart';
+import '../../core/ads.dart';
 import '../../core/device.dart';
 import '../auth/primer.dart';
 import 'destinations.dart';
 import 'places_ui.dart';
+import 'weather_sky.dart';
+import 'weekend.dart';
 
 /// Explore: find any place by asking in plain words ("best thakali near me", "ATM open now") or by tapping a
 /// category. Claude searches Google Maps and explains its pick; categories and filters search Google directly.
@@ -34,15 +39,18 @@ class ExploreScreen extends StatefulWidget {
 enum _Mode { home, chat, browse }
 
 class _Msg {
-  _Msg.user(this.text) : role = 'user', title = null, places = const [], suggestions = const [], failed = false;
-  _Msg.guide(this.text, {this.title, this.places = const [], this.suggestions = const []}) : role = 'assistant', failed = false;
-  _Msg.error(this.text) : role = 'error', title = null, places = const [], suggestions = const [], failed = true;
+  _Msg.user(this.text) : role = 'user', title = null, places = const [], suggestions = const [], failed = false, retry = false;
+  _Msg.guide(this.text, {this.title, this.places = const [], this.suggestions = const []}) : role = 'assistant', failed = false, retry = false;
+  _Msg.error(this.text, {this.retry = true}) : role = 'error', title = null, places = const [], suggestions = const [], failed = true;
   final String role;
   final String text;
   final String? title;
   final List<Map> places;
   final List<String> suggestions;
   final bool failed;
+
+  /// Whether "Try again" can help (not after the daily limit: that only resets tomorrow).
+  final bool retry;
 }
 
 class _Cat {
@@ -131,14 +139,6 @@ const _cats = [
   _Cat('Gym', 'gym', Icons.fitness_center_rounded, Color(0xFF3A4255)),
 ];
 
-const _ideas = [
-  'Best thakali near me',
-  'A quiet café to work from',
-  'ATM open now',
-  'Restaurant for 8 friends, not too expensive',
-  'Pharmacy open late',
-  'Momo places with parking',
-];
 
 class _ExploreScreenState extends State<ExploreScreen> {
   final input = TextEditingController();
@@ -148,6 +148,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Map? status;
   Object? statusError;
   Position? pos;
+  /// The weather where you are (MET Norway via our server); null without location or when unavailable.
+  Map? weather;
   bool locating = false;
   String? locProblem;
   List<String> recent = [];
@@ -290,13 +292,50 @@ class _ExploreScreenState extends State<ExploreScreen> {
       pos = p;
       locating = false;
       locProblem = p == null ? Here.problem : null;
+      if (p == null) weather = null;
     });
+    if (p != null) _loadWeather(p);
+  }
+
+  Future<void> _loadWeather(Position p) async {
+    try {
+      final r = await apiOf(context).get('/api/explore/weather', {'lat': p.latitude.toStringAsFixed(2), 'lng': p.longitude.toStringAsFixed(2)}) as Map;
+      if (mounted) setState(() => weather = r['weather'] as Map?);
+    } catch (_) {
+      // Older server or no network: the painting without weather.
+    }
   }
 
   bool get _enabled => status?['enabled'] == true;
   bool get _ai => status?['ai'] == true;
 
   // ---- Asking (Claude) ----
+
+  /// Out of questions: an optional short ad for one more (up to 3 a day, only when ads are on).
+  Widget _extraQuestion() {
+    final left = (status?['adRewardsLeft'] as num?)?.toInt() ?? 0;
+    if (left <= 0 || !Ads.supported) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+        label: Text('Watch a short ad for 1 more question'),
+        onPressed: () async {
+          final r = await Ads.extraQuestion(context);
+          if (!mounted) return;
+          if (r == null) {
+            toast(context, 'No ad right now. Try again in a little while.');
+            return;
+          }
+          setState(() {
+            status = r;
+            questionsLeft = (r['questionsLeft'] as num?)?.toInt() ?? questionsLeft;
+          });
+          toast(context, 'You have 1 more question today.');
+        },
+      ),
+    );
+  }
 
   Future<void> _ask(String text) async {
     final q = text.trim();
@@ -340,7 +379,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => msgs.add(_Msg.error(e is ApiError ? e.message : 'Something went wrong. Try again.')));
+      setState(() => msgs.add(_Msg.error(e is ApiError ? e.message : 'Something went wrong. Try again.', retry: !(e is ApiError && e.code == 'EXPLORE_LIMIT'))));
     } finally {
       if (mounted) setState(() => asking = false);
       _scrollDown();
@@ -465,12 +504,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
             : status == null
                 ? const Skeleton(count: 3)
                 : !_enabled
-                    ? const EmptyState(
-                        icon: Icons.auto_awesome_rounded,
-                        color: exploreColor,
-                        title: 'Explore is coming soon',
-                        body: 'Soon you\'ll be able to find restaurants, ATMs, hospitals and more near you, just by asking.',
-                      )
+                    // Place search is off (no keys, or turned off in Admin): the tab still has today's things to do.
+                    ? ListView(padding: const EdgeInsets.only(bottom: 24), children: const [TodayOnJhamgat(showFriends: true)])
                     : SafeArea(
                         top: false,
                         child: Column(children: [
@@ -508,7 +543,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.border)),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.border)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 120, child: LocationArt()),
         Padding(
@@ -543,12 +578,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   /// The first upcoming plan, or the most recent one still being settled.
   Map? get _continuePlan => nextPlan;
 
-  void _addToQuestion(String t) {
-    final cur = input.text.trim();
-    input.text = cur.isEmpty ? t : '$cur, ${t.toLowerCase()}';
-    input.selection = TextSelection.collapsed(offset: input.text.length);
-    focus.requestFocus();
-  }
 
   /// Voice: the phone's speech recogniser, then the question is sent as if typed.
   Future<void> _voice(void Function() send) async {
@@ -584,7 +613,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _segment() => Container(
         margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
         padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: const Color(0xFFE9ECF4), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: C.lt(0xFFE9ECF4), borderRadius: BorderRadius.circular(14)),
         child: Row(children: [
           for (final (i, label) in [(0, 'Discover'), (1, 'Ask Jhamgat')])
             Expanded(
@@ -606,7 +635,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   curve: Curves.easeOut,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
-                    color: (i == 1) == (mode == _Mode.chat) ? Colors.white : Colors.transparent,
+                    color: (i == 1) == (mode == _Mode.chat) ? C.raised : Colors.transparent,
                     borderRadius: BorderRadius.circular(11),
                     boxShadow: (i == 1) == (mode == _Mode.chat) ? const [BoxShadow(color: Color(0x1A101828), blurRadius: 3, offset: Offset(0, 1))] : null,
                   ),
@@ -629,98 +658,166 @@ class _ExploreScreenState extends State<ExploreScreen> {
       padding: const EdgeInsets.only(bottom: 16),
       children: staggered([
         if (_ai) _segment(),
-        // Where shall we go? — a bright header with where you are, then the question box.
-        _Card(
-          padding: EdgeInsets.zero,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _WhereHeader(area: _area?.name, locating: locating, located: pos != null),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(
-              controller: input,
-              focusNode: focus,
-              enabled: !asking,
-              minLines: 1,
-              maxLines: 3,
-              maxLength: 500,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _submit(),
-              style: T.body,
-              decoration: InputDecoration(
-                hintText: _ai ? 'Momo for 4 under NPR 800 near ${_area?.name ?? 'me'}…' : 'Search, e.g. "momo near ${_area?.name ?? 'me'}"',
-                hintMaxLines: 1,
-                hintStyle: T.body.copyWith(color: const Color(0xFF8A93A6)),
-                counterText: '',
-                isDense: true,
-                filled: true,
-                fillColor: C.bg,
-                prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF8A93A6)),
-                suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: input,
-                  builder: (_, v, _) => v.text.trim().isEmpty && Device.supported
-                      ? _mic(_submit)
-                      : AnimatedScale(
-                    scale: v.text.trim().isEmpty ? 0 : 1,
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutBack,
-                    child: Padding(
-                      padding: const EdgeInsets.all(5),
-                      child: Material(
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: Ink(
-                          decoration: const BoxDecoration(color: exploreColor, shape: BoxShape.circle),
+        // Where shall we go? A painted scene for the time of day, the question, and the search box sitting on its edge.
+        WhereHero(
+          name: sessionOf(context).firstName,
+          area: _area?.name,
+          locating: locating,
+          located: pos != null,
+          weather: pos == null ? null : weather,
+          search: TextField(
+            controller: input,
+            focusNode: focus,
+            enabled: !asking,
+            minLines: 1,
+            maxLines: 3,
+            maxLength: 500,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _submit(),
+            // A hardware Enter (tablet keyboards, Chromebooks) searches instead of starting a new line.
+            onChanged: (v) {
+              if (!v.contains('\n')) return;
+              input.value = TextEditingValue(text: v.replaceAll('\n', ' ').trim(), selection: TextSelection.collapsed(offset: v.replaceAll('\n', ' ').trim().length));
+              if (input.text.isNotEmpty) _submit();
+            },
+            style: T.body.copyWith(fontSize: 15.5),
+            decoration: InputDecoration(
+              // The hint types itself out, one idea after another, like someone asking.
+              hint: TypingHint(
+                key: ValueKey(_ai),
+                focus: focus,
+                prompts: _ai ? _aiPrompts : _searchPrompts,
+                style: T.body.copyWith(color: const Color(0xFF9097A6), fontSize: 15.5),
+              ),
+              counterText: '',
+              filled: true,
+              fillColor: C.raised,
+              prefixIcon: Icon(Icons.search_rounded, color: C.text, size: 22),
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: input,
+                builder: (_, v, _) => v.text.trim().isEmpty
+                    ? (Device.supported
+                        ? IconButton(tooltip: 'Speak', onPressed: asking ? null : () => _voice(_submit), icon: Icon(Icons.mic_none_rounded, color: C.text2))
+                        : const SizedBox.shrink())
+                    : Padding(
+                        padding: const EdgeInsets.all(7),
+                        child: Material(
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          color: C.text,
                           child: InkWell(
                             onTap: asking ? null : _submit,
                             child: SizedBox.square(
                               dimension: 34,
-                              child: Icon(_ai ? Icons.arrow_upward_rounded : Icons.search_rounded, color: Colors.white, size: 20),
+                              child: Icon(_ai ? Icons.arrow_upward_rounded : Icons.search_rounded, color: C.onText, size: 19),
                             ),
                           ),
                         ),
                       ),
+              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 17),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+            ),
+          ),
+        ),
+        // Ideas: one tap fills the box.
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Material(
+                  color: C.surface,
+                  shape: StadiumBorder(side: BorderSide(color: C.lt(0xFFE4E1DA))),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => context.push('/explore/saved'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.bookmark_rounded, size: 17, color: exploreColor),
+                        const SizedBox(width: 6),
+                        Text('Saved', style: T.cap.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: C.text)),
+                      ]),
                     ),
                   ),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               ),
-            ),
-            const Gap(10),
-            Wrap(spacing: 7, runSpacing: 7, children: [
-              if (_ai)
-                for (final (i, t) in [(Icons.schedule_rounded, 'Tonight'), (Icons.group_rounded, '4 people'), (Icons.payments_rounded, 'Under NPR 800')])
-                  _QuickChip(i, t, onTap: () => _addToQuestion(t)),
-              _QuickChip(Icons.bookmark_border_rounded, 'Saved', onTap: () => context.push('/explore/saved')),
-            ]),
-            if (_ai && questionsLeft != null) ...[
-              const Gap(10),
-              Row(children: [
-                const Icon(Icons.bolt_rounded, size: 16, color: exploreColor),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(questionsLeft == 0 ? 'No answers left today. Browsing still works.' : '$questionsLeft answers left today',
-                      style: T.cap.copyWith(fontSize: 12.5)),
+              for (final (icon, label, q) in _ai
+                  ? const [
+                      (Icons.ramen_dining_outlined, 'Momo under 300', 'momo under NPR 300'),
+                      (Icons.deck_outlined, 'Rooftop dinner', 'rooftop dinner for 6'),
+                      (Icons.local_cafe_outlined, 'Quiet café', 'quiet café to work from'),
+                      (Icons.terrain_outlined, 'Day hike', 'day hike this Saturday'),
+                      (Icons.cake_outlined, 'Birthday spot', 'birthday dinner for 10'),
+                    ]
+                  : const [
+                      (Icons.ramen_dining_outlined, 'Momo', 'momo'),
+                      (Icons.local_cafe_outlined, 'Café', 'café'),
+                      (Icons.deck_outlined, 'Rooftop', 'rooftop'),
+                      (Icons.terrain_outlined, 'Hiking', 'hiking'),
+                    ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Material(
+                    color: C.surface,
+                    shape: StadiumBorder(side: BorderSide(color: C.lt(0xFFE4E1DA))),
+                    child: InkWell(
+                      customBorder: const StadiumBorder(),
+                      onTap: () {
+                        input.text = q;
+                        input.selection = TextSelection.collapsed(offset: q.length);
+                        focus.requestFocus();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 13),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(icon, size: 17, color: C.text2),
+                          const SizedBox(width: 6),
+                          Text(label, style: T.cap.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: C.text)),
+                        ]),
+                      ),
+                    ),
+                  ),
                 ),
-              ]),
             ],
-              ]),
-            ),
-          ]),
+          ),
         ),
+        // Only worth mentioning when it's about to run out.
+        if (_ai && questionsLeft != null && questionsLeft! <= 3)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+            child: Text(questionsLeft == 0 ? 'No answers left today. Browsing still works.' : 'Only $questionsLeft ${questionsLeft == 1 ? 'answer' : 'answers'} left today',
+                style: T.cap.copyWith(fontSize: 12, color: C.text3)),
+          ),
+        const Gap(8),
         if (pos == null && !locating) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: _locationNote()),
         if (plan != null) _ContinuePlan(plan, onTap: () => context.push('/outings/${plan['id']}')),
+        const TodayOnJhamgat(),
+        // Sponsored card high on the page, where people see it without scrolling far.
+        const NativeAdCard(place: 'explore'),
+        WeekendIdeas(onAsk: (q) {
+          input.text = q;
+          _ask(q);
+        }),
         _Lbl('Plan something', trailing: _ai ? 'Uses 1 answer' : null),
-        SizedBox(
-          height: 206,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: _plans.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (_, i) => _PlanTile(_plans[i], index: i, onTap: () => _plan(_plans[i])),
-          ),
+        _Card(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            for (var r = 0; r < _plans.length; r += 2) ...[
+              if (r > 0) Divider(height: 1, color: C.border),
+              IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: _PlanTile(_plans[r], onTap: () => _plan(_plans[r]))),
+                  VerticalDivider(width: 1, color: C.border),
+                  Expanded(child: r + 1 < _plans.length ? _PlanTile(_plans[r + 1], onTap: () => _plan(_plans[r + 1])) : const SizedBox()),
+                ]),
+              ),
+            ],
+          ]),
         ),
         const _Lbl('Browse nearby'),
         SizedBox(
@@ -764,6 +861,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ]),
           ),
         ],
+        const GamesCorner(),
+        const Gap(8),
         const GoogleCredit(),
       ]),
     );
@@ -775,72 +874,50 @@ class _ExploreScreenState extends State<ExploreScreen> {
         padding: const EdgeInsets.only(bottom: 16),
         children: staggered([
           _segment(),
-          Container(
-            margin: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: const LinearGradient(colors: [Color(0xFFFFF3EA), Color(0xFFFFE6EE)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              border: Border.all(color: const Color(0xFFFFDCCB)),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, gradient: exploreGradient),
-                  child: const Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
-                ),
-                const SizedBox(width: 8),
-                const Text('ASK JHAMGAT', style: TextStyle(color: Color(0xFFC4410C), fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-              ]),
-              const SizedBox(height: 10),
-              const Text('Ask the way you\'d ask a friend',
-                  style: TextStyle(color: C.text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.4, height: 1.2)),
+              Text('Ask it like you\'d ask a friend', style: T.t1.copyWith(fontSize: 22, letterSpacing: -0.4, height: 1.2)),
               const SizedBox(height: 6),
-              const Text('Say who\'s coming, when and your budget. Jhamgat finds places that fit and tells you why.',
-                  style: TextStyle(color: C.text2, fontSize: 13.5, height: 1.4)),
-              const SizedBox(height: 12),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final (icon, t) in const [
-                  (Icons.groups_rounded, 'Who\'s coming'),
-                  (Icons.schedule_rounded, 'When'),
-                  (Icons.payments_rounded, 'Budget'),
-                  (Icons.place_rounded, 'Where'),
-                ])
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(20)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(icon, size: 14, color: const Color(0xFFE8590C)),
-                      const SizedBox(width: 4),
-                      Text(t, style: const TextStyle(color: C.text, fontSize: 12, fontWeight: FontWeight.w600)),
-                    ]),
-                  ),
-              ]),
+              Text('Say who\'s coming, when, and roughly what you want to spend. Jhamgat finds places that fit and tells you why.',
+                  style: T.cap.copyWith(fontSize: 14, height: 1.45, color: C.text2)),
             ]),
           ),
-          const _Lbl('Start from a template', trailing: 'Tap to edit'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: LayoutBuilder(builder: (context, box) {
-              final w = (box.maxWidth - 12) / 2;
-              return Wrap(spacing: 12, runSpacing: 16, children: [
-                for (final (i, (title, icon, color, text, photo)) in _templates.indexed)
-                  SizedBox(
-                    width: w,
-                    child: _TemplateCard(title: title, icon: icon, color: color, text: text, photo: photo, index: i,
-                        onTap: () => _useTemplate(text), onSend: () => _ask(text)),
+          const _Lbl('Questions people ask', trailing: 'Tap to ask · ✎ to change'),
+          _Card(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(children: [
+              for (final (i, (title, icon, color, text, _)) in _templates.indexed) ...[
+                if (i > 0) Divider(height: 1, indent: 62, color: C.border),
+                InkWell(
+                  onTap: () => _ask(text),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                        child: Icon(icon, size: 18, color: Color.lerp(color, Colors.black, 0.2)),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(title.toUpperCase(), style: T.lab.copyWith(fontSize: 10.5, letterSpacing: 1, color: Color.lerp(color, Colors.black, 0.25))),
+                          const SizedBox(height: 2),
+                          Text(text, style: T.body.copyWith(fontSize: 14.5, height: 1.35)),
+                        ]),
+                      ),
+                      IconButton(
+                        tooltip: 'Change it first',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _useTemplate(text),
+                        icon: Icon(Icons.edit_outlined, size: 18, color: C.text3),
+                      ),
+                    ]),
                   ),
-              ]);
-            }),
-          ),
-          const Gap(8),
-          const _Lbl('Or just try'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final i in _ideas) _SuggestChip(i, icon: Icons.search_rounded, onTap: () => _ask(i)),
+                ),
+              ],
             ]),
           ),
           if (recent.isNotEmpty) ...[
@@ -855,9 +932,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 for (final r in recent.take(5))
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.history_rounded, color: C.text2),
+                    leading: Icon(Icons.history_rounded, color: C.text2),
                     title: Text(r, style: T.body),
-                    trailing: const Icon(Icons.north_west_rounded, size: 18, color: C.text2),
+                    trailing: Icon(Icons.north_west_rounded, size: 18, color: C.text2),
                     onTap: () => _ask(r),
                   ),
               ]),
@@ -900,7 +977,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
               icon: Icons.error_outline_rounded,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(m.text, style: T.cap.copyWith(color: C.errNote)),
-                if (last)
+                if (last && !m.retry && questionsLeft == 0) _extraQuestion(),
+                if (last && m.retry)
                   TextButton(
                     onPressed: () {
                       final q = msgs.lastWhere((x) => x.role == 'user').text;
@@ -926,8 +1004,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 Flexible(
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: C.surface,
                       borderRadius: BorderRadius.only(
                         topLeft: Radius.circular(4), topRight: Radius.circular(18), bottomLeft: Radius.circular(18), bottomRight: Radius.circular(18)),
                     ),
@@ -1054,8 +1132,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: C.surface,
         boxShadow: [BoxShadow(color: Color(0x14101828), blurRadius: 18, offset: Offset(0, -4))],
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1067,6 +1145,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               style: T.cap.copyWith(fontSize: 12),
             ),
           ),
+        if (_ai && questionsLeft == 0) _extraQuestion(),
         Row(children: [
           Expanded(
             child: TextField(
@@ -1215,7 +1294,7 @@ class _CatTile extends StatelessWidget {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: C.raised,
                   shape: BoxShape.circle,
                   border: Border.all(color: C.border),
                   boxShadow: const [BoxShadow(color: Color(0x0A101828), blurRadius: 8, offset: Offset(0, 3))],
@@ -1231,46 +1310,17 @@ class _CatTile extends StatelessWidget {
       );
 }
 
-class _QuickChip extends StatelessWidget {
-  const _QuickChip(this.icon, this.text, {required this.onTap});
-  final IconData icon;
-  final String text;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-        child: Material(
-          color: Colors.white,
-          shape: const StadiumBorder(side: BorderSide(color: C.border)),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 16, color: C.text2),
-                const SizedBox(width: 5),
-                Text(text, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.text)),
-              ]),
-            ),
-          ),
-        ),
-      );
-}
-
 class _SuggestChip extends StatelessWidget {
-  const _SuggestChip(this.text, {required this.onTap, this.icon});
+  const _SuggestChip(this.text, {required this.onTap});
   final String text;
   final VoidCallback onTap;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) => ActionChip(
-        avatar: icon == null ? null : Icon(icon, size: 16, color: C.text2),
         label: Text(text),
         labelStyle: T.cap.copyWith(color: C.text, fontWeight: FontWeight.w600),
-        backgroundColor: Colors.white,
-        side: const BorderSide(color: C.border),
+        backgroundColor: C.surface,
+        side: BorderSide(color: C.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onPressed: onTap,
       );
@@ -1293,7 +1343,7 @@ class _Filter extends StatelessWidget {
           selected: on,
           labelStyle: T.cap.copyWith(color: on ? Colors.white : C.text, fontWeight: FontWeight.w700),
           selectedColor: exploreColor,
-          backgroundColor: Colors.white,
+          backgroundColor: C.surface,
           side: BorderSide(color: on ? exploreColor : C.border),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           onSelected: (_) => onTap(),
@@ -1358,9 +1408,9 @@ class _ThinkingState extends State<_Thinking> {
 
 /// The white card used across Explore (mock: radius 18, 14 side margins, soft shadow).
 class _Card extends StatelessWidget {
-  const _Card({required this.child, this.color = Colors.white, this.padding = const EdgeInsets.all(14)});
+  const _Card({required this.child, this.padding = const EdgeInsets.all(14)});
   final Widget child;
-  final Color color;
+  static Color get color => C.surface;
   final EdgeInsets padding;
 
   @override
@@ -1370,6 +1420,7 @@ class _Card extends StatelessWidget {
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(18),
+          border: C.dark ? Border.all(color: C.border) : null,
           boxShadow: const [
             BoxShadow(color: Color(0x0D101828), blurRadius: 3, offset: Offset(0, 1)),
             BoxShadow(color: Color(0x0A101828), blurRadius: 18, offset: Offset(0, 6)),
@@ -1428,8 +1479,8 @@ class _ContinuePlan extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
       child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.border)),
+        color: C.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: C.border)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -1439,27 +1490,27 @@ class _ContinuePlan extends StatelessWidget {
               Container(
                 width: 48,
                 height: 52,
-                decoration: BoxDecoration(color: const Color(0xFFFFF1E8), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: C.lt(0xFFFFF1E8), borderRadius: BorderRadius.circular(12)),
                 child: start == null
                     ? Center(child: Text(_initials('${plan['groupName'] ?? plan['title']}'),
                         style: T.body.copyWith(color: const Color(0xFFC2560B), fontWeight: FontWeight.w800)))
                     : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         Text(DateFormat('MMM').format(start).toUpperCase(),
                             style: const TextStyle(color: Color(0xFFC2560B), fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
-                        Text('${start.day}', style: const TextStyle(color: C.text, fontSize: 19, fontWeight: FontWeight.w800, height: 1.1)),
+                        Text('${start.day}', style: TextStyle(color: C.text, fontSize: 19, fontWeight: FontWeight.w800, height: 1.1)),
                       ]),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('UP NEXT', style: TextStyle(color: C.text2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                  Text('UP NEXT', style: TextStyle(color: C.text2, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1)),
                   const SizedBox(height: 2),
                   Text('${plan['title']}', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: T.body.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2)),
                   Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12.5)),
                 ]),
               ),
-              const Icon(Icons.chevron_right_rounded, color: C.text2),
+              Icon(Icons.chevron_right_rounded, color: C.text2),
             ]),
           ),
         ),
@@ -1513,85 +1564,147 @@ class _BobState extends State<Bob> with SingleTickerProviderStateMixin {
       );
 }
 
-class _WhereHeader extends StatelessWidget {
-  const _WhereHeader({required this.area, required this.locating, required this.located});
+/// The top of Explore: a small painted Nepal (hills, prayer flags, sun or moon) whose sky follows the time of day,
+/// a greeting, the question, where you are, and the search box resting on the scene's lower edge.
+class WhereHero extends StatelessWidget {
+  const WhereHero({super.key, required this.name, required this.area, required this.locating, required this.located, required this.search, this.phase, this.weather});
+  /// {condition, day, tempC, label, credit} or null (location off): then the painting follows the clock.
+  final Map? weather;
+  /// 0 morning, 1 day, 2 evening, 3 night; from the clock when null.
+  final int? phase;
+  final String name;
   final String? area;
   final bool locating, located;
+  final Widget search;
 
   @override
   Widget build(BuildContext context) {
+    final h = DateTime.now().hour;
+    final phase = this.phase ?? (h >= 5 && h < 11 ? 0 : h < 16 ? 1 : h < 20 ? 2 : 3);
+    final cond = weather?['condition'] as String?, isDay = weather?['day'] as bool?;
+    final dark = WeatherSky.darkSky(cond, isDay, phase);
+    final ink = dark ? Colors.white : const Color(0xFF1B2233);
+    var (hello, question) = switch (phase) {
+      0 => ('Good morning', 'Where to this morning?'),
+      1 => ('Good afternoon', 'Where shall we go?'),
+      2 => ('Good evening', 'Where to tonight?'),
+      _ => (h >= 20 ? 'Good evening' : 'Hello', 'Where to tonight?'),
+    };
+    if (cond == 'RAIN' || cond == 'THUNDER') question = 'Somewhere cosy?';
+    if (cond == 'SNOW') question = 'Somewhere warm?';
     final where = locating ? 'Finding you…' : area ?? (located ? 'Near you' : 'Location off');
+    final temp = weather?['tempC'];
+    final sky = [if (temp != null) '$temp°', if (weather?['label'] != null) '${weather!['label']}'].join(' ');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(located || area != null ? Icons.location_on_rounded : Icons.location_off_outlined, size: 15, color: exploreColor),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(where.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: exploreColor, fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+      child: SizedBox(
+        height: 232,
+        child: Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 204,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(fit: StackFit.expand, children: [
+                // A painted Kathmandu valley (art/explore), toned for the time of day.
+                WeatherSky(image: Image.asset('assets/explore/valley.jpg', fit: BoxFit.cover, alignment: const Alignment(0, 0.25)), condition: cond, day: isDay, phase: phase),
+                // A soft veil behind the words so they read on any part of the sky.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: const Alignment(0.6, 0.6),
+                      colors: dark
+                          ? [const Color(0x99101530), const Color(0x00101530)]
+                          : [Colors.white.withValues(alpha: 0.55), Colors.white.withValues(alpha: 0)],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, bottom: 4),
+                      child: Text(name.isEmpty ? hello : '$hello, $name',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 13.5, color: ink.withValues(alpha: 0.8), fontWeight: FontWeight.w600)),
+                    ),
+                    Text(question, style: T.screen.copyWith(fontSize: 27, color: ink, letterSpacing: -0.8, height: 1.1)),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                      decoration: BoxDecoration(color: (dark ? Colors.white : Colors.black).withValues(alpha: dark ? 0.16 : 0.06), borderRadius: BorderRadius.circular(20)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(located || area != null ? Icons.near_me_rounded : Icons.location_off_outlined, size: 14, color: ink),
+                        const SizedBox(width: 5),
+                        Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: ink))),
+                        if (sky.isNotEmpty) ...[
+                          Container(width: 3, height: 3, margin: const EdgeInsets.symmetric(horizontal: 7), decoration: BoxDecoration(color: ink.withValues(alpha: 0.6), shape: BoxShape.circle)),
+                          Flexible(child: Text(sky, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, color: ink))),
+                        ],
+                      ]),
+                    ),
+
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+          Positioned(
+            left: 10,
+            right: 10,
+            top: 172,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x1F101828), blurRadius: 24, offset: Offset(0, 10)),
+                  BoxShadow(color: Color(0x0F101828), blurRadius: 4, offset: Offset(0, 1)),
+                ],
               ),
-            ]),
-            const SizedBox(height: 4),
-            Text('Where shall we go?', style: T.screen.copyWith(fontSize: 23, color: C.text, letterSpacing: -0.4, height: 1.15)),
-          ]),
-        ),
-      ]),
+              child: search,
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
 
+/// One plan in the "Plan something" card: a tinted icon, the title and what it gives you.
 class _PlanTile extends StatelessWidget {
-  const _PlanTile(this.p, {required this.onTap, required this.index});
+  const _PlanTile(this.p, {required this.onTap});
   final _Plan p;
   final VoidCallback onTap;
-  final int index;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: SizedBox(
-            width: 212,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                height: 150,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [BoxShadow(color: Color(0x14101828), blurRadius: 12, offset: Offset(0, 4))],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Stack(fit: StackFit.expand, children: [
-                    SpotPhoto(p.photo, colors: p.colors, icon: p.icon),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x00000000), Color(0x00000000), Color(0x59000000)],
-                          stops: [0, 0.6, 1],
-                        ),
-                      ),
-                    ),
-                    Positioned(left: 0, right: 0, bottom: 0, child: SpotCredit(p.photo)),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: C.text, fontWeight: FontWeight.w700, fontSize: 15, letterSpacing: -0.2)),
-              const SizedBox(height: 2),
-              Text(p.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.text2, fontSize: 13)),
-            ]),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final tint = p.colors.first;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(color: tint.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+              child: Icon(p.icon, size: 16, color: Color.lerp(tint, C.dark ? Colors.white : Colors.black, 0.2)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: C.text, fontWeight: FontWeight.w700, fontSize: 14, letterSpacing: -0.2)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(p.sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.text2, fontSize: 12, height: 1.3)),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Free photos of named places (Wikipedia / Wikimedia Commons, via our server), shared by every card.
@@ -1798,7 +1911,7 @@ class _SpotCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
         child: Material(
-          color: Colors.white,
+          color: C.surface,
           borderRadius: BorderRadius.circular(20),
           clipBehavior: Clip.antiAlias,
           elevation: 0,
@@ -1826,9 +1939,9 @@ class _SpotCard extends StatelessWidget {
                             style: const TextStyle(color: exploreColor, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
                         const SizedBox(height: 3),
                         Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: C.text, fontSize: 17.5, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                            style: TextStyle(color: C.text, fontSize: 17.5, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
                         const SizedBox(height: 1),
-                        Text(s.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.text2, fontSize: 13)),
+                        Text(s.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.text2, fontSize: 13)),
                       ]),
                     ),
                     const SizedBox(width: 10),
@@ -1836,7 +1949,7 @@ class _SpotCard extends StatelessWidget {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.border)),
-                      child: const Icon(Icons.arrow_forward_rounded, size: 18, color: C.text),
+                      child: Icon(Icons.arrow_forward_rounded, size: 18, color: C.text),
                     ),
                   ]),
                 ),
@@ -1861,74 +1974,19 @@ class _OpenTab extends StatelessWidget {
           curve: Curves.easeOut,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: on ? C.text : Colors.white,
+            color: on ? C.text : C.raised,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: on ? C.text : C.border),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(c.icon, size: 16, color: on ? Colors.white : C.text2),
+            Icon(c.icon, size: 16, color: on ? C.onText : C.text2),
             const SizedBox(width: 6),
-            Text(c.label, style: T.cap.copyWith(fontWeight: FontWeight.w700, color: on ? Colors.white : C.text)),
+            Text(c.label, style: T.cap.copyWith(fontWeight: FontWeight.w700, color: on ? C.onText : C.text)),
           ]),
         ),
       );
 }
 
-class _TemplateCard extends StatelessWidget {
-  const _TemplateCard({required this.title, required this.icon, required this.color, required this.text, required this.photo, required this.onTap, required this.onSend, required this.index});
-  final String title, text, photo;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap, onSend;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) => Pressable(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AspectRatio(
-              aspectRatio: 1.5,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Stack(fit: StackFit.expand, children: [
-                  SpotPhoto(photo, colors: [color, C.tint(color, 0.6)], icon: icon),
-                  Positioned(left: 0, right: 0, bottom: 0, child: SpotCredit(photo)),
-                  Positioned(
-                    right: 8,
-                    top: 8,
-                    child: Semantics(
-                      button: true,
-                      label: 'Ask now: $title',
-                      child: GestureDetector(
-                        onTap: onSend,
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 2))],
-                          ),
-                          child: const Icon(Icons.arrow_upward_rounded, size: 17, color: C.text),
-                        ),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(title, style: const TextStyle(color: C.text, fontWeight: FontWeight.w700, fontSize: 14.5, letterSpacing: -0.2)),
-            const SizedBox(height: 2),
-            Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.text2, fontSize: 12.5, height: 1.3)),
-          ]),
-        ),
-      );
-}
-
-/// The voice button in the Explore boxes: an orange mic that sends out soft ripples, so people notice they can talk.
 class _PulseMic extends StatefulWidget {
   const _PulseMic({required this.onTap});
   final VoidCallback? onTap;
@@ -1978,4 +2036,119 @@ class _PulseMicState extends State<_PulseMic> with SingleTickerProviderStateMixi
           ),
         ),
       );
+}
+
+
+const _aiPrompts = [
+  'Momo for 4 under NPR 800…',
+  'Rooftop café with a view in Thamel',
+  'Date night under NPR 2,000',
+  'Quiet café to work, good wifi',
+  'Birthday dinner for 10 in Jhamsikhel',
+  'Sunrise spot near Kathmandu',
+  'Thakali khana set, not too far',
+  'Somewhere fun when it rains',
+];
+
+const _searchPrompts = [
+  'Search places, e.g. momo',
+  'Search places, e.g. thakali',
+  'Search places, e.g. rooftop café',
+  'Search places, e.g. futsal',
+];
+
+/// A hint that types itself: each prompt appears letter by letter with a blinking caret, rests, then
+/// rubs itself out and the next one starts. Stops (shows nothing) while there's text in the box.
+class TypingHint extends StatefulWidget {
+  const TypingHint({super.key, required this.prompts, required this.style, this.focus});
+  final List<String> prompts;
+  final TextStyle style;
+
+  /// While the box has focus the real text cursor is there, so the drawn caret hides.
+  final FocusNode? focus;
+
+  @override
+  State<TypingHint> createState() => _TypingHintState();
+}
+
+class _TypingHintState extends State<TypingHint> with SingleTickerProviderStateMixin {
+  late final AnimationController _caret = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat();
+  Timer? _t;
+  int _i = 0, _n = 0;
+  bool _deleting = false, _resting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer(const Duration(milliseconds: 500), _tick);
+    widget.focus?.addListener(_refocus);
+  }
+
+  void _refocus() => setState(() {});
+
+  void _tick() {
+    if (!mounted) return;
+    final text = widget.prompts[_i % widget.prompts.length];
+    Duration next;
+    if (!_deleting) {
+      if (_n < text.characters.length) {
+        _n++;
+        // a human rhythm: quicker inside words, a beat after spaces and commas
+        final ch = text.characters.elementAt(_n - 1);
+        next = Duration(milliseconds: ch == ' ' ? 90 : ch == ',' ? 220 : 38 + (_n * 7) % 30);
+      } else if (!_resting) {
+        _resting = true;
+        next = const Duration(milliseconds: 1900);
+      } else {
+        _resting = false;
+        _deleting = true;
+        next = const Duration(milliseconds: 18);
+      }
+    } else {
+      if (_n > 0) {
+        _n--;
+        next = const Duration(milliseconds: 18);
+      } else {
+        _deleting = false;
+        _i++;
+        next = const Duration(milliseconds: 350);
+      }
+    }
+    setState(() {});
+    _t = Timer(next, _tick);
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    widget.focus?.removeListener(_refocus);
+    _caret.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.prompts[_i % widget.prompts.length].characters.take(_n).toString();
+    return Semantics(
+      label: widget.prompts.first,
+      excludeSemantics: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(text, style: widget.style, maxLines: 1, overflow: TextOverflow.clip, softWrap: false)),
+        if (widget.focus?.hasFocus != true)
+        AnimatedBuilder(
+          animation: _caret,
+          builder: (_, _) => Opacity(
+            // the caret stays solid while typing and blinks while resting
+            opacity: !_resting || _caret.value < 0.55 ? 1 : 0,
+            child: Container(
+              width: 2,
+              height: (widget.style.fontSize ?? 15) * 1.2,
+              margin: const EdgeInsets.only(left: 1),
+              decoration: BoxDecoration(color: C.accent, borderRadius: BorderRadius.circular(1)),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
 }

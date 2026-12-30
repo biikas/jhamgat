@@ -27,7 +27,7 @@ class DesktopFrame extends StatelessWidget {
       builder: (context, _) {
         final loc = router.routerDelegate.currentConfiguration.uri.path;
         return ColoredBox(
-          color: const Color(0xFFE9EDF4),
+          color: C.lt(0xFFE9EDF4),
           child: Row(children: [
             SizedBox(width: _sideWidth, child: Material(type: MaterialType.transparency, child: _Sidebar(router: router, location: loc))),
             Expanded(
@@ -121,7 +121,7 @@ class _Sidebar extends StatelessWidget {
         const Spacer(),
         Container(
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14)),
           child: Row(children: [
             Avatar.of({'initials': me['initials'], 'name': me['displayName'], 'avatarFileId': me['avatarFileId']}, size: 36),
             const SizedBox(width: 10),
@@ -132,7 +132,7 @@ class _Sidebar extends StatelessWidget {
               ]),
             ),
             IconButton(
-              icon: const Icon(Icons.logout_rounded, color: C.errInk, size: 20),
+              icon: Icon(Icons.logout_rounded, color: C.errInk, size: 20),
               onPressed: () async {
                 // The sidebar sits beside the app's navigator, so the dialog opens on the navigator's context.
                 final nav = router.routerDelegate.navigatorKey.currentContext;

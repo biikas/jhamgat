@@ -2,9 +2,12 @@ import 'tones.dart';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:jhamgat_bubbles/jhamgat_bubbles.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -22,6 +25,9 @@ class ChatNotifications {
 
   /// The group chat open on screen right now; its messages don't need a notification.
   static int? activeGroupId;
+
+  /// This copy of the app is running inside a chat bubble: its notification must stay, or the bubble closes.
+  static final bool inBubble = PlatformDispatcher.instance.defaultRouteName.contains('bubble=1');
 
   static const sound = RawResourceAndroidNotificationSound('jhamgat_soft');
   static const _accent = Color(0xFF0A8F78);
@@ -133,10 +139,16 @@ class ChatNotifications {
         ),
       ),
     );
+    // Android 11+: let this chat float as a bubble over other apps (a game, say), like Messenger.
+    if (!quiet) {
+      await JhamgatBubbles.attach(
+          notificationId: _id(gid), groupId: gid, title: groupName, activity: 'np.groupexpenses.group_expenses.BubbleActivity');
+    }
   }
 
   /// The chat was opened (or read elsewhere in the app): remove its notification and history.
   static Future<void> clear(int groupId) async {
+    if (inBubble) return;
     await ensureReady();
     await _plugin.cancel(id: _id(groupId));
     final prefs = await SharedPreferences.getInstance();

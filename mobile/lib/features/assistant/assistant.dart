@@ -12,14 +12,17 @@ import '../../core/widgets.dart';
 const _violet = Color(0xFF7A5AF8);
 const _blue = Color(0xFF2F6BFF);
 const _pink = Color(0xFFE6399B);
-const _glass = Colors.white;
-const _glassBorder = Color(0xFFE6E2F8);
-const _paper = Color(0xFFF7F6FD);
+Color get _glass => C.surface;
+Color get _glassBorder => C.lt(0xFFE6E2F8);
+Color get _paper => C.lt(0xFFF7F6FD);
 
 /// The Jhamgat assistant: talk to it (by voice or typing) to set reminders, which arrive in your Jhamgat chat with a
 /// notification, and to have it remember things for you. Free, with a daily message allowance set on the server.
 class AssistantScreen extends StatefulWidget {
-  const AssistantScreen({super.key});
+  const AssistantScreen({super.key, this.draft});
+
+  /// A question to start from, put in the box for the person to finish and send (never sent by itself).
+  final String? draft;
 
   @override
   State<AssistantScreen> createState() => _AssistantScreenState();
@@ -45,16 +48,14 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
   /// Drives the aurora, the orb and the mic glow.
   late final AnimationController pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat();
 
-  static const _ideas = [
-    (Icons.alarm_rounded, 'Remind me to call mum tomorrow at 9 am'),
-    (Icons.home_rounded, 'Remind me to pay rent on the 1st at 10 am'),
-    (Icons.two_wheeler_rounded, 'Remember my bike number is Ba 12 Pa 3456'),
-    (Icons.event_note_rounded, 'What reminders do I have?'),
-  ];
 
   @override
   void initState() {
     super.initState();
+    if (widget.draft != null) {
+      input.text = widget.draft!;
+      input.selection = TextSelection.collapsed(offset: input.text.length);
+    }
     _load();
     input.addListener(() => setState(() {}));
   }
@@ -312,9 +313,9 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
       child: Scaffold(
         backgroundColor: _paper,
         appBar: AppBar(
-          backgroundColor: Colors.white,
+          backgroundColor: C.surface,
           surfaceTintColor: Colors.transparent,
-          shape: const Border(bottom: BorderSide(color: _glassBorder)),
+          shape: Border(bottom: BorderSide(color: _glassBorder)),
           systemOverlayStyle: SystemUiOverlayStyle.dark,
           foregroundColor: C.text,
           titleSpacing: 0,
@@ -322,20 +323,9 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
             _Orb(pulse: pulse, size: 34, rings: false),
             const SizedBox(width: 10),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Text('Jhamgat AI', style: T.t2.copyWith(color: C.text)),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                  decoration: BoxDecoration(color: const Color(0xFFF1EDFF), borderRadius: BorderRadius.circular(6)),
-                  child: Text('AGENT', style: T.lab.copyWith(color: _violet, fontSize: 9.5, letterSpacing: 0.8, fontWeight: FontWeight.w800)),
-                ),
-              ]),
-              Row(children: [
-                Container(width: 7, height: 7, decoration: BoxDecoration(color: sending ? const Color(0xFFF79009) : _green, shape: BoxShape.circle)),
-                const SizedBox(width: 5),
-                Text(sending ? 'Working on it…' : 'Ready', style: T.cap.copyWith(color: C.text2, fontSize: 12)),
-              ]),
+              Text('Jhamgat AI', style: T.t2.copyWith(color: C.text)),
+              Text(state != null && state!['enabled'] != true ? 'Off for now' : sending ? 'Working on it…' : 'Reminders, notes and your money',
+                  style: T.cap.copyWith(color: sending ? _violet : C.text2, fontSize: 12)),
             ]),
           ]),
           actions: [
@@ -419,7 +409,7 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
                     style: T.cap.copyWith(color: C.text, fontWeight: FontWeight.w600, fontSize: 13),
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: C.text2),
+                Icon(Icons.chevron_right_rounded, color: C.text2),
               ]),
             ),
           ),
@@ -430,132 +420,84 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
     final rs = (state?['reminders'] as List?) ?? const [];
     final ms = (state?['memories'] as List?) ?? const [];
     Widget panel({required Widget child}) => Container(
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _glassBorder)),
+          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: _glassBorder)),
           child: child,
         );
-    Widget action(IconData icon, String title, String sub, VoidCallback onTap) => Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Ink(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: _glassBorder)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(color: const Color(0xFFF1EDFF), borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icon, color: _violet, size: 19),
-                ),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: T.body.copyWith(fontWeight: FontWeight.w700, fontSize: 14)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12)),
-                ]),
-              ]),
-            ),
-          ),
-        );
+    // What it can do, as real sentences: tap to ask, or start the sentence for you to finish.
+    final things = <(IconData, String, String, VoidCallback)>[
+      (Icons.alarm_rounded, 'Remind me', '"Remind me to call mum tomorrow at 9 am"', () => _prefill('Remind me to ')),
+      (Icons.payments_outlined, 'Money', '"Who do I owe, and who owes me?"', () => _send('Who do I owe, and who owes me?')),
+      (Icons.edit_note_rounded, 'Log a spend', '"I spent 350 on momo"', () => _prefill('I spent ')),
+      (Icons.pie_chart_outline_rounded, 'This month', '"How much did I spend this month?"', () => _send('How much did I spend this month?')),
+      (Icons.bookmark_border_rounded, 'Remember', '"Remember my bike number is Ba 12 Pa 3456"', () => _prefill('Remember that ')),
+      (Icons.event_outlined, 'Plans', '"What plans do I have coming up?"', () => _send('What plans do I have coming up?')),
+      (Icons.celebration_outlined, 'Write', '"A New Year wish in Nepali for my friends"', () => _send('Write a New Year wish in Nepali for my friends')),
+      (Icons.calculate_outlined, 'Split', '"NPR 4,560 among 6 with 10% service"', () => _send('Split NPR 4,560 among 6 with 10% service charge')),
+    ];
     return [
-      const Gap(4),
-      Row(children: [
-        _Orb(pulse: pulse, size: 44, rings: false),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_firstName.isEmpty ? 'Hello' : 'Hello, $_firstName', style: T.cap.copyWith(color: C.text2, fontSize: 13.5)),
-            Text('What should I take care of?', style: T.t1.copyWith(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
-          ]),
-        ),
-      ]),
+      const Gap(6),
+      Text(_firstName.isEmpty ? 'Hello' : 'Hello, $_firstName', style: T.cap.copyWith(color: C.text2, fontSize: 14)),
+      const SizedBox(height: 2),
+      Text('What can I help with?', style: T.t1.copyWith(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
       const Gap(18),
-      // The agent's live state: what it is watching for you right now.
+      // Coming up: the reminders it's keeping for you.
       panel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 6, 4),
+            padding: EdgeInsets.fromLTRB(16, 12, 6, rs.isEmpty ? 6 : 4),
             child: Row(children: [
-              Text('ACTIVE TASKS', style: T.lab.copyWith(color: C.text2, letterSpacing: 1.1)),
-              const SizedBox(width: 8),
-              if (rs.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                  decoration: BoxDecoration(color: const Color(0xFFF1EDFF), borderRadius: BorderRadius.circular(8)),
-                  child: Text('${rs.length}', style: T.cap.copyWith(color: _violet, fontWeight: FontWeight.w800, fontSize: 11.5)),
-                ),
+              Text('Coming up', style: T.body.copyWith(fontWeight: FontWeight.w800)),
               const Spacer(),
-              TextButton(onPressed: _openSaved, child: const Text('View all')),
+              if (rs.isNotEmpty || ms.isNotEmpty) TextButton(onPressed: _openSaved, child: Text(ms.isEmpty ? 'All' : 'All · ${ms.length} saved')),
             ]),
           ),
           if (rs.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: Text('Nothing scheduled. Ask me to remind you about anything, at any time.', style: T.cap),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Text('No reminders yet. Tell me what to remember and when, and I\'ll send a notification.', style: T.cap.copyWith(height: 1.4)),
             ),
           for (final r in rs.take(3))
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
               child: Row(children: [
-                const Icon(Icons.schedule_rounded, size: 18, color: _violet),
-                const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${r['text']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w600, fontSize: 14)),
                     Text(_when(r['dueAt']), style: T.cap.copyWith(fontSize: 12)),
                   ]),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(8)),
-                  child: Text(_until(r['dueAt']), style: T.cap.copyWith(fontWeight: FontWeight.w700, fontSize: 11.5, color: C.text)),
-                ),
+                Text(_until(r['dueAt']), style: T.cap.copyWith(fontWeight: FontWeight.w700, fontSize: 12, color: _violet)),
               ]),
             ),
-          const Divider(height: 1, color: _glassBorder),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(children: [
-              const Icon(Icons.memory_rounded, size: 17, color: C.text2),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(ms.isEmpty ? 'Nothing in memory yet' : '${ms.length} ${ms.length == 1 ? 'thing' : 'things'} in memory, private to you',
-                    style: T.cap.copyWith(fontSize: 12.5)),
-              ),
-            ]),
-          ),
         ]),
       ),
-      const Gap(20),
-      Text('QUICK ACTIONS', style: T.lab.copyWith(color: C.text2, letterSpacing: 1.1)),
-      const Gap(10),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.75,
-        children: [
-          action(Icons.add_alarm_rounded, 'Schedule a reminder', 'Any time, any day', () => _prefill('Remind me to ')),
-          action(Icons.bookmark_add_rounded, 'Save to memory', 'Numbers, dates, details', () => _prefill('Remember that ')),
-          action(Icons.checklist_rounded, 'Review reminders', 'What\'s coming up', () => _send('What reminders do I have?')),
-          action(Icons.bookmark_remove_rounded, 'Forget something', 'Remove a saved detail', () => _prefill('Forget ')),
-        ],
+      const Gap(22),
+      Text('Try saying', style: T.section),
+      const Gap(8),
+      panel(
+        child: Column(children: [
+          for (final (i, (icon, title, example, go)) in things.indexed) ...[
+            if (i > 0) Divider(height: 1, indent: 52, color: _glassBorder),
+            InkWell(
+              onTap: go,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 11, 12, 11),
+                child: Row(children: [
+                  Icon(icon, size: 20, color: _violet),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(title, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: C.text2)),
+                      Text(example, style: T.body.copyWith(fontSize: 14.5)),
+                    ]),
+                  ),
+                  Icon(Icons.north_east_rounded, size: 16, color: C.text3),
+                ]),
+              ),
+            ),
+          ],
+        ]),
       ),
-      const Gap(20),
-      Text('TRY ASKING', style: T.lab.copyWith(color: C.text2, letterSpacing: 1.1)),
-      const Gap(10),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (_, idea) in _ideas)
-          ActionChip(
-            label: Text(idea, style: T.cap.copyWith(color: C.text, fontWeight: FontWeight.w600)),
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: _glassBorder),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            onPressed: () => _send(idea),
-          ),
-      ]),
     ];
   }
 
@@ -592,7 +534,7 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
                       margin: const EdgeInsets.only(top: 6),
                       constraints: BoxConstraints(maxWidth: w * 0.72),
                       padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: _glassBorder)),
+                      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: _glassBorder)),
                       child: Row(children: [
                         Icon(icon, size: 18, color: color),
                         const SizedBox(width: 8),
@@ -612,7 +554,7 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
   }
 
   Widget _thinking() {
-    const steps = ['Reading your request', 'Checking your reminders and memory', 'Taking action'];
+    const steps = ['Reading your request', 'Checking your reminders, bills and notes', 'Taking action'];
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -620,7 +562,7 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
         const SizedBox(width: 8),
         Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _glassBorder), borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: C.surface, border: Border.all(color: _glassBorder), borderRadius: BorderRadius.circular(14)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (var i = 0; i < steps.length; i++)
               Padding(
@@ -652,7 +594,7 @@ class _AssistantScreenState extends State<AssistantScreen> with TickerProviderSt
       padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + MediaQuery.paddingOf(context).bottom),
       decoration: BoxDecoration(
         color: _paper,
-        border: const Border(top: BorderSide(color: _glassBorder)),
+        border: Border(top: BorderSide(color: _glassBorder)),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (left != null && left <= 5)

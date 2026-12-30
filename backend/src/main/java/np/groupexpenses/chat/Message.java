@@ -48,6 +48,14 @@ public class Message {
     private Long storyId;
     /** A game started in this chat (Chess, Ludo, Callbreak): the chat shows its live card. */
     private Long gameId;
+    /** A poll card: the body says "📊 Poll: …" for apps that don't know polls yet. */
+    private Long pollId;
+    /** A Premium chat effect (thunder, rain, lava...) that plays over the whole chat; body is a plain-text fallback. */
+    @Column(length = 16)
+    private String effect;
+    /** A Premium nudge template key (momo, settle...); body holds its text. */
+    @Column(length = 24)
+    private String nudge;
     private boolean pinned;
     private Instant createdAt = Instant.now();
     private Instant editedAt;

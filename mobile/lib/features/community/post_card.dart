@@ -141,7 +141,7 @@ class _PostCardState extends State<PostCard> {
           if (mine)
             ListTile(
               leading: const IconBadge(Icons.delete_outline_rounded, color: C.err, size: 36),
-              title: const Text('Delete post', style: TextStyle(color: C.errInk)),
+              title: Text('Delete post', style: TextStyle(color: C.errInk)),
               onTap: () => Navigator.pop(c, 'delete'),
             )
           else ...[
@@ -152,7 +152,7 @@ class _PostCardState extends State<PostCard> {
             ),
             if (!official)
               ListTile(
-                leading: const IconBadge(Icons.block_rounded, color: C.text2, size: 36),
+                leading: IconBadge(Icons.block_rounded, color: C.text2, size: 36),
                 title: Text('Hide posts from ${firstName(p['author'])}'),
                 subtitle: const Text('Blocks them. You won\'t see their posts or messages.'),
                 onTap: () => Navigator.pop(c, 'block'),
@@ -204,7 +204,7 @@ class _PostCardState extends State<PostCard> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: C.surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: S.card,
         border: official ? Border.all(color: C.tint(C.accent, 0.35), width: 1.2) : null,
@@ -220,7 +220,7 @@ class _PostCardState extends State<PostCard> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 decoration: BoxDecoration(gradient: LinearGradient(colors: [C.tint(C.accent, 0.16), C.tint(C.accentBright, 0.06)])),
                 child: Row(children: [
-                  const Icon(Icons.campaign_rounded, size: 16, color: C.accentInk),
+                  Icon(Icons.campaign_rounded, size: 16, color: C.accentInk),
                   const SizedBox(width: 6),
                   Text('From the Jhamgat team', style: T.cap.copyWith(color: C.accentInk, fontWeight: FontWeight.w800, fontSize: 12.5)),
                 ]),
@@ -248,7 +248,7 @@ class _PostCardState extends State<PostCard> {
                     ]),
                   ]),
                 ),
-                IconButton(tooltip: 'More', icon: const Icon(Icons.more_horiz_rounded, color: C.text2), onPressed: _menu),
+                IconButton(tooltip: 'More', icon: Icon(Icons.more_horiz_rounded, color: C.text2), onPressed: _menu),
               ]),
             ),
             if (p['hidden'] == true)
@@ -298,7 +298,7 @@ class _PostCardState extends State<PostCard> {
                                 style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14)),
                           ),
                           const SizedBox(width: 6),
-                          const Icon(Icons.open_in_new_rounded, size: 14, color: C.text2),
+                          Icon(Icons.open_in_new_rounded, size: 14, color: C.text2),
                         ]),
                       ),
                     ),

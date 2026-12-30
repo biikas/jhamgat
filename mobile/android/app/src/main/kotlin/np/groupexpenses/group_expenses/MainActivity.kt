@@ -24,11 +24,14 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+open class MainActivity : FlutterActivity() {
     private var ringtone: Ringtone? = null
     private var vibrating = false
     private var speechResult: MethodChannel.Result? = null
     private var locationResult: MethodChannel.Result? = null
+    private var shareChannel: MethodChannel? = null
+    /** Something shared into Jhamgat before Flutter asked for it (cold start). */
+    private var pendingShare: Map<String, Any?>? = null
 
     companion object {
         private const val REQ_SPEECH = 7101
@@ -37,6 +40,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingShare = readShare(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Android 12+: drop the system splash instantly instead of its default icon fade. Underneath is the
             // window background (drawable/launch_background: same teal, same symbol, same position), followed by
@@ -47,8 +51,25 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Share to Jhamgat: Flutter asks for what was shared at start ("initial"); later shares are pushed ("shared").
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jhamgat/share").also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "initial" -> { result.success(pendingShare); pendingShare = null }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         // The window starts as the launch drawable to avoid any flash before Flutter's first frame.
         // After the splash, Flutter asks us to switch to the app background so keyboard/resize edges match the UI.
+        // The Nepali date block in the notification bar (PatroBlock.kt): the app hands over the next two weeks.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jhamgat/patro").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "set" -> { PatroBlock.save(applicationContext, call.arguments as String); result.success(null) }
+                "clear" -> { PatroBlock.clear(applicationContext); result.success(null) }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "jhamgat/window").setMethodCallHandler { call, result ->
             when (call.method) {
                 "setBackgroundColor" -> {
@@ -127,6 +148,52 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val shared = readShare(intent)
+        if (shared == null) return
+        val ch = shareChannel
+        if (ch == null) pendingShare = shared else ch.invokeMethod("shared", shared)
+    }
+
+    /** Text, links, photos and videos from another app's share sheet. Files are copied into our cache. */
+    private fun readShare(intent: Intent?): Map<String, Any?>? {
+        if (intent == null) return null
+        val action = intent.action
+        // An app-icon shortcut: only our own fixed screens, never a route from outside.
+        if (action == "np.jhamgat.app.OPEN") {
+            val route = intent.getStringExtra("jhamgat_route")
+            return if (route in setOf("/assistant", "/expenses/new", "/money/add")) mapOf("route" to route) else null
+        }
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
+        val uris = mutableListOf<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            @Suppress("DEPRECATION")
+            (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+        }
+        val files = mutableListOf<Map<String, String>>()
+        val dir = java.io.File(cacheDir, "shared").apply { mkdirs() }
+        for (uri in uris.take(10)) {
+            try {
+                val mime = contentResolver.getType(uri) ?: intent.type ?: "application/octet-stream"
+                if (!mime.startsWith("image/") && !mime.startsWith("video/")) continue
+                val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (mime.startsWith("video/")) "mp4" else "jpg"
+                val out = java.io.File(dir, "share-${System.currentTimeMillis()}-${files.size}.$ext")
+                contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: continue
+                files.add(mapOf("path" to out.absolutePath, "mime" to mime))
+            } catch (e: Exception) {
+                // Unreadable item (revoked permission, cloud file): skip it, send the rest.
+            }
+        }
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+        if (text.isNullOrBlank() && files.isEmpty()) return null
+        return mapOf("text" to text, "subject" to subject, "files" to files)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
             REQ_SPEECH -> {

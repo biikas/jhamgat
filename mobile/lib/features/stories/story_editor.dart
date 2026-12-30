@@ -943,9 +943,9 @@ class PollCard extends StatelessWidget {
     return Container(
       width: 250,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 5))]),
+      decoration: BoxDecoration(color: C.raised, borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 5))]),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(question.isEmpty ? 'Ask a question' : question, textAlign: TextAlign.center, style: GoogleFonts.mukta(textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.text, height: 1.15))),
+        Text(question.isEmpty ? 'Ask a question' : question, textAlign: TextAlign.center, style: GoogleFonts.mukta(textStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.text, height: 1.15))),
         const SizedBox(height: 8),
         for (var i = 0; i < options.length; i++)
           Padding(
@@ -966,9 +966,9 @@ class PollCard extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Row(children: [
-                        if (myVote == i) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.check_circle_rounded, size: 16, color: C.text)),
-                        Expanded(child: Text(options[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.mukta(textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: C.text)))),
-                        if (showResults) Text(total == 0 ? '0%' : '${(counts![i] * 100 / total).round()}%', style: const TextStyle(fontWeight: FontWeight.w800, color: C.text)),
+                        if (myVote == i) Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.check_circle_rounded, size: 16, color: C.text)),
+                        Expanded(child: Text(options[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: GoogleFonts.mukta(textStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: C.text)))),
+                        if (showResults) Text(total == 0 ? '0%' : '${(counts![i] * 100 / total).round()}%', style: TextStyle(fontWeight: FontWeight.w800, color: C.text)),
                       ]),
                     ),
                   ),

@@ -61,7 +61,7 @@ class _LoansScreenState extends State<LoansScreen> {
                   const EmptyState(icon: Icons.handshake_rounded, color: _loanColor, title: 'No loans recorded', body: 'Add money you borrowed from or lent to someone.'),
                 for (final d in open) Padding(padding: const EdgeInsets.only(bottom: 10), child: _loanCard(d)),
                 if (done.isNotEmpty) ...[
-                  const SectionLabel('Settled', color: C.text2),
+                  SectionLabel('Settled', color: C.text2),
                   const Gap(6),
                   for (final d in done) Padding(padding: const EdgeInsets.only(bottom: 10), child: _loanCard(d)),
                 ],

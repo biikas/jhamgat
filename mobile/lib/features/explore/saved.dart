@@ -61,19 +61,19 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
                     }
                   },
                   child: Material(
-                    color: Colors.white,
+                    color: C.surface,
                     borderRadius: BorderRadius.circular(16),
                     child: ListTile(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       leading: Container(
                         width: 42,
                         height: 42,
-                        decoration: const BoxDecoration(color: exploreSoft, shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: exploreSoft, shape: BoxShape.circle),
                         child: Icon(placeIcon(null, p['type']), color: exploreColor),
                       ),
                       title: Text(p['name'] ?? '', style: T.body.copyWith(fontWeight: FontWeight.w700)),
                       subtitle: p['type'] == null ? null : Text(p['type'], style: T.cap),
-                      trailing: const Icon(Icons.chevron_right_rounded, color: C.text2),
+                      trailing: Icon(Icons.chevron_right_rounded, color: C.text2),
                       onTap: () async {
                         final still = await context.push<bool>('/explore/place/${p['id']}', extra: p);
                         if (still == false) reload();

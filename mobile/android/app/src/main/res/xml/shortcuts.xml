@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the Jhamgat icon: straight to the things people do most. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ask"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask">
+        <intent
+            android:action="np.jhamgat.app.OPEN"
+            android:targetPackage="np.jhamgat.app"
+            android:targetClass="np.groupexpenses.group_expenses.MainActivity">
+            <extra android:name="jhamgat_route" android:value="/assistant" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="bill"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_bill"
+        android:shortcutShortLabel="@string/shortcut_bill">
+        <intent
+            android:action="np.jhamgat.app.OPEN"
+            android:targetPackage="np.jhamgat.app"
+            android:targetClass="np.groupexpenses.group_expenses.MainActivity">
+            <extra android:name="jhamgat_route" android:value="/expenses/new" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="spend"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_spend"
+        android:shortcutShortLabel="@string/shortcut_spend">
+        <intent
+            android:action="np.jhamgat.app.OPEN"
+            android:targetPackage="np.jhamgat.app"
+            android:targetClass="np.groupexpenses.group_expenses.MainActivity">
+            <extra android:name="jhamgat_route" android:value="/money/add" />
+        </intent>
+    </shortcut>
+</shortcuts>

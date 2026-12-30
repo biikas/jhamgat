@@ -6,6 +6,7 @@ import '../../core/saved_posts.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/ads.dart';
 import '../stories/story_tray.dart';
 import 'post_card.dart';
 import '../../core/top_bar.dart';
@@ -122,7 +123,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       actions: [
         IconButton(
           tooltip: 'Search',
-          icon: const Icon(Icons.search_rounded, color: C.text),
+          icon: Icon(Icons.search_rounded, color: C.text),
           onPressed: () => context.push('/search'),
         ),
         const BellButton(),
@@ -193,7 +194,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             ? Padding(padding: const EdgeInsets.all(12), child: Center(child: Text('You\'re all caught up', style: T.cap)))
                             : const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()));
                       }
-                      return _Appear(
+                      final card = _Appear(
                         key: ValueKey(posts[i]['id']),
                         child: PostCard(
                           post: posts[i],
@@ -201,6 +202,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           onDeleted: () => _load(silent: true),
                         ),
                       );
+                      // One sponsored post after the 3rd real one, then after every 8th (3, 11, 19…).
+                      // A short feed still gets one, under its last post.
+                      final n = i + 1;
+                      final adHere = (n >= 3 && (n - 3) % 8 == 0) || (n == posts.length && n < 3);
+                      if (!adHere) return card;
+                      return Column(mainAxisSize: MainAxisSize.min, children: [
+                        card,
+                        NativeAdCard(key: ValueKey('ad$i'), place: 'community', margin: const EdgeInsets.only(top: 12)),
+                      ]);
                     },
                   ),
       );
@@ -211,14 +221,15 @@ class _Composer extends StatelessWidget {
   const _Composer({required this.onTap});
   final void Function([String? kind]) onTap;
 
-  static const _pink = Color(0xFFFDE6F2), _ink = Color(0xFFB0106E);
+  static Color get _pink => C.lt(0xFFFDE6F2);
+  static Color get _ink => C.dark ? const Color(0xFFFF8CC8) : const Color(0xFFB0106E);
 
   @override
   Widget build(BuildContext context) {
     final me = context.watch<Session>().me ?? {};
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: S.card),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), boxShadow: S.card),
       child: Column(children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -349,7 +360,7 @@ class _Circles extends StatelessWidget {
       const Gap(12),
       Container(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: S.card),
+        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), boxShadow: S.card),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           point(Icons.verified_user_rounded, 'Every circle has a named host', 'The host sets the rules, approves members and keeps it friendly.'),
           point(Icons.lock_rounded, 'Private or public', 'Private circles are invite-only. Public ones are checked by our team before anyone can find them.'),
@@ -370,7 +381,7 @@ class _Circles extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 10),
           child: Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: S.card),
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), boxShadow: S.card),
             child: Row(children: [
               Container(
                 width: 46,

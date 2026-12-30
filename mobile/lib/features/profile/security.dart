@@ -51,8 +51,8 @@ class SecurityScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.white,
-        appBar: AppBar(backgroundColor: Colors.white, surfaceTintColor: Colors.white, title: const Text('Security')),
+        backgroundColor: C.surface,
+        appBar: AppBar(backgroundColor: C.surface, surfaceTintColor: Colors.white, title: const Text('Security')),
         body: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 32), children: [
           Text('How Jhamgat keeps you safe', style: T.hero.copyWith(fontSize: 26, height: 1.15, letterSpacing: -0.5)),
           const Gap(8),
@@ -73,7 +73,7 @@ class SecurityScreen extends StatelessWidget {
                 onPressed: () => context.push('/profile/support'),
                 icon: const Icon(Icons.support_agent_rounded, size: 18),
                 label: const Text('Help and support'),
-                style: OutlinedButton.styleFrom(foregroundColor: C.text, backgroundColor: Colors.white, side: const BorderSide(color: C.border)),
+                style: OutlinedButton.styleFrom(foregroundColor: C.text, backgroundColor: C.surface, side: BorderSide(color: C.border)),
               ),
             ]),
           ),

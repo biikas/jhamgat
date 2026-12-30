@@ -30,6 +30,8 @@ public class Membership {
     private boolean muted;
     /** Muted until this time (8 hours, 1 week); null with muted = always. */
     private Instant mutedUntil;
+    /** Archived just for this person (their chat list); not the owner's group-wide archive. */
+    private Instant archivedByMeAt;
 
     public boolean isMutedNow() { return muted && (mutedUntil == null || mutedUntil.isAfter(Instant.now())); }
 

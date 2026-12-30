@@ -177,9 +177,9 @@ class _NewPostScreenState extends State<NewPostScreen> {
     final canPost = ready && (body.text.trim().isNotEmpty || photoId != null) && (kind != 'tip' || place.text.trim().isNotEmpty) && progress == null && !busy;
     final audienceLabel = audience == 'CONTACTS' ? 'My contacts' : '${chosen.length} ${chosen.length == 1 ? 'person' : 'people'}';
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: C.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: C.surface,
         leading: const CloseButton(),
         title: Text(switch (kind) { 'tip' => 'Place tip', 'ask' => 'Ask friends', _ => 'Create post' }),
         actions: [
@@ -217,7 +217,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
                             const SizedBox(width: 6),
                             Text(ready ? audienceLabel : 'Finding your contacts…',
                                 style: T.cap.copyWith(fontWeight: FontWeight.w800, color: audience == 'CONTACTS' ? C.accentInk : C.community)),
-                            const Icon(Icons.arrow_drop_down_rounded, size: 20, color: C.text2),
+                            Icon(Icons.arrow_drop_down_rounded, size: 20, color: C.text2),
                           ]),
                         ),
                       ),
@@ -235,7 +235,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
                     selected: kind == k,
                     showCheckmark: false,
                     selectedColor: C.community,
-                    backgroundColor: const Color(0xFFFDE6F2),
+                    backgroundColor: C.lt(0xFFFDE6F2),
                     side: BorderSide.none,
                     labelStyle: T.cap.copyWith(fontWeight: FontWeight.w800, color: kind == k ? Colors.white : const Color(0xFFB0106E)),
                     onSelected: (_) => setState(() => kind = k),
@@ -318,7 +318,7 @@ class _NewPostScreenState extends State<NewPostScreen> {
           : SafeArea(
               child: Container(
                 padding: EdgeInsets.fromLTRB(12, 6, 12, 6 + MediaQuery.viewInsetsOf(context).bottom),
-                decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: C.border))),
                 child: Row(children: [
                   TextButton.icon(
                     onPressed: progress == null ? _photo : null,
@@ -434,7 +434,7 @@ class PeoplePickerState extends State<PeoplePicker> {
                     child: Column(children: [
                       Stack(clipBehavior: Clip.none, children: [
                         Avatar.of(c.user, size: 48),
-                        const Positioned(
+                        Positioned(
                           right: -2,
                           bottom: -2,
                           child: CircleAvatar(radius: 10, backgroundColor: C.text2, child: Icon(Icons.close_rounded, size: 13, color: Colors.white)),

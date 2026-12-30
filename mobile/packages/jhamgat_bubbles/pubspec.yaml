@@ -1,0 +1,19 @@
+name: jhamgat_bubbles
+description: Android chat bubbles for Jhamgat chat notifications (float a chat over other apps).
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: np.jhamgat.bubbles
+        pluginClass: BubblesPlugin

@@ -4,15 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/review_prompt.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
+import 'daily.dart';
 
 /// Akshar: a solo word puzzle. Slide across the letters in the ring to spell words; find every word on the board to
 /// clear the level. 1,270 levels from easy four-letter rings to six-letter ones. Progress and points live on the
 /// server (the same level counter and points as the rest of Games), so they follow the person between phones.
 class AksharScreen extends StatefulWidget {
-  const AksharScreen({super.key});
+  const AksharScreen({super.key, this.dailyPuzzle});
+
+  /// "Aaja ko Akshar": today's puzzle number (the same for everyone). Timed and ranked instead of advancing levels.
+  final int? dailyPuzzle;
 
   @override
   State<AksharScreen> createState() => _AksharScreenState();
@@ -77,12 +82,39 @@ class _AksharScreenState extends State<AksharScreen> with TickerProviderStateMix
       await _Data.load();
       if (!mounted) return;
       final api = apiOf(context);
-      final me = Points.me ?? await Points.load(api);
-      _open(((me['trekLevel'] as num?) ?? 1).toInt());
+      if (widget.dailyPuzzle != null) {
+        _open(widget.dailyPuzzle!);
+        _startedAt = DateTime.now();
+      } else {
+        final me = Points.me ?? await Points.load(api);
+        _open(((me['trekLevel'] as num?) ?? 1).toInt());
+      }
       setState(() => ready = true);
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
+  }
+
+  DateTime? _startedAt;
+  bool get _daily => widget.dailyPuzzle != null;
+
+  /// Today's puzzle solved: send the result, then show the rank, streak and a share button.
+  Future<void> _dailyDone() async {
+    final seconds = DateTime.now().difference(_startedAt ?? DateTime.now()).inSeconds;
+    setState(() => saving = true);
+    Map? r;
+    final api = apiOf(context);
+    try {
+      r = await api.post('/api/daily/AKSHAR', {'hints': hints, 'seconds': seconds}) as Map;
+      ReviewPrompt.happyMoment();
+      Points.load(api).catchError((_) => <String, dynamic>{});
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    }
+    if (!mounted) return;
+    setState(() => saving = false);
+    if (r != null) await showDailyResult(context, 'AKSHAR', r);
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   int get _serverLevel => ((Points.me?['trekLevel'] as num?) ?? 1).toInt();
@@ -179,6 +211,7 @@ class _AksharScreenState extends State<AksharScreen> with TickerProviderStateMix
 
   Future<void> _cleared() async {
     if (!mounted || saving) return;
+    if (_daily) return _dailyDone();
     setState(() => saving = true);
     var pts = 0;
     final api = apiOf(context);
@@ -186,6 +219,7 @@ class _AksharScreenState extends State<AksharScreen> with TickerProviderStateMix
       final r = Map<String, dynamic>.from(await api.post('/api/games/me/level', {'level': number, 'stars': _stars}));
       pts = (r['points'] as num?)?.toInt() ?? 0;
       if (r['me'] != null) Points.set(r['me'] as Map);
+      if (number % 5 == 0) ReviewPrompt.happyMoment();
     } catch (e) {
       if (mounted) {
         setState(() => saving = false);
@@ -384,7 +418,7 @@ class _AksharScreenState extends State<AksharScreen> with TickerProviderStateMix
 
   void _howTo() => showModalBottomSheet(
     context: context,
-    backgroundColor: Colors.white,
+    backgroundColor: C.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (c) => Padding(
       padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
@@ -415,7 +449,7 @@ class _AksharScreenState extends State<AksharScreen> with TickerProviderStateMix
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        title: Text(ready ? 'Akshar · Level $number' : 'Akshar', style: T.t2.copyWith(color: Colors.white)),
+        title: Text(_daily ? 'Aaja ko Akshar' : ready ? 'Akshar · Level $number' : 'Akshar', style: T.t2.copyWith(color: Colors.white)),
         actions: [
           IconButton(tooltip: 'How to play', onPressed: _howTo, icon: const Icon(Icons.help_outline_rounded)),
           const Padding(

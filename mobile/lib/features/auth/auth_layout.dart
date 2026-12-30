@@ -20,7 +20,7 @@ class AuthHeader extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(8, 4, 24, 0),
         child: Row(children: [
           if (canBack && Navigator.of(context).canPop())
-            IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, color: C.text), onPressed: () => Navigator.of(context).maybePop())
+            IconButton(tooltip: 'Back', icon: Icon(Icons.arrow_back_rounded, color: C.text), onPressed: () => Navigator.of(context).maybePop())
           else
             const SizedBox(width: 16),
           Container(
@@ -63,15 +63,15 @@ class AuthButton extends StatelessWidget {
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: C.text,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: const Color(0xFFE4E7EC),
+            foregroundColor: C.onText,
+            disabledBackgroundColor: C.lt(0xFFE4E7EC),
             disabledForegroundColor: C.text3,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
           ),
           onPressed: busy ? null : onPressed,
           child: busy
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: C.text2))
+              ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: C.text2))
               : Text(label),
         ),
       );
@@ -98,12 +98,12 @@ InputDecoration authInput({String? hint, String? error, Widget? prefix}) => Inpu
       errorMaxLines: 3,
       counterText: '',
       filled: true,
-      fillColor: const Color(0xFFF4F5F7),
+      fillColor: C.lt(0xFFF4F5F7),
       prefixIcon: prefix,
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFF4F5F7))),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: C.text, width: 1.6)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: C.lt(0xFFF4F5F7))),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: C.text, width: 1.6)),
       errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: C.err, width: 1.4)),
       focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: C.err, width: 1.6)),
     );
@@ -134,7 +134,7 @@ class AuthPage extends StatelessWidget {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark,
         child: Scaffold(
-          backgroundColor: Colors.white,
+          backgroundColor: C.surface,
           body: SafeArea(
             child: Column(children: [
               AuthHeader(step: step, canBack: canBack),
@@ -199,19 +199,19 @@ class _OtpBoxesState extends State<OtpBoxes> {
                     duration: const Duration(milliseconds: 150),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF4F5F7),
+                      color: C.lt(0xFFF4F5F7),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: widget.error
                             ? C.err
                             : focus.hasFocus && (i == v.text.length || (i == 5 && v.text.length == 6))
                                 ? C.text
-                                : const Color(0xFFF4F5F7),
+                                : C.lt(0xFFF4F5F7),
                         width: 1.6,
                       ),
                     ),
                     child: Text(i < v.text.length ? v.text[i] : '',
-                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.text)),
+                        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: C.text)),
                   ),
                 ),
               ],

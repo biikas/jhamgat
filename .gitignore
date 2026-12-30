@@ -39,3 +39,6 @@ docs/redesign/review/
 
 # Zipped hand-off bundles (the unzipped folders are committed)
 output/*.zip
+
+# IDE files
+.idea/

@@ -8,6 +8,8 @@ import 'akshar.dart';
 import 'bhanchha.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'quick_match.dart';
+import 'sudoku.dart';
 import 'leaderboard.dart';
 import 'pieces.dart';
 import 'setup.dart';
@@ -47,6 +49,104 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
 
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w)).then((_) => _load());
 
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 10),
+        child: Text(t, style: T.section),
+      );
+
+  /// Play a stranger: a plain row with you and a "?" seat, nothing shouting.
+  Widget _quickMatchCard() {
+    final me = meAsUser(context);
+    return Material(
+      color: C.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: C.border)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => openQuickMatch(context),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          child: Row(children: [
+            SizedBox(
+              width: 62,
+              height: 40,
+              child: Stack(children: [
+                Avatar.of(me, size: 40),
+                Positioned(
+                  left: 24,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: C.neutralBg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2.5)),
+                    alignment: Alignment.center,
+                    child: Text('?', style: T.body.copyWith(fontWeight: FontWeight.w800, color: C.text2)),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Play someone now', style: T.body.copyWith(fontWeight: FontWeight.w800)),
+                Text('Chess or Ludo with another Jhamgat player', style: T.cap.copyWith(fontSize: 12.5)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(color: C.text, borderRadius: BorderRadius.circular(20)),
+              child: Text('Find', style: T.cap.copyWith(color: C.onText, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// A full-width solo puzzle card: deep gradient, a small tag, the name, one line, and a play button.
+  Widget _puzzleCard({
+    required List<Color> colors,
+    required String tag,
+    required String title,
+    required String sub,
+    required String extra,
+    required VoidCallback onTap,
+  }) =>
+      Material(
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: BoxDecoration(gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight)),
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
+                      child: Text(tag, style: T.lab.copyWith(color: Colors.white, fontSize: 10.5)),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(title, style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
+                    Text(sub, style: T.cap.copyWith(color: Colors.white70)),
+                    const SizedBox(height: 10),
+                    Text(extra, style: T.base.copyWith(color: const Color(0xFFFFD66B), fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: Icon(Icons.play_arrow_rounded, color: colors.first, size: 38),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -68,13 +168,39 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             onRefresh: _load,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
               _profile(me),
-              const SizedBox(height: 14),
-              // Bhanchha (the solo game) is paused for now; its card stays in the code: _bhanchhaCard().
-              _aksharCard(me),
-              const SizedBox(height: 8),
-              const SectionLabel('Games'),
-              const SizedBox(height: 10),
-              for (final k in ['CHESS', 'LUDO', 'CALLBREAK', 'MARRIAGE']) ...[_gameCard(k), const SizedBox(height: 14)],
+              const SizedBox(height: 16),
+              _quickMatchCard(),
+              const SizedBox(height: 22),
+              _label('Puzzles'),
+              _puzzleCard(
+                colors: const [Color(0xFF2E3A87), Color(0xFF7C5CC4), Color(0xFFF28C6A)],
+                tag: 'SOLO · WORD PUZZLE',
+                title: 'Akshar',
+                sub: 'Slide letters, find words. 1,270 levels.',
+                extra: 'Level ${me['trekLevel'] ?? 1}',
+                onTap: () => _push(const AksharScreen()),
+              ),
+              const SizedBox(height: 12),
+              _puzzleCard(
+                colors: const [Color(0xFF0E3B4F), Color(0xFF0A8F78), Color(0xFF5FC29A)],
+                tag: 'SOLO · NUMBER PUZZLE',
+                title: 'Sudoku',
+                sub: 'A new puzzle every day, plus practice.',
+                extra: 'Today\'s puzzle',
+                onTap: () => _push(const SudokuHome()),
+              ),
+              const SizedBox(height: 22),
+              _label('With friends or the computer'),
+              for (final row in const [['CHESS', 'LUDO'], ['CALLBREAK', 'MARRIAGE']]) ...[
+                IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: _gameCard(row[0])),
+                    const SizedBox(width: 10),
+                    Expanded(child: _gameCard(row[1])),
+                  ]),
+                ),
+                const SizedBox(height: 10),
+              ],
               const SizedBox(height: 22),
               _quests(me),
               const SizedBox(height: 22),
@@ -90,7 +216,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                       Text('Frames, name styles, boards and card backs, unlocked with points.', style: T.cap),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right_rounded, color: C.text2),
+                  Icon(Icons.chevron_right_rounded, color: C.text2),
                 ]),
               ]),
               const SizedBox(height: 16),
@@ -102,88 +228,40 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     );
   }
 
+  /// You, your points and streak, on one quiet line. Tap for the avatar studio.
   Widget _profile(Map me) {
     final user = {...meAsUser(context), 'frame': me['frame'], 'nameStyle': me['nameStyle']};
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(colors: [Color(0xFF151A2E), Color(0xFF2B2565)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        boxShadow: S.card,
-      ),
-      child: Column(children: [
-        Row(children: [
-          Avatar.of(user, size: 62),
+    final streak = (me['streak'] as num?)?.toInt() ?? 0;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => _push(const StudioScreen()),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Avatar.of(user, size: 52),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              styledName(me['nameStyle'], Text(user['name'], style: T.t2.copyWith(color: Colors.white, fontSize: 19))),
+              styledName(me['nameStyle'], Text(user['name'], style: T.t2.copyWith(fontSize: 18))),
               const SizedBox(height: 2),
-              Text('Win games, climb the leaderboard', style: T.cap.copyWith(color: Colors.white70)),
+              Text(
+                '${fmtPts(me['balance'] as num)} points${streak > 1 ? '  ·  $streak-day streak' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.cap.copyWith(fontSize: 13, color: C.text2),
+              ),
             ]),
           ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(color: C.raised, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.border)),
+            child: Text('Avatar studio', style: T.cap.copyWith(fontWeight: FontWeight.w700, color: C.text, fontSize: 12.5)),
+          ),
         ]),
-        const SizedBox(height: 16),
-        Row(children: [
-          _stat('${fmtPts(me['balance'] as num)}', 'Points', Icons.stars_rounded, const Color(0xFFFFC94D)),
-          _stat('${fmtPts(me['week'] as num)}', 'This week', Icons.trending_up_rounded, const Color(0xFF7CE3C3)),
-          _stat('${me['streak']} ${me['streak'] == 1 ? 'day' : 'days'}', 'Streak', Icons.local_fire_department_rounded, const Color(0xFFFF9A62)),
-        ]),
-      ]),
+      ),
     );
   }
-
-  Widget _stat(String v, String l, IconData icon, Color c) => Expanded(
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 3),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14)),
-          child: Column(children: [
-            Icon(icon, color: c, size: 20),
-            const SizedBox(height: 4),
-            Text(v, style: T.amt.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-            Text(l, style: T.cap.copyWith(color: Colors.white60, fontSize: 11.5)),
-          ]),
-        ),
-      );
-
-  Widget _aksharCard(Map me) => Material(
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Color(0xFF2E3A87), Color(0xFF7C5CC4), Color(0xFFF28C6A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          ),
-          child: InkWell(
-            onTap: () => _push(const AksharScreen()),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)),
-                      child: Text('SOLO · WORD PUZZLE', style: T.lab.copyWith(color: Colors.white, fontSize: 10.5)),
-                    ),
-                    const SizedBox(height: 10),
-                    Text('Akshar', style: T.t1.copyWith(color: Colors.white, fontSize: 26)),
-                    Text('Slide letters, find words. 1,270 levels.', style: T.cap.copyWith(color: Colors.white70)),
-                    const SizedBox(height: 10),
-                    Text('Level ${me['trekLevel'] ?? 1}', style: T.base.copyWith(color: const Color(0xFFFFD66B), fontWeight: FontWeight.w800)),
-                  ]),
-                ),
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                  child: const Icon(Icons.play_arrow_rounded, color: Color(0xFF2E3A87), size: 38),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      );
 
   // ignore: unused_element
   Widget _bhanchhaCard() => Material(
@@ -225,42 +303,49 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
       );
 
   static const _blurb = {
-    'CHESS': 'Live or daily · 2 players',
-    'LUDO': 'Roll, race, capture · 2 to 4',
-    'CALLBREAK': 'Bid and win tricks · 4 players',
-    'MARRIAGE': '21 cards, 3 decks · 2 to 5',
+    'CHESS': '2 players · live or daily',
+    'LUDO': '2 to 4 players',
+    'CALLBREAK': '4 players · tricks',
+    'MARRIAGE': '2 to 5 players · 21 cards',
   };
 
-  /// A full-width game card: gradient, big emblem art, and two big ways to play.
+  /// A game tile: the pieces on a deep felt colour, then two ways to play. Tapping anywhere on it asks how to play.
   Widget _gameCard(String kind) {
     final c = gameColor[kind]!;
-    final dark = Color.lerp(c, Colors.black, 0.6)!;
-    return Container(
-      height: 176,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(colors: [Color.lerp(c, Colors.white, 0.12)!, c, dark], stops: const [0, 0.45, 1], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.4), blurRadius: 20, offset: const Offset(0, 10))],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Stack(children: [
-          // Emblem art on the right
-          Positioned(right: -30, top: -30, child: Container(width: 190, height: 190, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.08)))),
-          Positioned(right: 14, top: 10, child: _GameEmblem(kind: kind)),
+    final felt = Color.lerp(c, const Color(0xFF14161C), 0.45)!;
+    final ink = C.dark ? Color.lerp(c, Colors.white, 0.45)! : c;
+    void friends() => playWithFriends(context, kind: kind).then((_) => _load());
+    void computer() => openGameSetup(context, kind).then((_) => _load());
+    return Material(
+      color: C.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: C.border)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          _howToPlay(kind, friends, computer);
+        },
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            height: 92,
+            color: felt,
+            alignment: Alignment.center,
+            child: FittedBox(child: Padding(padding: const EdgeInsets.all(6), child: _GameEmblem(kind: kind))),
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(gameTitle[kind]!.toUpperCase(),
-                  style: T.t1.copyWith(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1.5, shadows: const [Shadow(color: Colors.black38, blurRadius: 8)])),
-              const SizedBox(height: 2),
-              Text(_blurb[kind]!, style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.85), fontSize: 13, fontWeight: FontWeight.w600)),
-              const Spacer(),
-              Row(children: [
-                Expanded(child: _bigBtn('Play friends', Icons.groups_rounded, c, () => playWithFriends(context, kind: kind).then((_) => _load()), solid: true)),
-                const SizedBox(width: 10),
-                Expanded(child: _bigBtn('Play vs AI', Icons.smart_toy_rounded, c, () => openGameSetup(context, kind).then((_) => _load()))),
-              ]),
+              Text(gameTitle[kind]!, style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 15.5)),
+              Text(_blurb[kind]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12)),
+            ]),
+          ),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Row(children: [
+              Expanded(child: _bigBtn('Friends', ink, friends)),
+              const SizedBox(width: 6),
+              Expanded(child: _bigBtn('Computer', ink, computer)),
             ]),
           ),
         ]),
@@ -268,32 +353,81 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     );
   }
 
-  Widget _bigBtn(String label, IconData icon, Color c, VoidCallback onTap, {bool solid = false}) => Material(
-        color: solid ? Colors.white : Colors.black.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(16),
-        elevation: solid ? 4 : 0,
-        shadowColor: Colors.black45,
+  /// Big, easy targets: a tinted pill for each way to play.
+  Widget _bigBtn(String label, Color c, VoidCallback onTap) => Material(
+        color: c.withValues(alpha: C.dark ? 0.18 : 0.1),
+        shape: const StadiumBorder(),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          customBorder: const StadiumBorder(),
           onTap: () {
             HapticFeedback.lightImpact();
             onTap();
           },
-          child: Container(
-            height: 52,
-            decoration: solid ? null : BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white38, width: 1.5)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, size: 22, color: solid ? Color.lerp(c, Colors.black, 0.25) : Colors.white),
-              const SizedBox(width: 8),
-              Text(label, style: T.body.copyWith(fontWeight: FontWeight.w900, fontSize: 15, color: solid ? Color.lerp(c, Colors.black, 0.25) : Colors.white)),
-            ]),
+          child: SizedBox(
+            height: 38,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, style: T.cap.copyWith(fontWeight: FontWeight.w800, fontSize: 13.5, color: C.dark ? c : Color.lerp(c, Colors.black, 0.3))),
+              ),
+            ),
           ),
         ),
       );
 
+  /// "How do you want to play?" for a whole-card tap.
+  void _howToPlay(String kind, VoidCallback friends, VoidCallback computer) {
+    final c = gameColor[kind]!;
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Play ${gameTitle[kind]}', style: T.t2),
+            const SizedBox(height: 12),
+            for (final (icon, title, sub, go) in [
+              (Icons.group_rounded, 'With friends', 'Invite friends or play someone online', friends),
+              (Icons.memory_rounded, 'Against the computer', 'Pick a level and start now', computer),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: C.raised,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: C.border)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      go();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(children: [
+                        IconBadge(icon, color: c, size: 44, filled: true),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(title, style: T.body.copyWith(fontWeight: FontWeight.w800, color: C.text)),
+                            Text(sub, style: T.cap),
+                          ]),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: C.text2),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   // ignore: unused_element
   Widget _gameTile(String kind, {bool friends = false}) => Material(
-        color: Colors.white,
+        color: C.surface,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
@@ -326,7 +460,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             height: 26,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: q['done'] == true ? C.owed : Colors.white,
+              color: q['done'] == true ? C.owed : C.surface,
               border: Border.all(color: q['done'] == true ? C.owed : C.inputBorder, width: 2),
             ),
             child: q['done'] == true ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
@@ -446,3 +580,5 @@ class _GameEmblem extends StatelessWidget {
     );
   }
 }
+
+

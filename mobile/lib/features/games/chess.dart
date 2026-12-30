@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'chess_engine.dart';
 import 'common.dart';
+import 'quick_match.dart';
 import 'pieces.dart';
 import 'skins.dart';
 
@@ -253,8 +254,10 @@ class _ChessScreenState extends State<ChessScreen> {
       title: draw ? 'Draw' : iWon ? 'You won!' : h.mySeat < 0 ? '${h.seatName(win == 'w' ? 0 : 1)} won' : 'You lost',
       subtitle: draw ? why : '${iWon ? 'You won' : 'Lost'} $why',
       points: _pointsWon,
-      again: 'Play again',
-      onAgain: h.online
+      again: h.publicMatch ? 'Find another player' : 'Play again',
+      onAgain: h.publicMatch
+          ? () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const QuickMatchScreen(kind: 'CHESS')))
+          : h.online
           ? null
           : () {
               _endShown = false;

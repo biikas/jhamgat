@@ -15,6 +15,8 @@ import 'features/auth/login.dart';
 import 'features/auth/recovery.dart';
 import 'features/auth/setup.dart';
 import 'features/auth/welcome.dart';
+import 'features/look/guide_screen.dart';
+import 'features/look/look_screen.dart';
 import 'features/calls/call_screen.dart';
 import 'features/chats/contacts.dart';
 import 'features/expenses/add_expense.dart';
@@ -55,6 +57,9 @@ import 'features/explore/place.dart';
 import 'features/explore/saved.dart';
 import 'features/money/money_tab.dart';
 import 'shell.dart';
+import 'features/visitor/visitor_kit.dart';
+import 'features/share/share_in.dart';
+import 'features/profile/permissions.dart';
 
 const _public = ['/welcome', '/login', '/join', '/recovery'];
 
@@ -121,13 +126,18 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/offline', builder: (c, s) => const OfflineScreen()),
       GoRoute(path: '/games/:id', builder: (c, s) => OnlineGameScreen(gameId: _id(s))),
       GoRoute(path: '/profile', builder: (c, s) => const ProfileScreen()),
+      GoRoute(path: '/look', builder: (c, s) => const LookScreen()),
+      GoRoute(path: '/guide', builder: (c, s) => const GuideScreen()),
+      GoRoute(path: '/premium', redirect: (c, s) => '/look'),
       GoRoute(path: '/community', redirect: (c, s) => '/home'),
       GoRoute(path: '/search', builder: (c, s) => const SearchScreen()),
       GoRoute(path: '/explore/saved', builder: (c, s) => const SavedPlacesScreen()),
       GoRoute(path: '/explore/place/:id', builder: (c, s) => PlaceScreen(placeId: s.pathParameters['id']!, preview: s.extra as Map?)),
       GoRoute(path: '/groups-new', builder: (c, s) => const GroupFormScreen()),
       GoRoute(path: '/chats/new', builder: (c, s) => const NewChatScreen()),
-      GoRoute(path: '/assistant', builder: (c, s) => const AssistantScreen()),
+      GoRoute(path: '/assistant', builder: (c, s) => AssistantScreen(draft: s.extra is String ? s.extra as String : s.uri.queryParameters['q'])),
+      GoRoute(path: '/visitor', builder: (c, s) => const VisitorKitScreen()),
+      GoRoute(path: '/share-in', builder: (c, s) => ShareInScreen(share: (s.extra as Map?) ?? const {})),
       GoRoute(path: '/chats/new-group', builder: (c, s) => const NewGroupScreen()),
       GoRoute(path: '/calls/new', builder: (c, s) => const NewCallScreen()),
       GoRoute(path: '/profile/business', builder: (c, s) => const BusinessScreen()),
@@ -182,6 +192,7 @@ GoRouter buildRouter(Session session) {
       GoRoute(path: '/profile/receiving/:id/edit', builder: (c, s) => ReceivingFormScreen(replaceId: _id(s))),
       GoRoute(path: '/profile/notifications', builder: (c, s) => const NotificationsScreen()),
       GoRoute(path: '/profile/privacy', builder: (c, s) => const PrivacyScreen()),
+      GoRoute(path: '/profile/permissions', builder: (c, s) => const PermissionsScreen()),
       GoRoute(path: '/profile/security', builder: (c, s) => const SecurityScreen()),
       GoRoute(path: '/profile/sessions', builder: (c, s) => const SessionsScreen()),
       GoRoute(path: '/linked-devices', builder: (c, s) => const LinkedDevicesScreen()),

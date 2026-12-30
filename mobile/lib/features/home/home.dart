@@ -45,8 +45,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: IconButton.filledTonal(
               tooltip: 'Search',
-              style: IconButton.styleFrom(backgroundColor: Colors.white),
-              icon: const Icon(Icons.search_rounded, color: C.text),
+              style: IconButton.styleFrom(backgroundColor: C.surface),
+              icon: Icon(Icons.search_rounded, color: C.text),
               onPressed: () => context.push('/search'),
             ),
           ),
@@ -61,7 +61,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (h['hasGroups'] != true) return _empty(h);
           final attention = (h['attention'] as List);
           final info = (h['info'] as List);
-          final plans = (h['plans'] as List);
+          // Past events never show (older servers still sent plans from the last few days).
+          final today = DateTime.now();
+          final startOfToday = DateTime(today.year, today.month, today.day);
+          final plans = (h['plans'] as List).where((p) {
+            final end = DateTime.tryParse('${p['endAt'] ?? p['startAt']}')?.toLocal();
+            return end == null || !end.isBefore(startOfToday);
+          }).toList();
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: staggered([
@@ -170,13 +176,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           child: Row(children: [
-            const Icon(Icons.hourglass_top_rounded, size: 18, color: C.text2),
+            Icon(Icons.hourglass_top_rounded, size: 18, color: C.text2),
             const SizedBox(width: 8),
             Expanded(child: Text('Waiting on others · $n', style: T.body.copyWith(fontWeight: FontWeight.w700, color: C.text2))),
             AnimatedRotation(
               turns: showWaiting ? 0.5 : 0,
               duration: const Duration(milliseconds: 250),
-              child: const Icon(Icons.expand_more_rounded, color: C.text2),
+              child: Icon(Icons.expand_more_rounded, color: C.text2),
             ),
           ]),
         ),
@@ -217,7 +223,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           half('You\'ll get back', owed, Icons.south_west_rounded, C.owed, owedPending > 0 ? '${npr(owedPending)} to confirm' : null),
-          const VerticalDivider(width: 20, color: C.border),
+          VerticalDivider(width: 20, color: C.border),
           half('You need to pay', owe, Icons.north_east_rounded, C.owe,
               owe > 0 ? 'To ${oweTo.map((x) => firstName(x['user'])).join(', ')}${owePending > 0 ? ' · ${npr(owePending)} sent' : ''}' : null),
         ]),
@@ -234,7 +240,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         IconButton(
           tooltip: 'Remove from Dashboard',
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.close_rounded, size: 18, color: C.text2),
+          icon: Icon(Icons.close_rounded, size: 18, color: C.text2),
           onPressed: () => _dismiss(it),
         ),
     ]);
@@ -249,7 +255,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Text('Remove', style: T.cap.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(width: 6),
-          const Icon(Icons.visibility_off_rounded, size: 18, color: C.text2),
+          Icon(Icons.visibility_off_rounded, size: 18, color: C.text2),
         ]),
       ),
       onDismissed: (_) => _dismiss(it, swiped: true),

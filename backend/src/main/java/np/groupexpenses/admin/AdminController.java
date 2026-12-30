@@ -157,6 +157,7 @@ public class AdminController {
                 "phones", Objects.toString(settings.get(np.groupexpenses.common.AppSettings.EARLY_PHONES), ""),
                 "min", settings.getInt(np.groupexpenses.common.AppSettings.EARLY_MIN_VERSION),
                 "latest", settings.getInt(np.groupexpenses.common.AppSettings.EARLY_LATEST_VERSION)));
+        model.addAttribute("desktop", settings.desktopVersion());
         model.addAttribute("storiesPhones", Objects.toString(settings.get(np.groupexpenses.common.AppSettings.STORIES_PHONES), ""));
         return "admin/system";
     }
@@ -186,6 +187,32 @@ public class AdminController {
         settings.set(np.groupexpenses.common.AppSettings.UPDATE_MESSAGE, msg);
         audit.log("APP_VERSION", null, null, "minimum " + min + " · latest " + latest + (msg.isEmpty() ? "" : " · " + msg));
         flash.addFlashAttribute("ok", "Saved. Apps older than version " + min + " must update; older than " + latest + " are offered the update.");
+        return "redirect:/admin/system";
+    }
+
+    /** Jhamgat Desktop versions: below the minimum the app must update; below the latest it offers the update. */
+    @PostMapping("/system/desktop-version")
+    public String desktopVersion(@RequestParam(required = false) String minVersion, @RequestParam(required = false) String latestVersion,
+                                 @RequestParam(required = false) String message, org.springframework.security.core.Authentication auth,
+                                 org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        boolean superAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + AdminUser.SUPER_ADMIN));
+        if (!superAdmin) {
+            flash.addFlashAttribute("error", "Only super admins can change app versions.");
+            return "redirect:/admin/system";
+        }
+        String min = minVersion == null ? "" : minVersion.trim(), latest = latestVersion == null ? "" : latestVersion.trim();
+        if (!np.groupexpenses.common.AppSettings.desktopVersionOk(min) || !np.groupexpenses.common.AppSettings.desktopVersionOk(latest)
+                || np.groupexpenses.common.AppSettings.compareVersions(latest, min) < 0) {
+            flash.addFlashAttribute("error", "Enter versions like 0.4.1, with the latest at least the minimum.");
+            return "redirect:/admin/system";
+        }
+        String msg = message == null ? "" : message.trim();
+        if (msg.length() > 500) msg = msg.substring(0, 500);
+        settings.set(np.groupexpenses.common.AppSettings.DESKTOP_MIN, min);
+        settings.set(np.groupexpenses.common.AppSettings.DESKTOP_LATEST, latest);
+        settings.set(np.groupexpenses.common.AppSettings.DESKTOP_MESSAGE, msg);
+        audit.log("DESKTOP_VERSION", null, null, "minimum " + min + " · latest " + latest + (msg.isEmpty() ? "" : " · " + msg));
+        flash.addFlashAttribute("ok", "Saved. Jhamgat Desktop older than " + min + " must update; older than " + latest + " is offered the update.");
         return "redirect:/admin/system";
     }
 

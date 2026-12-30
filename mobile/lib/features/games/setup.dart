@@ -6,6 +6,7 @@ import 'callbreak.dart';
 import 'marriage.dart';
 import 'chess.dart';
 import 'common.dart';
+import 'talk.dart';
 import 'ludo.dart';
 import 'online.dart';
 import 'skins.dart';
@@ -23,22 +24,23 @@ Future<void> openGameSetup(BuildContext context, String kind, {int? groupId, Lis
 /// Starts a game against the computer on this phone.
 void startLocalGame(BuildContext context, String kind, Map<String, dynamic> cfg, {bool replace = false}) {
   final level = cfg['level'] as String? ?? 'medium';
+  final you = {'name': 'You'};
   late GameHost host;
   switch (kind) {
     case 'CHESS':
       final side = cfg['side'] == 'random' ? (rng.nextBool() ? 'w' : 'b') : cfg['side'] ?? 'w';
-      final me = {'name': 'You'};
+      final me = you;
       final bot = {'bot': level};
       host = GameHost.local(kind: kind, seats: side == 'w' ? [me, bot] : [bot, me], state: chessInitial(cfg), config: cfg, mySeat: side == 'w' ? 0 : 1);
     case 'LUDO':
       final n = int.parse('${cfg['n'] ?? 4}');
-      host = GameHost.local(kind: kind, seats: [{'name': 'You'}, for (var i = 1; i < n; i++) {'bot': level}], state: ludoInitial(n), config: cfg);
+      host = GameHost.local(kind: kind, seats: [you, for (var i = 1; i < n; i++) {'bot': level}], state: ludoInitial(n), config: cfg);
     case 'MARRIAGE':
       final n = int.parse('${cfg['n'] ?? 4}');
-      host = GameHost.local(kind: kind, seats: [{'name': 'You'}, for (var i = 1; i < n; i++) {'bot': level}],
+      host = GameHost.local(kind: kind, seats: [you, for (var i = 1; i < n; i++) {'bot': level}],
           state: marriageRound(null, n, int.parse('${cfg['rounds'] ?? 3}')), config: cfg);
     default:
-      host = GameHost.local(kind: kind, seats: [{'name': 'You'}, for (var i = 1; i < 4; i++) {'bot': level}],
+      host = GameHost.local(kind: kind, seats: [you, for (var i = 1; i < 4; i++) {'bot': level}],
           state: callbreakRound(null, int.parse('${cfg['rounds'] ?? 5}')), config: cfg);
   }
   final route = MaterialPageRoute(builder: (_) => HostedGame(host: host));
@@ -65,12 +67,16 @@ class _HostedGameState extends State<HostedGame> {
   Widget build(BuildContext context) => gameScreenFor(widget.host);
 }
 
-Widget gameScreenFor(GameHost host) => switch (host.kind) {
-      'CHESS' => ChessScreen(host: host),
-      'LUDO' => LudoScreen(host: host),
-      'MARRIAGE' => MarriageScreen(host: host),
-      _ => CallbreakScreen(host: host),
-    };
+Widget gameScreenFor(GameHost host) {
+  final screen = switch (host.kind) {
+    'CHESS' => ChessScreen(host: host),
+    'LUDO' => LudoScreen(host: host),
+    'MARRIAGE' => MarriageScreen(host: host),
+    _ => CallbreakScreen(host: host),
+  };
+  // Chat and reactions on top: with real people online, and with the computer (it answers) on this phone.
+  return Stack(children: [screen, Positioned.fill(child: Material(type: MaterialType.transparency, child: GameTalkLayer(host: host)))]);
+}
 
 class GameSetupScreen extends StatefulWidget {
   const GameSetupScreen({super.key, required this.kind, this.groupId, this.members});

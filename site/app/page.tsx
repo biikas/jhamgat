@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { AvatarWall, CountUp, DownloadPhone, Faq, FeatureShow, Gallery, HeroSection, MoneyVisual, Nav, NewsPhoto, Rise, ScrollWords, SplitPlayground } from '../components/Sections';
+import { DesktopSection } from '../components/Desktop';
 import { ExploreDemo, ExploreHero, ExploreNepal } from '../components/Explore';
 import { avatarKeys, getContent, getNews, type Block } from '../lib/content';
 
@@ -155,6 +156,8 @@ export default async function Home() {
             </div>
           </section>
         )}
+
+        <DesktopSection playUrl={playUrl} />
 
         <section className="dark dl" id="download">
           <div className="wrap">

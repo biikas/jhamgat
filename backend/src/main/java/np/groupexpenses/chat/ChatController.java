@@ -46,9 +46,11 @@ public class ChatController {
     private final MessageHidden.Repo hidden;
     private final np.groupexpenses.game.GameController gameCards;
     private final np.groupexpenses.game.GameEntities.GameRepository gameRepo;
+    private final org.springframework.beans.factory.ObjectProvider<np.groupexpenses.poll.PollController> polls;
+    private final np.groupexpenses.premium.PremiumService premium;
 
     public record Send(String body, Long outingId, Long replyToId, String clientId, Long imageFileId, String sticker, List<Long> mentionIds, String gif,
-                       Long videoFileId, Long voiceFileId, Integer mediaSeconds) {}
+                       Long videoFileId, Long voiceFileId, Integer mediaSeconds, String effect) {}
     public record Edit(String body) {}
     public record React(String emoji) {}
     public record Read(Long messageId) {}
@@ -71,8 +73,7 @@ public class ChatController {
             r.setUpdatedAt(java.time.Instant.now());
             reads.save(r);
             // Reading the chat also clears its message notifications.
-            activity.findTop200ByUserIdOrderByCreatedAtDesc(userId).stream()
-                    .filter(a -> a.isUnread() && "MESSAGES".equals(a.getCategory()) && gid.equals(a.getGroupId()))
+            activity.findByUserIdAndGroupIdAndCategoryAndUnreadTrueOrderByCreatedAtDesc(userId, gid, "MESSAGES")
                     .forEach(a -> { a.setUnread(false); activity.save(a); });
             signals.changed(gid); // the sender's ticks turn "seen"
         }
@@ -130,12 +131,16 @@ public class ChatController {
     @GetMapping("/groups/{gid}/messages")
     public List<Map<String, Object>> list(@Auth Long userId, @PathVariable Long gid,
                                           @RequestParam(required = false) Long outingId,
-                                          @RequestParam(required = false) Long afterId) {
+                                          @RequestParam(required = false) Long afterId,
+                                          @RequestParam(required = false) Long beforeId) {
         Membership m = access.requireActive(gid, userId);
         if (outingId != null) {
             outings.findById(outingId).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
         }
-        List<Message> list = outingId == null && afterId != null
+        List<Message> list = outingId == null && afterId == null && beforeId != null
+                // Older history, when someone scrolls up past what's loaded.
+                ? messages.findTop50ByGroupIdAndIdLessThanAndCreatedAtAfterOrderByIdDesc(gid, beforeId, m.getJoinedAt())
+                : outingId == null && afterId != null
                 // Only what's new: the live chat asks for this after every change, so keep it to the new rows.
                 ? messages.findTop100ByGroupIdAndIdGreaterThanAndCreatedAtAfterOrderByIdDesc(gid, afterId, m.getJoinedAt())
                 : outingId == null
@@ -149,6 +154,19 @@ public class ChatController {
         ordered.stream().filter(x -> x.getSenderId() != null && !x.getSenderId().equals(userId)).reduce((a, b) -> b)
                 .ifPresent(x -> signals.delivered(gid, userId, x.getId()));
         return render(userId, ordered);
+    }
+
+    /** Find words in this chat (only what the person can see: since they joined, not deleted). */
+    @GetMapping("/groups/{gid}/messages/search")
+    public List<Map<String, Object>> search(@Auth Long userId, @PathVariable Long gid, @RequestParam String q) {
+        Membership m = access.requireActive(gid, userId);
+        String t = q == null ? "" : q.strip();
+        if (t.length() < 2) return List.of();
+        if (t.length() > 60) t = t.substring(0, 60);
+        String like = t.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        List<Message> found = messages.search(gid, m.getJoinedAt(), like, org.springframework.data.domain.PageRequest.of(0, 50))
+                .stream().filter(x -> x.getKind() != Message.Kind.SYSTEM).toList();
+        return render(userId, visible(userId, gid, found));
     }
 
     @PostMapping("/groups/{gid}/messages")
@@ -175,7 +193,12 @@ public class ChatController {
         boolean hasImage = fileId != null;
         String gif = in.gif() == null || in.gif().isBlank() ? null : in.gif().trim();
         if (gif != null && (hasImage || in.sticker() != null || !GifController.valid(gif))) throw ApiException.bad("GIF", "That GIF isn't available.");
-        if (!hasImage && gif == null && (in.body() == null || in.body().isBlank())) throw ApiException.bad("EMPTY", "Type a message.");
+        String effect = in.effect() == null || in.effect().isBlank() ? null : in.effect().trim();
+        if (effect != null) {
+            if (hasImage || gif != null || in.sticker() != null) throw ApiException.bad("EFFECT", "Send an effect on its own.");
+            premium.useEffect(userId, effect);
+        }
+        if (!hasImage && gif == null && effect == null && (in.body() == null || in.body().isBlank())) throw ApiException.bad("EMPTY", "Type a message.");
         if (in.body() != null && in.body().length() > 2000) throw ApiException.bad("TOO_LONG", "Messages can be up to 2,000 characters.");
         if (in.outingId() != null) outings.findById(in.outingId()).filter(o -> o.getGroupId().equals(gid)).orElseThrow(() -> ApiException.notFound("Outing"));
         if (hasImage) files.requireOwned(fileId, userId, switch (mediaKind) {
@@ -200,7 +223,9 @@ public class ChatController {
         // Older apps don't know VIDEO and VOICE: they show this text instead.
         if (mediaKind == Message.Kind.VIDEO && hasImage && caption == null) caption = "🎥 Video";
         if (mediaKind == Message.Kind.VOICE && hasImage) caption = "🎤 Voice message";
-        msg.setBody(gif != null ? "GIF" : caption);
+        // An effect's body is readable text, so older apps show "⚡ brought thunder to the chat".
+        msg.setBody(gif != null ? "GIF" : effect != null ? np.groupexpenses.premium.PremiumService.EFFECTS.get(effect) : caption);
+        msg.setEffect(effect);
         if (hasImage && mediaKind != Message.Kind.IMAGE && in.mediaSeconds() != null) msg.setMediaSeconds(Math.max(0, Math.min(3600, in.mediaSeconds())));
         msg.setGif(gif);
         msg.setImageFileId(fileId);
@@ -215,10 +240,26 @@ public class ChatController {
         return render(userId, List.of(msg)).get(0);
     }
 
+    /** A Premium nudge (already counted) in a one-to-one chat: a styled card, a plain text line in older apps. */
+    @Transactional
+    public Map<String, Object> sendNudge(Long userId, Long gid, String template, String text) {
+        access.requireActive(gid, userId);
+        Message msg = new Message();
+        msg.setGroupId(gid);
+        msg.setSenderId(userId);
+        msg.setKind(Message.Kind.TEXT);
+        msg.setBody("👋 " + text);
+        msg.setNudge(template);
+        msg = messages.save(msg);
+        signals.changed(gid);
+        chat.notifyMessage(msg);
+        return render(userId, List.of(msg)).get(0);
+    }
+
     @PatchMapping("/messages/{id}")
     public Map<String, Object> edit(@Auth Long userId, @PathVariable Long id, @RequestBody Edit in) {
         Message m = messages.findById(id).orElseThrow(() -> ApiException.notFound("Message"));
-        if (!userId.equals(m.getSenderId()) || m.getKind() != Message.Kind.TEXT || m.getSticker() != null || m.getGif() != null) throw ApiException.forbidden("You can only edit your own text messages.");
+        if (!userId.equals(m.getSenderId()) || m.getKind() != Message.Kind.TEXT || m.getEffect() != null || m.getNudge() != null || m.getSticker() != null || m.getGif() != null || m.getPollId() != null || m.getGameId() != null) throw ApiException.forbidden("You can only edit your own text messages.");
         if (m.getDeletedAt() != null) throw ApiException.conflict("DELETED", "This message was deleted.");
         if (in.body() == null || in.body().isBlank()) throw ApiException.bad("EMPTY", "Type a message.");
         m.setBody(in.body().trim());
@@ -365,6 +406,8 @@ public class ChatController {
             v.put("pinned", m.isPinned());
             v.put("sticker", m.getDeletedAt() != null || hidden ? null : m.getSticker());
             v.put("gif", m.getDeletedAt() != null || hidden ? null : m.getGif());
+            if (m.getEffect() != null && m.getDeletedAt() == null && !hidden) v.put("effect", m.getEffect());
+            if (m.getNudge() != null && m.getDeletedAt() == null && !hidden) v.put("nudge", m.getNudge());
             Set<Long> mentions = m.mentions();
             if (!mentions.isEmpty()) {
                 v.put("mentions", mentions.stream().map(id -> Map.of("id", id, "name", first.apply(id))).toList());
@@ -397,7 +440,7 @@ public class ChatController {
             if (m.getReplyToId() != null) {
                 Optional.ofNullable(replies.get(m.getReplyToId())).filter(r -> r.getGroupId().equals(m.getGroupId())).ifPresent(r -> v.put("replyTo", Map.of("id", r.getId(),
                         "sender", r.getSenderId() == null ? "" : viewerId.equals(r.getSenderId()) ? "You" : first.apply(r.getSenderId()),
-                        "snippet", r.getDeletedAt() != null ? "Deleted message" : r.getBody() == null ? "Photo" : r.getBody().length() > 60 ? r.getBody().substring(0, 57) + "…" : r.getBody())));
+                        "snippet", r.getDeletedAt() != null ? "Deleted message" : r.getPollId() != null && r.getBody() != null ? r.getBody().lines().findFirst().orElse("📊 Poll") : r.getBody() == null ? "Photo" : r.getBody().length() > 60 ? r.getBody().substring(0, 57) + "…" : r.getBody())));
             }
             Map<String, long[]> counts = new LinkedHashMap<>();
             // Who reacted, per emoji ("You" first), so people can see it by tapping the reaction.
@@ -417,6 +460,10 @@ public class ChatController {
             }
             v.put("reactions", counts.entrySet().stream().map(e -> Map.of("emoji", e.getKey(), "count", e.getValue()[0], "mine", e.getValue()[1] == 1,
                     "by", by.getOrDefault(e.getKey(), List.of()))).toList());
+            if (m.getDeletedAt() == null && m.getPollId() != null && !hidden) {
+                var poll = polls.getObject().card(viewerId, m.getPollId());
+                if (poll != null) v.put("poll", poll);
+            }
             if (m.getDeletedAt() == null && m.getGameId() != null) {
                 gameRepo.findById(m.getGameId()).ifPresent(g -> v.put("game", gameCards.card(g, viewerId)));
             }

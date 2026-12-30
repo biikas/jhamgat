@@ -8,6 +8,7 @@ import '../../core/formats.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'trip.dart';
 
 Tag outingStatusTag(String? s) => switch (s) {
       'PLANNED' => const Tag('Planned', color: C.plans, icon: Icons.event_rounded),
@@ -171,8 +172,8 @@ class _OutingScreenState extends State<OutingScreen> {
             }),
           if (status == 'PLANNED' || status == 'ACTIVE')
             ListTile(
-              leading: const Icon(Icons.event_busy, color: C.errInk),
-              title: const Text('Cancel plan', style: TextStyle(color: C.errInk)),
+              leading: Icon(Icons.event_busy, color: C.errInk),
+              title: Text('Cancel plan', style: TextStyle(color: C.errInk)),
               subtitle: const Text('Stops reminders. Bills already added stay open.'),
               onTap: () async {
                 Navigator.pop(c);
@@ -188,6 +189,32 @@ class _OutingScreenState extends State<OutingScreen> {
             ),
         ]),
       ),
+    );
+  }
+
+  /// Overlapping faces for one answer, "+n" past [max], or a dash when nobody picked it.
+  Widget _faces(List people, int max) {
+    if (people.isEmpty) return Text('–', style: T.cap.copyWith(color: C.text3));
+    final shown = people.take(max).toList();
+    const size = 30.0;
+    return SizedBox(
+      height: size,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          width: size + (shown.length - 1) * (size * 0.62),
+          child: Stack(children: [
+            for (var i = 0; i < shown.length; i++)
+              Positioned(
+                left: i * size * 0.62,
+                child: Container(
+                  decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                  child: Avatar.of(shown[i]['user'], size: size - 4),
+                ),
+              ),
+          ]),
+        ),
+        if (people.length > max) Padding(padding: const EdgeInsets.only(left: 4), child: Text('+${people.length - max}', style: T.cap.copyWith(fontWeight: FontWeight.w800))),
+      ]),
     );
   }
 
@@ -224,12 +251,11 @@ class _OutingScreenState extends State<OutingScreen> {
         final status = o['status'];
         final open = status == 'PLANNED' || status == 'ACTIVE';
         final canAddBill = status != 'ARCHIVED';
-        final going = (o['people'] as List).where((p) => p['response'] == 'GOING').toList();
         final expenses = (o['expenses'] as List);
         final summary = o['summary'] as Map;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Outing'),
+            title: Text(o['activityType'] == 'TRIP' ? 'Trip' : 'Outing'),
             leading: context.canPop() ? null : IconButton(tooltip: 'Chats', icon: const Icon(Icons.arrow_back), onPressed: () => context.go('/groups')),
             actions: [if (o['canManage'] == true) IconButton(tooltip: 'Outing options', icon: const Icon(Icons.more_vert), onPressed: () => _menu(o))],
           ),
@@ -267,21 +293,37 @@ class _OutingScreenState extends State<OutingScreen> {
                     color: o['myRsvp'] == 'NOT_GOING' ? const Color(0xFF667085) : o['myRsvp'] == 'MAYBE' ? C.wait : C.owed,
                     onChanged: rsvpBusy ? null : _rsvp,
                   ),
+                // Who answered what: faces sit under the answer they picked, so each option shows its own people.
                 InkWell(
+                  borderRadius: BorderRadius.circular(12),
                   onTap: () => _attendance(o),
-                  child: Row(children: [
-                    for (final p in going.take(6)) Padding(padding: const EdgeInsets.only(right: 4), child: Avatar.of(p['user'], size: 32)),
-                    if (going.length > 6) Text('+${going.length - 6}', style: T.cap),
-                    const Spacer(),
-                    Text('See everyone', style: T.cap.copyWith(color: C.plans, fontWeight: FontWeight.w800)),
-                  ]),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(children: [
+                      Row(children: [
+                        for (final r in open ? const ['GOING', 'MAYBE', 'NOT_GOING'] : const ['GOING'])
+                          Expanded(child: Center(child: _faces([for (final p in o['people'] as List) if (p['response'] == r) p], open ? 3 : 8))),
+                      ]),
+                      const Gap(6),
+                      Row(children: [
+                        if ((o['people'] as List).any((p) => p['response'] == 'INVITED'))
+                          Text('${(o['people'] as List).where((p) => p['response'] == 'INVITED').length} not answered yet', style: T.cap),
+                        const Spacer(),
+                        Text('See everyone', style: T.cap.copyWith(color: C.plans, fontWeight: FontWeight.w800)),
+                      ]),
+                    ]),
+                  ),
                 ),
               ]),
               if (o['pinnedNote'] != null) ...[
                 const Gap(12),
                 Note(title: 'Pinned by ${firstName(o['pinnedBy'])}:', text: o['pinnedNote'], icon: Icons.push_pin_outlined),
               ],
-              if (o['budgetPerPerson'] != null) ...[
+              if (o['activityType'] == 'TRIP') ...[
+                const Gap(12),
+                TripPanel(key: ValueKey('trip-${o['expenseTotal']}-${o['goingCount']}'), outing: o),
+              ],
+              if (o['budgetPerPerson'] != null && o['activityType'] != 'TRIP') ...[
                 const Gap(12),
                 Note(text: 'Estimated budget ${npr(o['budgetPerPerson'])} per person. This is just a plan: nobody pays anything until a bill is added.', icon: Icons.savings_outlined),
               ],

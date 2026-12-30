@@ -181,7 +181,7 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
                 ),
               const Hr(),
               RowTile(
-                leading: const Icon(Icons.logout, color: C.errInk),
+                leading: Icon(Icons.logout, color: C.errInk),
                 title: 'Leave group',
                 subtitle: isOwner && (g['members'] as List).length > 1 ? 'You\'ll choose the new owner first.' : 'You can be invited back later.',
                 onTap: busy ? null : () => _leave(g),

@@ -24,6 +24,26 @@
   </div>
 
   <div class="card">
+    <h2>Jhamgat Desktop (Mac and Windows)</h2>
+    <p class="muted">The desktop app checks this when it opens and every few hours. Upload the new installers to jhamgat.com/download
+      first. <b>Latest</b>: older apps show "Update available" and people can choose Later. <b>Minimum</b>: older apps show
+      "Update required" and can't be used until they update (a forced update). Versions look like 0.4.1.</p>
+    <form method="post" th:action="@{/admin/system/desktop-version}"
+          data-confirm="Save desktop versions? Desktop apps below the minimum will have to update before they can be used.">
+      <div class="grid g2">
+        <div><label for="dminv">Minimum version (must update)</label>
+          <input id="dminv" name="minVersion" required pattern="\d{1,3}\.\d{1,3}\.\d{1,3}" th:value="${desktop.minVersion}"></div>
+        <div><label for="dlatv">Latest version (offered)</label>
+          <input id="dlatv" name="latestVersion" required pattern="\d{1,3}\.\d{1,3}\.\d{1,3}" th:value="${desktop.latestVersion}"></div>
+      </div>
+      <label for="dmsg">What's new (shown in the update window, optional)</label>
+      <textarea id="dmsg" name="message" maxlength="500" th:text="${desktop.message}"></textarea>
+      <p></p>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+
+  <div class="card">
     <h2>Early access</h2>
     <p class="muted">For a build only these people can get yet (Google Play internal testing). Their app uses these versions when
       they're stricter than the ones above; everyone else is unaffected. Signed-out apps use the versions above.</p>

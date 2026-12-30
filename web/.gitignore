@@ -5,3 +5,5 @@ node_modules
 next-env.d.ts
 tsconfig.tsbuildinfo
 public/app
+public/launch.html
+app/chats/shell.html

@@ -1,0 +1,65 @@
+{
+  "name": "jhamgat-desktop",
+  "version": "0.4.2",
+  "description": "Jhamgat for Windows and macOS",
+  "author": "Jhamgat",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build:renderer": "node build-renderer.mjs",
+    "start": "node build-renderer.mjs && electron .",
+    "test": "node --test test/*.test.cjs",
+    "build:mac": "node build-renderer.mjs && electron-builder --mac dmg zip --arm64 --x64 --publish never",
+    "build:win": "node build-renderer.mjs && electron-builder --win nsis zip --x64 --publish never",
+    "e2e": "node build-renderer.mjs && electron test/e2e.cjs",
+    "release:mac": "./release-mac.sh"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.jhamgat.desktop",
+    "productName": "Jhamgat",
+    "files": [
+      "main.cjs",
+      "server.cjs",
+      "policy.cjs",
+      "origin.cjs",
+      "updater.cjs",
+      "renderer/**"
+    ],
+    "icon": "../brand/png/jhamgat-app-icon-1024.png",
+    "mac": {
+      "category": "public.app-category.social-networking",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "hardenedRuntime": false,
+      "identity": "-",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Jhamgat uses the microphone for calls and the voice messages you send.",
+        "NSCameraUsageDescription": "Jhamgat uses the camera for video calls."
+      }
+    },
+    "artifactName": "Jhamgat-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Jhamgat"
+    }
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

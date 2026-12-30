@@ -31,4 +31,6 @@ public class Group {
     private String theme;
 
     public boolean isDirect() { return "DIRECT".equals(kind); }
+    /** A Spaces text channel or voice room: lives in Jhamgat Desktop's Spaces, not in the chat list. */
+    public boolean isSpaceChannel() { return "CHANNEL".equals(kind) || "VOICE".equals(kind); }
 }

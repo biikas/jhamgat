@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/api.dart';
+import '../../core/review_prompt.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/ads.dart';
 
 /// Games: shared pieces. A [GameHost] holds one game's state, on this phone only (against the computer) or shared
 /// with friends through the server (each move is a new state with a version, so two phones never overwrite each other).
@@ -31,6 +33,7 @@ class Seat {
   final bool open;
   final bool pending;
   final String? localName;
+
   bool get isBot => bot != null;
   bool get isHuman => userId != null || localName != null;
 
@@ -73,6 +76,10 @@ class GameHost extends ChangeNotifier {
   String status;
   List<int> winners = const [];
   int version = 0;
+  /// Chat and reactions during the game (the last few lines; kept by the server for the moment only).
+  List<Map> talk = const [];
+  /// A quick match with a stranger: only preset phrases and reactions.
+  bool publicMatch = false;
   int? gameId;
   int? groupId;
   int? createdBy;
@@ -103,6 +110,8 @@ class GameHost extends ChangeNotifier {
     version = (view['version'] as num?)?.toInt() ?? version;
     config = Map<String, dynamic>.from(view['config'] ?? config);
     if (view['state'] is Map) state = Map<String, dynamic>.from(view['state']);
+    if (view['talk'] is List) talk = [for (final t in view['talk'] as List) t as Map];
+    publicMatch = view['publicMatch'] == true;
     if (view['serverNow'] != null) serverOffset = (view['serverNow'] as num).toInt() - DateTime.now().millisecondsSinceEpoch;
     if (_alive) notifyListeners();
   }
@@ -162,6 +171,58 @@ class GameHost extends ChangeNotifier {
     }
   }
 
+  /// Says something at the table: a reaction emoji and/or a line (strangers: one of the phrases).
+  Future<void> say({String? text, String? emoji}) async {
+    if (!online) return _sayLocal(text: text, emoji: emoji);
+    if (gameId == null) return;
+    final r = await api!.post('/api/games/$gameId/say', {'text': ?text, 'emoji': ?emoji});
+    if (r is Map && r['talk'] is List) {
+      talk = [for (final t in r['talk'] as List) t as Map];
+      if (_alive) notifyListeners();
+    }
+  }
+
+  int _talkId = 0;
+  final _rng = math.Random();
+
+  /// Against the computer: what you say shows at the table, and a computer player answers like a friendly opponent.
+  void _sayLocal({String? text, String? emoji}) {
+    talk = [...talk, {'id': ++_talkId, 'seat': mySeat, 'text': ?text, 'emoji': ?emoji}];
+    if (talk.length > 30) talk = talk.sublist(talk.length - 30);
+    if (_alive) notifyListeners();
+    final bots = [for (var i = 0; i < seats.length; i++) if (i != mySeat) i];
+    if (bots.isEmpty) return;
+    final seat = bots[_rng.nextInt(bots.length)];
+    final (rText, rEmoji) = _botReply(text, emoji);
+    Future.delayed(Duration(milliseconds: 900 + _rng.nextInt(1300)), () {
+      if (!_alive) return;
+      talk = [...talk, {'id': ++_talkId, 'seat': seat, 'text': ?rText, 'emoji': ?rEmoji}];
+      notifyListeners();
+    });
+  }
+
+  (String?, String?) _botReply(String? text, String? emoji) {
+    String pick(List<String> l) => l[_rng.nextInt(l.length)];
+    final t = (text ?? '').toLowerCase();
+    if (t.contains('hi') || t.contains('namaste') || t.contains('hello')) return (pick(['Namaste 🙏', 'Hi 👋', 'Hello! Ready?']), null);
+    if (t.contains('luck')) return (pick(['You too! 🤝', 'Thanks, you\'ll need it 😎']), null);
+    if (t.contains('nice') || t.contains('well played') || t.contains('gg')) return (pick(['Thanks! 😊', 'GG 🤝', 'You too 👏']), null);
+    if (t.contains('hurry') || t.contains('your turn')) return (pick(['Okay okay 😅', 'Thinking… 🤔', 'Patience! 😄']), null);
+    if (t.contains('oops') || t.contains('close')) return (null, pick(['😂', '😅', '😎']));
+    if (t.contains('rematch')) return ('Any time! 🔥', null);
+    if (t.contains('bye')) return ('Bye 👋 come back soon', null);
+    switch (emoji) {
+      case '😂' || '😅': return (null, pick(['😂', '😎', '😜']));
+      case '😡': return (pick(['Easy, it\'s just a game 😄', 'Hehe 😇']), null);
+      case '😢': return (pick(['Don\'t give up! 💪', 'You can still win']), null);
+      case '🔥' || '👏' || '🎉': return (null, pick(['😎', '🙏', '🔥']));
+      case '❤️' || '🤝' || '🙏': return (null, pick(['❤️', '🤝', '🙏']));
+      case '😎': return (null, pick(['😏', '😂', '😤']));
+    }
+    if (emoji != null) return (null, pick(['😄', '😮', '😎']));
+    return (pick(['Haha 😄', 'Hmm 🤔', 'Let\'s see 😎', 'Okay!']), null);
+  }
+
   /// Runs the computer's turn after [delay] (longer if another phone should be doing it).
   void scheduleBot(Duration delay, void Function() run) {
     _botTimer?.cancel();
@@ -203,15 +264,24 @@ class BotAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = levelColor[level] ?? C.groups;
     final letter = (name == null || name!.isEmpty) ? 'C' : name![0].toUpperCase();
+    // Each computer player gets its own muted colour (by name), so the table doesn't look like three clones.
+    const faces = [
+      [Color(0xFFB0644A), Color(0xFF7A3E2C)], // terracotta
+      [Color(0xFF3F8A82), Color(0xFF235650)], // teal
+      [Color(0xFF7D5A94), Color(0xFF4E3561)], // plum
+      [Color(0xFF8A8A4A), Color(0xFF55552B)], // olive
+      [Color(0xFF4E6E9E), Color(0xFF2F4567)], // slate blue
+    ];
+    final face = faces[(name ?? 'C').codeUnits.fold<int>(0, (a, b) => a + b) % faces.length];
     return Container(
       width: size,
       height: size,
-      padding: EdgeInsets.all(size * 0.05),
-      decoration: BoxDecoration(shape: BoxShape.circle, color: c.withValues(alpha: 0.85)),
+      padding: EdgeInsets.all(size * 0.035),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: c.withValues(alpha: 0.55)),
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: LinearGradient(colors: [Color(0xFF4A5261), Color(0xFF262B34)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+          gradient: LinearGradient(colors: face, begin: Alignment.topLeft, end: Alignment.bottomRight),
         ),
         alignment: Alignment.center,
         child: Text(letter, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.42, height: 1)),
@@ -234,7 +304,7 @@ class SeatAvatar extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.inputBorder, width: 1.5), color: Colors.white),
+      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.inputBorder, width: 1.5), color: C.surface),
       child: Icon(Icons.person_add_alt_1_rounded, size: size * 0.48, color: C.text2),
     );
   }
@@ -270,6 +340,7 @@ class Points {
     final before = balance;
     try {
       set(await api.post('/api/games/me/ai-win', {'game': game, 'level': level}));
+      ReviewPrompt.happyMoment();
       return balance - before;
     } catch (_) {
       return 0;
@@ -320,7 +391,7 @@ Future<void> showResult(BuildContext context,
     builder: (c) => Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 28),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 26, 22, 18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
@@ -339,8 +410,8 @@ Future<void> showResult(BuildContext context,
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(color: const Color(0xFFFFF4D6), borderRadius: BorderRadius.circular(20)),
-              child: Text('+${fmtPts(points)} points', style: T.base.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF7A4B00))),
+              decoration: BoxDecoration(color: C.lt(0xFFFFF4D6), borderRadius: BorderRadius.circular(20)),
+              child: Text('+${fmtPts(points)} points', style: T.base.copyWith(fontWeight: FontWeight.w800, color: C.dark ? const Color(0xFFFFD27A) : const Color(0xFF7A4B00))),
             ),
           ],
           const SizedBox(height: 18),
@@ -356,6 +427,8 @@ Future<void> showResult(BuildContext context,
               Navigator.maybePop(context);
             }),
           ),
+          // A small sponsored card, kept well below the buttons so it is never tapped by accident.
+          const NativeAdCard(place: 'gameover', small: true, margin: EdgeInsets.only(top: 20)),
         ]),
       ),
     ),
@@ -466,3 +539,4 @@ Widget centredScroll({required EdgeInsets padding, required List<Widget> childre
         ),
       ),
     );
+

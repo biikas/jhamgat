@@ -34,6 +34,7 @@ public class DeviceLinkService {
     public static final Duration QR_LIFETIME = Duration.ofSeconds(60);
     public static final Duration WEB_SESSION_LIFETIME = Duration.ofDays(7);
     public static final int MAX_WEB_DEVICES = 4;
+    public static final int MAX_DESKTOPS = 4;
     private static final int MAX_PENDING = 5000;
     private static final int STARTS_PER_IP_PER_MINUTE = 12;
     public static final String QR_PREFIX = "jhamgat-link:";
@@ -50,16 +51,17 @@ public class DeviceLinkService {
     static final class Pending {
         final String qrHash, pollHash, browser, ip, userAgent;
         final Instant expiresAt;
+        final boolean desktop;
         volatile State state = State.WAITING;
         volatile Long userId, approverSessionId;
 
-        Pending(String qrHash, String pollHash, String browser, String ip, String userAgent, Instant expiresAt) {
+        Pending(String qrHash, String pollHash, String browser, String ip, String userAgent, Instant expiresAt, boolean desktop) {
             this.qrHash = qrHash; this.pollHash = pollHash; this.browser = browser; this.ip = ip;
-            this.userAgent = userAgent; this.expiresAt = expiresAt;
+            this.userAgent = userAgent; this.expiresAt = expiresAt; this.desktop = desktop;
         }
     }
 
-    public Map<String, Object> start(String ip, String userAgent) {
+    public Map<String, Object> start(String ip, String userAgent, boolean desktop) {
         long minute = System.currentTimeMillis() / 60_000;
         if (minute != rateWindow) { rateWindow = minute; startsByIp.clear(); }
         if (startsByIp.computeIfAbsent(ip == null ? "?" : ip, k -> new AtomicInteger()).incrementAndGet() > STARTS_PER_IP_PER_MINUTE
@@ -70,7 +72,8 @@ public class DeviceLinkService {
         String qrSecret = Hashing.randomToken();
         String pollSecret = Hashing.randomToken();
         Instant exp = Instant.now().plus(QR_LIFETIME);
-        pending.put(id, new Pending(Hashing.sha256(qrSecret), Hashing.sha256(pollSecret), browserName(userAgent), ip, userAgent, exp));
+        pending.put(id, new Pending(Hashing.sha256(qrSecret), Hashing.sha256(pollSecret),
+                desktop ? desktopName(userAgent) : browserName(userAgent), ip, userAgent, exp, desktop));
         return Map.of("linkId", id, "qr", QR_PREFIX + id + "." + qrSecret, "pollSecret", pollSecret,
                 "expiresAt", exp, "ttlSeconds", QR_LIFETIME.toSeconds());
     }
@@ -85,15 +88,21 @@ public class DeviceLinkService {
             AuthSession s = new AuthSession();
             s.setUserId(p.userId);
             s.setTokenHash(Hashing.sha256(token));
-            s.setKind(AuthSession.Kind.WEB);
+            s.setKind(p.desktop ? AuthSession.Kind.DESKTOP : AuthSession.Kind.WEB);
             s.setDeviceName(p.browser);
             s.setUserAgent(p.userAgent);
             s.setClientIp(p.ip);
             s.setLinkedBySessionId(p.approverSessionId);
-            s.setRecentAuthAt(null); // a browser can never pass the "recent sign-in" checks
-            s.setExpiresAt(Instant.now().plus(WEB_SESSION_LIFETIME));
+            s.setRecentAuthAt(null); // a linked device can never pass the "recent sign-in" checks
+            // Browsers: 7 days, however active. The desktop app: until logged out, or 30 days unused.
+            s.setExpiresAt(p.desktop ? null : Instant.now().plus(WEB_SESSION_LIFETIME));
             sessions.save(s);
-            return Map.of("status", "LINKED", "token", token, "sessionId", s.getId(), "expiresAt", s.getExpiresAt());
+            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            out.put("status", "LINKED");
+            out.put("token", token);
+            out.put("sessionId", s.getId());
+            if (s.getExpiresAt() != null) out.put("expiresAt", s.getExpiresAt());
+            return out;
         }
         if (p.expiresAt.isBefore(Instant.now())) {
             pending.remove(id, p);
@@ -111,7 +120,11 @@ public class DeviceLinkService {
     public Map<String, Object> approve(AuthSession phone, String qr) {
         Pending p = find(qr);
         Instant now = Instant.now();
-        if (sessions.countByUserIdAndKindAndRevokedAtIsNullAndExpiresAtAfter(phone.getUserId(), AuthSession.Kind.WEB, now) >= MAX_WEB_DEVICES) {
+        if (p.desktop) {
+            if (sessions.countByUserIdAndKindAndRevokedAtIsNull(phone.getUserId(), AuthSession.Kind.DESKTOP) >= MAX_DESKTOPS) {
+                throw ApiException.conflict("TOO_MANY_DEVICES", "You can link up to " + MAX_DESKTOPS + " computers. Log out of one first.");
+            }
+        } else if (sessions.countByUserIdAndKindAndRevokedAtIsNullAndExpiresAtAfter(phone.getUserId(), AuthSession.Kind.WEB, now) >= MAX_WEB_DEVICES) {
             throw ApiException.conflict("TOO_MANY_DEVICES", "You can link up to " + MAX_WEB_DEVICES + " browsers. Log out of one first.");
         }
         synchronized (p) {
@@ -127,12 +140,12 @@ public class DeviceLinkService {
     }
 
     private Pending find(String qr) {
-        if (qr == null || !qr.startsWith(QR_PREFIX)) throw ApiException.bad("NOT_JHAMGAT", "That isn't a Jhamgat Web code. Open web.jhamgat.com on your computer.");
+        if (qr == null || !qr.startsWith(QR_PREFIX)) throw ApiException.bad("NOT_JHAMGAT", "That isn't a Jhamgat link code. Open Jhamgat on your computer and scan the code it shows.");
         String rest = qr.substring(QR_PREFIX.length());
         int dot = rest.indexOf('.');
         Pending p = dot <= 0 ? null : pending.get(rest.substring(0, dot));
         if (p == null || !same(p.qrHash, Hashing.sha256(rest.substring(dot + 1))) || p.expiresAt.isBefore(Instant.now())) {
-            throw ApiException.bad("EXPIRED", "This code has expired. Refresh web.jhamgat.com and scan the new code.");
+            throw ApiException.bad("EXPIRED", "This code has expired. Get a new code on your computer and scan it.");
         }
         return p;
     }
@@ -145,6 +158,13 @@ public class DeviceLinkService {
     public void sweep() {
         Instant cutoff = Instant.now().minusSeconds(30); // approved codes get 30 s more for the browser's next poll
         pending.entrySet().removeIf(e -> e.getValue().expiresAt.isBefore(cutoff));
+    }
+
+    /** "Jhamgat Desktop on Windows": the desktop app sends its own User-Agent (Electron's, with the OS in it). */
+    static String desktopName(String ua) {
+        String os = ua == null ? "" : ua.contains("Windows") ? "Windows" : ua.contains("Mac OS X") || ua.contains("Macintosh") ? "macOS"
+                : ua.contains("Linux") ? "Linux" : "";
+        return os.isEmpty() ? "Jhamgat Desktop" : "Jhamgat Desktop on " + os;
     }
 
     /** "Chrome on Windows" from a User-Agent; good enough to recognise your own computer. */

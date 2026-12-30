@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../assistant/assistant.dart' show AssistantButton;
+import '../../core/ads.dart';
 import '../../core/api.dart';
 import '../../core/chat_lock.dart';
 import '../../core/formats.dart';
@@ -12,6 +13,7 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/top_bar.dart';
 import '../../core/widgets.dart';
+import '../chats/contacts.dart';
 import '../calls/calls_log.dart';
 import 'mute.dart';
 import 'group.dart';
@@ -33,6 +35,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
   String filter = '';
   String kind = 'all'; // all · unread · groups · direct
   bool showArchived = false;
+  bool myArchive = false; // showing the chats I archived for myself
   dynamic _session;
   int _seenTick = 0;
 
@@ -167,11 +170,11 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
     final open = _openChat;
     return Row(children: [
       SizedBox(width: 390, child: _list(context)),
-      const VerticalDivider(width: 1, color: C.border),
+      VerticalDivider(width: 1, color: C.border),
       Expanded(
         child: open == null
             ? ColoredBox(
-                color: const Color(0xFFF7F8FB),
+                color: C.lt(0xFFF7F8FB),
                 child: Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const IconBadge(Icons.forum_rounded, color: C.chat, filled: true, size: 72),
@@ -289,16 +292,17 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
             builder: (context, groups, reload) {
               if (groups.isEmpty) {
                 return ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                   children: [
-                    EmptyState(
+                    const FriendsOnJhamgat(chattingWith: {}),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: EmptyState(
                       icon: Icons.chat_rounded,
                       color: C.chat,
                       title: 'No chats yet',
                       body: 'See which of your contacts are on Jhamgat and start chatting, or make a group to plan and split bills.',
                       actionLabel: 'Start a chat',
                       onAction: () => _go('/chats/new'),
-                    ),
+                    )),
                   ],
                 );
               }
@@ -310,10 +314,20 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                     _ => true,
                   };
               final visible = groups.where((g) => (g['name'] as String).toLowerCase().contains(q)).toList();
-              final active = visible.where((g) => g['archived'] != true && g['restricted'] != true && kindOk(g)).toList();
+              final active = visible.where((g) => g['archived'] != true && g['restricted'] != true && g['archivedByMe'] != true && kindOk(g)).toList();
+              // Chats I archived for myself (WhatsApp-style), behind the "Archived" row.
+              final mine = visible.where((g) => g['archivedByMe'] == true && g['archived'] != true && g['restricted'] != true).toList();
+              final mineUnread = mine.where((g) => ((g['unreadCount'] as num?) ?? 0) > 0).length;
+              if (myArchive && mine.isEmpty) {
+                // the last archived chat just left: back to the chat list, like WhatsApp
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && myArchive) setState(() => myArchive = false);
+                });
+              }
+              if (myArchive && mine.isNotEmpty) return _myArchive(mine, reload);
               final restricted = visible.where((g) => g['restricted'] == true).toList();
               final archived = visible.where((g) => g['archived'] == true && g['restricted'] != true).toList();
-              final unreadChats = groups.where((g) => ((g['unreadCount'] as num?) ?? 0) > 0 && g['archived'] != true).length;
+              final unreadChats = groups.where((g) => ((g['unreadCount'] as num?) ?? 0) > 0 && g['archived'] != true && g['archivedByMe'] != true).length;
               return RefreshIndicator(
                 onRefresh: reload,
                 child: ListView(
@@ -323,18 +337,20 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                       child: TextField(
                         decoration: InputDecoration(
-                          hintText: 'Search chats',
+                          hintText: 'Search chats or a mobile number',
                           prefixIcon: const Icon(Icons.search_rounded),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: C.surface,
                           contentPadding: const EdgeInsets.symmetric(vertical: 12),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
                           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: const BorderSide(color: C.chat, width: 1.5)),
                         ),
+                        keyboardType: TextInputType.text,
                         onChanged: (v) => setState(() => filter = v),
                       ),
                     ),
+                    if (NumberSearchResult.isNumber(filter)) NumberSearchResult(query: filter),
                     SizedBox(
                       height: 38,
                       child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
@@ -346,7 +362,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                               selected: kind == v,
                               showCheckmark: false,
                               selectedColor: C.tint(C.chat, 0.16),
-                              backgroundColor: Colors.white,
+                              backgroundColor: C.surface,
                               side: BorderSide(color: kind == v ? C.tint(C.chat, 0.5) : C.border),
                               labelStyle: T.cap.copyWith(fontWeight: FontWeight.w800, color: kind == v ? C.chat : C.text2),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -356,8 +372,32 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                       ]),
                     ),
                     const Gap(6),
-                    for (var i = 0; i < active.length; i++) Appear(index: i, child: _row(active[i])),
-                    if (active.isEmpty && (filter.isNotEmpty || kind != 'all'))
+                    if (mine.isNotEmpty && filter.isEmpty && kind == 'all')
+                      InkWell(
+                        onTap: () => setState(() => myArchive = true),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                          child: Row(children: [
+                            SizedBox(width: 57, child: Icon(Icons.archive_outlined, color: C.chat, size: 26)),
+                            const SizedBox(width: 12),
+                            Expanded(child: Text('Archived', style: T.t2.copyWith(fontSize: 16))),
+                            Text(mineUnread > 0 ? '$mineUnread' : '${mine.length}',
+                                style: T.cap.copyWith(fontWeight: FontWeight.w800, color: mineUnread > 0 ? C.chat : C.text3)),
+                          ]),
+                        ),
+                      ),
+                    if (filter.isEmpty && kind == 'all')
+                      FriendsOnJhamgat(chattingWith: {
+                        for (final g in groups)
+                          if (g['kind'] == 'DIRECT' && g['peer']?['id'] != null) (g['peer']['id'] as num).toInt(),
+                      }),
+                    for (var i = 0; i < active.length; i++) ...[
+                      Appear(index: i, child: _row(active[i])),
+                      // One small sponsored row in the list (after the 4th chat, or under a shorter list). Never inside a chat.
+                      if (filter.isEmpty && kind == 'all' && i == (active.length < 4 ? active.length - 1 : 3))
+                        const NativeAdCard(place: 'chats', small: true, margin: EdgeInsets.fromLTRB(12, 6, 12, 6)),
+                    ],
+                    if (active.isEmpty && (filter.isNotEmpty || kind != 'all') && !NumberSearchResult.isNumber(filter))
                       Padding(
                         padding: const EdgeInsets.all(32),
                         child: Center(child: Text(kind == 'unread' ? 'You\'re all caught up' : 'No chats match', style: T.cap)),
@@ -402,6 +442,35 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
     );
   }
 
+  /// The chats I archived for myself, with a way back to all chats.
+  Widget _myArchive(List<dynamic> mine, Future<void> Function() reload) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => myArchive = false);
+      },
+      child: RefreshIndicator(
+        onRefresh: reload,
+        child: ListView(padding: const EdgeInsets.fromLTRB(0, 4, 0, 96), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 16, 4),
+            child: Row(children: [
+              IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => setState(() => myArchive = false)),
+              Text('Archived', style: T.t2.copyWith(fontSize: 19)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Text('These chats stay here when new messages arrive, and don\'t count on the Chats tab. Long-press a chat to unarchive it.',
+                style: T.cap),
+          ),
+          for (var i = 0; i < mine.length; i++) Appear(index: i, child: _row(mine[i])),
+          if (mine.isEmpty) Padding(padding: const EdgeInsets.all(32), child: Center(child: Text('No archived chats', style: T.cap))),
+        ]),
+      ),
+    );
+  }
+
   /// A WhatsApp-style row: photo, name, time, last message ("You: …" with a tick for mine) and unread count;
   /// money owed shows as a small tag. Unread chats get a coloured ring and bold text.
   Widget _row(dynamic g) {
@@ -417,7 +486,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
     return InkWell(
       onTap: () => _go('/groups/${g['id']}'),
       onLongPress: () async {
-        if (await toggleMute(context, (g['id'] as num).toInt(), g as Map)) key.currentState?.reload(silent: true);
+        if (await chatActions(context, g as Map)) key.currentState?.reload(silent: true);
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
@@ -431,7 +500,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
               ),
               child: Container(
                 padding: const EdgeInsets.all(2),
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: C.bg),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: C.bg),
                 child: avatar,
               ),
             ),
@@ -476,7 +545,7 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
                 ]),
                 const SizedBox(height: 3),
                 Row(children: [
-                  if (g['muted'] == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.volume_off_rounded, size: 14, color: C.text2)),
+                  if (g['muted'] == true) Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.volume_off_rounded, size: 14, color: C.text2)),
                   if (mineLast)
                     Padding(
                       padding: const EdgeInsets.only(right: 3),
@@ -518,9 +587,9 @@ class _GroupsScreenState extends State<GroupsScreen> with SingleTickerProviderSt
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(color: C.tint(c, 0.13), borderRadius: BorderRadius.circular(8)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(i, size: 11, color: Color.lerp(c, Colors.black, 0.3)),
+          Icon(i, size: 11, color: Color.lerp(c, C.dark ? Colors.white : Colors.black, 0.3)),
           const SizedBox(width: 2),
-          Text(text, style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Color.lerp(c, Colors.black, 0.3))),
+          Text(text, style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Color.lerp(c, C.dark ? Colors.white : Colors.black, 0.3))),
         ]),
       );
 

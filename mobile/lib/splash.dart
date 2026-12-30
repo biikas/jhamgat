@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 /// Brand tokens for the launch experience (see brand/README.md).
 class Brand {
   static const teal = Color(0xFF08685D);
-  static const cream = Color(0xFFFCF7EF);
-  static const mint = Color(0xFF8BEAC4);
+  static final cream = Color(0xFFFCF7EF);
+  static final mint = Color(0xFF8BEAC4);
   static const arc = Color(0xFF1C7B73);
 
   /// Same height as the native splash icon (android res drawable/splash_icon.xml, splash_symbol.xml),
@@ -122,7 +122,7 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         SizedBox(
                           width: 1.58 * h,
-                          child: const FittedBox(
+                          child: FittedBox(
                             child: Text('Jhamgat',
                                 style: TextStyle(fontFamily: 'JhamgatWordmark', fontSize: 100, height: 1.15, color: Brand.cream)),
                           ),
@@ -130,7 +130,7 @@ class _SplashOverlayState extends State<SplashOverlay> with SingleTickerProvider
                         SizedBox(height: 0.03 * h),
                         SizedBox(
                           width: 1.07 * h,
-                          child: const FittedBox(
+                          child: FittedBox(
                             child: Text('Split Bills & Plan',
                                 style: TextStyle(fontFamily: 'JhamgatTagline', fontSize: 40, height: 1.2, color: Brand.mint)),
                           ),

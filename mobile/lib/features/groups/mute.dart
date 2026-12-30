@@ -48,3 +48,50 @@ Future<bool> toggleMute(BuildContext context, int groupId, Map g) async {
     return false;
   }
 }
+
+/// Archive or unarchive a chat in my own list only (WhatsApp-style): it moves to "Archived" at the top of Chats,
+/// stays there when new messages come, and its unread messages don't count on the Chats tab. Nobody else sees a change.
+Future<bool> setArchivedForMe(BuildContext context, int groupId, bool archive) async {
+  try {
+    await apiOf(context).post('/api/groups/$groupId/archive-for-me', {'value': archive});
+    if (context.mounted) toast(context, archive ? 'Chat archived. Find it under Archived at the top of Chats.' : 'Chat moved back to your Chats.');
+    return true;
+  } catch (e) {
+    if (context.mounted) showErr(context, e);
+    return false;
+  }
+}
+
+/// Long-press menu for a chat in the list: archive and mute.
+Future<bool> chatActions(BuildContext context, Map g) async {
+  final id = (g['id'] as num).toInt();
+  final archived = g['archivedByMe'] == true;
+  final muted = g['muted'] == true;
+  final pick = await showModalBottomSheet<String>(
+    context: context,
+    useRootNavigator: true,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Text('${g['name']}', style: T.t2.copyWith(fontSize: 19), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        ListTile(
+          leading: Icon(archived ? Icons.unarchive_outlined : Icons.archive_outlined),
+          title: Text(archived ? 'Unarchive chat' : 'Archive chat'),
+          subtitle: Text(archived ? 'Back to your Chats list' : 'Hide it from your Chats list. Only you see this.'),
+          onTap: () => Navigator.pop(c, 'archive'),
+        ),
+        ListTile(
+          leading: Icon(muted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
+          title: Text(muted ? 'Unmute notifications' : 'Mute notifications'),
+          onTap: () => Navigator.pop(c, 'mute'),
+        ),
+        const SizedBox(height: 8),
+      ]),
+    ),
+  );
+  if (pick == null || !context.mounted) return false;
+  return pick == 'archive' ? setArchivedForMe(context, id, !archived) : toggleMute(context, id, g);
+}

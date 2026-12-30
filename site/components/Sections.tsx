@@ -10,14 +10,14 @@ const ease = [0.25, 0.1, 0.25, 1] as const;
 
 export function Nav({ playUrl }: { playUrl: string }) {
   const [open, setOpen] = useState(false);
-  const links = [['#explore', 'Explore AI'], ['#features', 'Features'], ['#split', 'Split'], ['#money', 'My Money'], ['#nepal', 'Made for Nepal'], ['#faq', 'Support']];
+  const links = [['#explore', 'Explore AI'], ['#features', 'Features'], ['#split', 'Split'], ['#money', 'My Money'], ['#nepal', 'Made for Nepal'], ['#desktop', 'Mac & Windows'], ['#faq', 'Support']];
   return (
     <>
       <nav className="nav">
         <div className="wrap">
           <a href="#top" className="logo"><img src="/brand/symbol.webp" alt="" />Jhamgat</a>
           <div className="menu">{links.map(([h, l]) => <a key={h} href={h}>{l}</a>)}</div>
-          <a className="pill small" href={playUrl} target="_blank" rel="noopener">Download</a>
+          <a className="pill small" href="#desktop">Download</a>
           <button className="burger" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
             <svg width="18" height="18" viewBox="0 0 18 18" stroke="#e8e8ed" strokeWidth="1.4">{open ? <path d="M3 3l12 12M15 3L3 15" /> : <path d="M2 6h14M2 12h14" />}</svg>
           </button>
@@ -30,6 +30,7 @@ export function Nav({ playUrl }: { playUrl: string }) {
               <motion.a key={h} href={h} onClick={() => setOpen(false)} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 * i }}>{l}</motion.a>
             ))}
             <a href={playUrl} style={{ color: '#2ee0b2' }}>Download on Google Play</a>
+            <a href="#desktop" onClick={() => setOpen(false)} style={{ color: '#2ee0b2' }}>Download for Mac or Windows</a>
           </motion.div>
         )}
       </AnimatePresence>

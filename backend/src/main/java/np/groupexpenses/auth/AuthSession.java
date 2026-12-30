@@ -22,7 +22,10 @@ public class AuthSession {
     /** Last time the user proved possession of their phone on this device; gates receiving-detail changes. */
     private Instant recentAuthAt = Instant.now();
     private Instant revokedAt;
-    /** APP = the phone; WEB = a browser linked by scanning a QR code with the phone. */
+    /**
+     * APP = the phone; WEB = a browser linked by scanning a QR code with the phone (only accepted through the Jhamgat
+     * Web server); DESKTOP = the Jhamgat desktop app (Windows/macOS), linked by QR or signed in with a code by SMS.
+     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private Kind kind = Kind.APP;
@@ -34,7 +37,10 @@ public class AuthSession {
     private String clientIp;
     private String userAgent;
 
-    public enum Kind { APP, WEB }
+    public enum Kind { APP, WEB, DESKTOP }
 
-    public boolean isWeb() { return kind == Kind.WEB; }
+    /** Any device that isn't the phone app (a browser or the desktop app): phone-only actions are refused. */
+    public boolean isWeb() { return kind == Kind.WEB || kind == Kind.DESKTOP; }
+
+    public boolean isDesktop() { return kind == Kind.DESKTOP; }
 }

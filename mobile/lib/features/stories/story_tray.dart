@@ -117,7 +117,7 @@ class _Bubble extends StatelessWidget {
     final gradient = switch (ring) {
       _Ring.fresh => const SweepGradient(colors: [Color(0xFFF5A300), Color(0xFFE6399B), Color(0xFF7A5AF8), Color(0xFFF5A300)]),
       _Ring.close => const SweepGradient(colors: [closeFriendsGreen, Color(0xFF14C79A), closeFriendsGreen]),
-      _Ring.seen => const SweepGradient(colors: [C.inputBorder, C.inputBorder]),
+      _Ring.seen => SweepGradient(colors: [C.inputBorder, C.inputBorder]),
       _Ring.none => null,
     };
     return Semantics(
@@ -137,7 +137,7 @@ class _Bubble extends StatelessWidget {
                 decoration: BoxDecoration(shape: BoxShape.circle, gradient: gradient),
                 child: Container(
                   padding: const EdgeInsets.all(2.5),
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: C.bg),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: C.bg),
                   child: Avatar.of(user, size: 62),
                 ),
               ),

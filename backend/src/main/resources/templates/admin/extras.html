@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/layout :: page('Extras', ~{::main}, 'extras')}">
+<body>
+<main>
+  <div class="head"><div><h1>Extras</h1>
+    <p class="muted">Chat effects (thunder, rain, lava…), friend nudges, animated avatars and dark mode are free for everyone.
+      Set how many effects and nudges each person can send a day, so chats don't get spammed.</p></div></div>
+  <div class="card">
+    <form method="post" th:action="@{/admin/extras}">
+      <label>Chat effects per person per day
+        <input type="number" name="effectsPerDay" min="1" max="100" th:value="${effectsPerDay}" required></label>
+      <label>Friend nudges per person per day
+        <input type="number" name="nudgesPerDay" min="1" max="100" th:value="${nudgesPerDay}" required></label>
+      <button class="btn" type="submit">Save</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Ads (Google AdMob)</h2>
+    <p class="muted">A few native ads that look like the app: one card in Explore, one post in about every 8 in Community,
+      a small card after a game, and an optional "watch an ad for 1 more question" when Explore questions run out
+      (up to 3 a day). Never in chats, money or payments.</p>
+    <p>Now: <b th:text="${adsOn} ? 'On' : 'Off'">On</b></p>
+    <form method="post" th:action="@{/admin/extras/ads}">
+      <input type="hidden" name="on" th:value="${!adsOn}">
+      <button class="btn" type="submit" th:text="${adsOn} ? 'Turn ads off' : 'Turn ads on'">Turn ads off</button>
+    </form>
+  </div>
+</main>
+</body>
+</html>

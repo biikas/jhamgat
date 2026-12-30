@@ -268,7 +268,7 @@ class _PlaceMoneyScreenState extends State<PlaceMoneyScreen> {
     Widget option(String value, IconData icon, String title, String body, {Widget? extra}) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: AppCard(
-            color: choice == value ? const Color(0xFFF0F3FF) : null,
+            color: choice == value ? C.lt(0xFFF0F3FF) : null,
             onTap: () => setState(() {
               choice = value;
               error = null;

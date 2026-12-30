@@ -73,6 +73,12 @@ public class PushService {
         return t;
     });
 
+    /** On undeploy, stop the sender threads, or every redeploy leaves an old copy of the app in memory. */
+    @jakarta.annotation.PreDestroy
+    void stop() {
+        pool.shutdown();
+    }
+
     public PushService(FcmSender fcm, PushTokenRepository tokens, UserRepository users,
                        np.groupexpenses.insights.UninstallRecorder uninstalls, @Value("${app.admin.zone:Asia/Kathmandu}") String zone) {
         this.fcm = fcm;

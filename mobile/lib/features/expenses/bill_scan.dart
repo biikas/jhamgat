@@ -121,7 +121,7 @@ class _BillScanScreenState extends State<BillScanScreen> {
           ),
         ]),
         actions: [
-          if (item != null) TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: const Text('Delete', style: TextStyle(color: C.errInk))),
+          if (item != null) TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('Delete', style: TextStyle(color: C.errInk))),
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Save')),
         ],
@@ -291,7 +291,7 @@ class _BillScanScreenState extends State<BillScanScreen> {
           child: Row(children: [
             Expanded(child: Text(label, style: bold ? T.body.copyWith(fontWeight: FontWeight.w700) : T.body)),
             Text(npr(paisa), style: bold ? T.amt.copyWith(fontSize: 16) : T.amt),
-            if (onTap != null) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.edit_outlined, size: 16, color: C.text2)),
+            if (onTap != null) Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.edit_outlined, size: 16, color: C.text2)),
           ]),
         ),
       );
@@ -313,7 +313,7 @@ class _BillScanScreenState extends State<BillScanScreen> {
             ),
           ),
           Text(npr(item.amount), style: T.amt.copyWith(color: mine ? C.text : C.text2)),
-          IconButton(tooltip: 'Edit item', icon: const Icon(Icons.edit_outlined, size: 16, color: C.text2), onPressed: () => _editItem(item)),
+          IconButton(tooltip: 'Edit item', icon: Icon(Icons.edit_outlined, size: 16, color: C.text2), onPressed: () => _editItem(item)),
         ]),
       ]);
     }
@@ -326,7 +326,7 @@ class _BillScanScreenState extends State<BillScanScreen> {
             child: Text('${item.qty > 1 ? '${item.qty} × ' : ''}${item.name}', style: T.body.copyWith(fontWeight: FontWeight.w600), maxLines: 2, overflow: TextOverflow.ellipsis),
           ),
           Text(npr(item.amount), style: T.amt),
-          const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.edit_outlined, size: 16, color: C.text2)),
+          Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.edit_outlined, size: 16, color: C.text2)),
         ]),
       ),
       Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [

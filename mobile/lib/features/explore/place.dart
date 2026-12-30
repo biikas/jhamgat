@@ -75,7 +75,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
                         icon: const Icon(Icons.groups_rounded),
                         label: const Text('Plan with friends'),
                         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), foregroundColor: exploreColor,
-                            backgroundColor: Colors.white, side: const BorderSide(color: exploreColor)),
+                            backgroundColor: C.surface, side: const BorderSide(color: exploreColor)),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -108,23 +108,23 @@ class _PlaceScreenState extends State<PlaceScreen> {
       SliverAppBar(
         pinned: true,
         expandedHeight: 260,
-        backgroundColor: Colors.white,
+        backgroundColor: C.surface,
         leading: Padding(
           padding: const EdgeInsets.all(6),
-          child: CircleAvatar(backgroundColor: Colors.white, child: BackButton(onPressed: () => context.pop(d['saved'] == true))),
+          child: CircleAvatar(backgroundColor: C.raised, foregroundColor: C.text, child: BackButton(color: C.text, onPressed: () => context.pop(d['saved'] == true))),
         ),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: CircleAvatar(
-              backgroundColor: Colors.white,
-              child: IconButton(tooltip: 'Share', icon: const Icon(Icons.ios_share_rounded, color: C.text), onPressed: () => sharePlace(d)),
+              backgroundColor: C.raised,
+              child: IconButton(tooltip: 'Share', icon: Icon(Icons.ios_share_rounded, color: C.text), onPressed: () => sharePlace(d)),
             ),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 10, top: 6, bottom: 6),
             child: CircleAvatar(
-              backgroundColor: Colors.white,
+              backgroundColor: C.raised,
               child: IconButton(
                 tooltip: d['saved'] == true ? 'Saved' : 'Save',
                 icon: Icon(d['saved'] == true ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, color: exploreColor),
@@ -200,7 +200,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.schedule_rounded, size: 20, color: C.text2),
+                  Icon(Icons.schedule_rounded, size: 20, color: C.text2),
                   const SizedBox(width: 12),
                   Expanded(
                     child: hoursOpen
@@ -255,7 +255,7 @@ class _Quick extends StatelessWidget {
               Container(
                 width: 46,
                 height: 46,
-                decoration: const BoxDecoration(color: exploreSoft, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: exploreSoft, shape: BoxShape.circle),
                 child: Icon(icon, color: exploreColor),
               ),
               const SizedBox(height: 6),
@@ -301,7 +301,7 @@ class _ReviewState extends State<_Review> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           CircleAvatar(

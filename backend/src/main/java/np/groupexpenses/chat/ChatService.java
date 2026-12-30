@@ -70,16 +70,19 @@ public class ChatService {
         String sender = m.getSenderId() == null ? "" : users.get(m.getSenderId()).firstName();
         // A one-to-one chat has no name of its own: it's titled with the sender, like WhatsApp.
         String groupName = group.isDirect() && m.getSenderId() != null ? users.get(m.getSenderId()).getName() : group.getName();
-        String text = m.getKind() == Message.Kind.IMAGE ? "📷 Photo" : m.getKind() == Message.Kind.VIDEO ? "🎥 Video" : m.getKind() == Message.Kind.VOICE ? "🎤 Voice message" : m.getBody();
+        String text = m.getKind() == Message.Kind.IMAGE ? "📷 Photo" : m.getKind() == Message.Kind.VIDEO ? "🎥 Video" : m.getKind() == Message.Kind.VOICE ? "🎤 Voice message"
+                : m.getPollId() != null && m.getBody() != null ? m.getBody().lines().findFirst().orElse("📊 Poll") : m.getBody();
         var mentioned = m.mentions();
+        // Spaces channels are read in Jhamgat Desktop (unread counts there); phones don't list them, so no buzz.
+        if (group.isSpaceChannel()) return;
         for (Membership mem : memberships.findByGroupIdAndStatus(m.getGroupId(), Membership.Status.ACTIVE)) {
             boolean me = mentioned.contains(mem.getUserId());
-            // A mention gets through even when the chat is muted, like WhatsApp.
-            if (mem.getUserId().equals(m.getSenderId()) || mem.isMutedNow() && !me) continue;
+            // A mention gets through even when the chat is muted or archived, like WhatsApp.
+            boolean quiet = mem.isMutedNow() || mem.getArchivedByMeAt() != null;
+            if (mem.getUserId().equals(m.getSenderId()) || quiet && !me) continue;
             push.onChatMessage(mem.getUserId(), m.getGroupId(), groupName, m.getSenderId(), sender, m.getId(), me ? "Mentioned you: " + text : text);
-            ActivityItem existing = activity.findTop200ByUserIdOrderByCreatedAtDesc(mem.getUserId()).stream()
-                    .filter(a -> a.isUnread() && "MESSAGES".equals(a.getCategory()) && m.getGroupId().equals(a.getGroupId()))
-                    .findFirst().orElse(null);
+            ActivityItem existing = activity.findByUserIdAndGroupIdAndCategoryAndUnreadTrueOrderByCreatedAtDesc(mem.getUserId(), m.getGroupId(), "MESSAGES")
+                    .stream().findFirst().orElse(null);
             String who = sender.isBlank() ? "Someone" : sender;
             String title = who + (me ? " mentioned you" : " messaged you");
             if (existing != null) {

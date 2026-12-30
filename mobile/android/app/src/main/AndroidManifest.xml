@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Asked only when the person chooses "Take a photo". -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -7,6 +8,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- New chat: find which contacts use Jhamgat. Numbers are compared on the server, never stored. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- "Save to gallery" (payment QR codes) on Android 9 and older; newer Android needs no permission for this. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- Asked after explaining the benefit; denial never blocks use. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Voice calls: the microphone (asked when you first call or answer), audio routing, ringing on the lock
@@ -21,12 +24,17 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
+        android:requestLegacyExternalStorage="true"
         android:label="Jhamgat"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- Google AdMob (a few native ads in Explore, Community and after games; see lib/core/ads.dart). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-2845686452618908~9275964918"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -44,6 +52,26 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Long-press the app icon: Ask Jhamgat, Add a bill, Log a spend. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            <!-- "Share to Jhamgat" from any app: links, text, photos and videos go to a chat the person picks. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
             <!-- Invite links: groupexpenses://join/FRI-4829 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -60,6 +88,17 @@
             </intent-filter>
         </activity>
         <!-- Crop and rotate for receipts, proofs and payment QRs. -->
+        <!-- A chat in an Android bubble, floating over other apps (Android 11+). -->
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:resizeableActivity="true"
+            android:documentLaunchMode="always"
+            android:theme="@style/NormalTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"
             android:screenOrientation="fullUser"
@@ -69,6 +108,24 @@
             android:value="2" />
         <!-- Lets the "Reply" and "Mark as read" buttons on chat notifications work, even with the app closed. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+        <!-- Scheduled local notifications (the Nepali date in the notification bar), kept across restarts. -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <!-- The Nepali date block in the notification bar: the new day just after midnight, and again after a restart or update. -->
+        <receiver android:exported="false" android:name=".PatroReceiver">
+            <intent-filter>
+                <action android:name="np.jhamgat.PATRO_TICK"/>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <!-- Keeps a voice call's microphone working with the screen off or the app in the background. -->
         <service
             android:name="com.dexterous.flutterlocalnotifications.ForegroundService"

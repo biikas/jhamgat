@@ -24,6 +24,13 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 @RequiredArgsConstructor
 public class ChatSignals {
+
+    /** On undeploy, stop the scheduler thread, or every redeploy leaves an old copy of the app in memory. */
+    @jakarta.annotation.PreDestroy
+    void stop() {
+        Timer.EXEC.shutdownNow();
+    }
+
     public static final long WAIT_MS = 20_000;
     static final long TYPING_MS = 6_000;
 

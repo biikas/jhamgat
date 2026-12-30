@@ -37,7 +37,13 @@ public class AssistantService {
     private final ReminderRepository reminders;
     private final UserLookup users;
     private final ObjectMapper json;
+    // Read-only views of the person's own data, and their private My Money (never anyone else's).
+    private final np.groupexpenses.activity.HomeController home;
+    private final np.groupexpenses.personal.AccountService moneyAccounts;
+    private final np.groupexpenses.personal.TransactionService moneyTxns;
+    private final np.groupexpenses.personal.OverviewService moneyOverview;
     private final AnthropicClient client;
+    private final org.springframework.beans.factory.ObjectProvider<np.groupexpenses.premium.PremiumService> premium;
     private final String model;
 
     /** Limits per person. */
@@ -48,6 +54,11 @@ public class AssistantService {
 
     public AssistantService(TurnRepository turns, MemoryRepository memories, ReminderRepository reminders, UserLookup users,
                             ObjectMapper json,
+                            org.springframework.beans.factory.ObjectProvider<np.groupexpenses.premium.PremiumService> premium,
+                            @org.springframework.context.annotation.Lazy np.groupexpenses.activity.HomeController home,
+                            @org.springframework.context.annotation.Lazy np.groupexpenses.personal.AccountService moneyAccounts,
+                            @org.springframework.context.annotation.Lazy np.groupexpenses.personal.TransactionService moneyTxns,
+                            @org.springframework.context.annotation.Lazy np.groupexpenses.personal.OverviewService moneyOverview,
                             @Value("${app.explore.anthropic-key:}") String apiKey,
                             @Value("${app.explore.anthropic-url:}") String baseUrl,
                             @Value("${app.assistant.enabled:true}") boolean enabled,
@@ -61,6 +72,11 @@ public class AssistantService {
         this.reminders = reminders;
         this.users = users;
         this.json = json;
+        this.premium = premium;
+        this.home = home;
+        this.moneyAccounts = moneyAccounts;
+        this.moneyTxns = moneyTxns;
+        this.moneyOverview = moneyOverview;
         this.model = model;
         this.dailyMessages = dailyMessages;
         this.maxReminders = maxReminders;
@@ -78,9 +94,15 @@ public class AssistantService {
         return LocalDate.now(NEPAL).atStartOfDay(NEPAL).toInstant();
     }
 
+    /** Messages a day for this person: Premium gets many more. */
+    int dailyFor(Long userId) {
+        var p = premium.getIfAvailable();
+        return p == null ? dailyMessages : p.assistantMessages(userId, dailyMessages);
+    }
+
     public int messagesLeftToday(Long userId) {
         long used = turns.countByUserIdAndRoleAndCreatedAtAfter(userId, "user", startOfToday());
-        return (int) Math.max(0, dailyMessages - used);
+        return (int) Math.max(0, dailyFor(userId) - used);
     }
 
     // ------------------------------------------------------------------ what the app shows
@@ -93,7 +115,7 @@ public class AssistantService {
         m.put("messages", recent.stream().map(t -> Map.of("id", t.getId(), "role", t.getRole(), "text", t.getBody(), "at", t.getCreatedAt())).toList());
         m.put("reminders", reminders.findByUserIdAndStatusOrderByDueAtAsc(userId, Reminder.Status.PENDING).stream().map(AssistantService::view).toList());
         m.put("memories", memories.findByUserIdOrderByIdAsc(userId).stream().map(x -> Map.of("id", x.getId(), "fact", x.getFact())).toList());
-        m.put("limits", Map.of("dailyMessages", dailyMessages, "messagesLeft", messagesLeftToday(userId),
+        m.put("limits", Map.of("dailyMessages", dailyFor(userId), "messagesLeft", messagesLeftToday(userId),
                 "maxReminders", maxReminders, "maxMemories", maxMemories));
         return m;
     }
@@ -114,7 +136,7 @@ public class AssistantService {
         int left = messagesLeftToday(userId);
         if (left <= 0) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ASSISTANT_LIMIT",
-                    "You've used today's " + dailyMessages + " free messages. Your reminders still work; chat again tomorrow.");
+                    "You've used today's " + dailyFor(userId) + " messages. Your reminders still work; chat again tomorrow.");
         }
 
         List<Turn> recent = new ArrayList<>(turns.findTop40ByUserIdOrderByIdDesc(userId).stream().limit(historyTurns).toList());
@@ -135,7 +157,21 @@ public class AssistantService {
                 .addTool(tool("remember", "Save a fact the person wants you to remember (e.g. a birthday, a preference, a plate number).",
                         Map.of("fact", Map.of("type", "string", "description", "The fact, in one short sentence.")), List.of("fact")))
                 .addTool(tool("forget", "Delete one saved fact.",
-                        Map.of("id", Map.of("type", "integer", "description", "The fact id.")), List.of("id")));
+                        Map.of("id", Map.of("type", "integer", "description", "The fact id.")), List.of("id")))
+                .addTool(tool("shared_balances", "What the person owes friends and what friends owe them from shared bills in their Jhamgat groups, "
+                        + "person by person, plus bills waiting for them. Read-only.", Map.of(), List.of()))
+                .addTool(tool("upcoming_plans", "The person's upcoming plans and outings in their groups (title, time, place, who is going). Read-only.",
+                        Map.of(), List.of()))
+                .addTool(tool("log_spending", "Record money the person spent (or received) in their private My Money. Only when they clearly say they spent "
+                        + "or received an amount. Switches My Money on with a cash account the first time.",
+                        Map.of("amount", Map.of("type", "number", "description", "Amount in Nepali rupees, e.g. 250."),
+                                "category", Map.of("type", "string", "enum", List.of("FOOD", "TRANSPORT", "HOME", "SHOPPING", "HEALTH", "EDUCATION",
+                                        "ENTERTAINMENT", "BILLS", "TRAVEL", "GIFT", "PERSONAL", "OTHER", "SALARY", "OTHER_INCOME")),
+                                "note", Map.of("type", "string", "description", "A few words, e.g. \"momo at Bouddha\"."),
+                                "received", Map.of("type", "boolean", "description", "true when it is money they got (salary, gift), not spent.")),
+                        List.of("amount", "category")))
+                .addTool(tool("spending_summary", "The person's own spending for a month from My Money, by category, including their part of shared bills. Read-only.",
+                        Map.of("month", Map.of("type", "string", "description", "Month as 2026-12. Leave out for this month.")), List.of()));
 
         String expect = "user";
         for (Turn t : recent) {
@@ -153,7 +189,7 @@ public class AssistantService {
             StopReason stop = res.stopReason().orElse(null);
             if (StopReason.REFUSAL.equals(stop)) {
                 reply.setLength(0);
-                reply.append("I can't help with that. I can set reminders and remember things for you.");
+                reply.append("I can't help with that. I can set reminders, remember things, and help with your bills and spending.");
                 break;
             }
             reply.setLength(0);
@@ -204,18 +240,26 @@ public class AssistantService {
         String name = users.get(userId).firstName();
         StringBuilder s = new StringBuilder();
         s.append("""
-                You are the Jhamgat assistant inside the Jhamgat app (Nepal). You help one person with reminders and with \
-                remembering things for them. Be warm, brief and practical: one to three short sentences, plain text, no Markdown.
+                You are the Jhamgat assistant inside the Jhamgat app (Nepal), a private helper for one person. Be warm, brief \
+                and practical: one to three short sentences, plain text, no Markdown. Short lists may use "- " lines.
                 Reply in the language the person writes in (English, Nepali, or Nepali in Roman letters).
 
-                What you can do, only through your tools: set, list and cancel reminders; remember and forget facts.
+                What you can do through your tools: set, list and cancel reminders; remember and forget facts; tell them who they \
+                owe and who owes them from shared bills; list their upcoming plans; record what they spend or receive in their \
+                private My Money, and sum up their spending for a month.
+                Amounts are Nepali rupees: write them like "NPR 1,250". Tool amounts in paisa are already converted for you.
+                When they mention spending ("spent 300 on momo", "taxi 450"), log it with log_spending and confirm in one line. \
+                When they ask to be reminded to pay or collect money, look up the amount with shared_balances first.
+                Without tools you can also: write short wishes and messages for them to send themselves (birthday, Dashain, \
+                Tihar, Christmas, New Year, thank-you notes), in English or Nepali; translate between English and Nepali; \
+                do quick money maths (splitting a bill, service charge, VAT, tips); suggest packing lists and plan ideas.
                 Reminders arrive as a notification and a message in their Jhamgat chat at the chosen time.
                 When a time is vague, pick a sensible one and say which (morning 8:00 AM, afternoon 2:00 PM, evening 6:00 PM, \
                 tonight 8:00 PM). Times are Nepal time. Never set a reminder in the past. After setting one, confirm the \
                 day and time in words.
                 Use saved facts when they help (for example "remind me on Sita's birthday" when her birthday is saved). Save a \
                 fact only when the person asks you to remember something, or clearly tells you something to keep.
-                You cannot send messages to other people, see their chats, bills or money, book anything, or make payments. \
+                You cannot send messages to other people, read chats, see other people's money, book anything, or make payments. \
                 Say so kindly if asked, and suggest what they can do in the app instead.
                 You can also answer short everyday questions, but keep it short. Never give medical, legal or investment advice \
                 beyond general information.
@@ -293,6 +337,106 @@ public class AssistantService {
                 memories.delete(m);
                 return "Forgotten.";
             }
+            case "shared_balances" -> {
+                Map<String, Object> h = home.home(userId);
+                StringBuilder b = new StringBuilder();
+                b.append("They owe in total: ").append(rs(h.get("owe")));
+                if (lng(h.get("owePending")) > 0) b.append(" (").append(rs(h.get("owePending"))).append(" of it already paid, waiting for the other person to confirm)");
+                b.append('\n');
+                for (Object o : (List<?>) h.getOrDefault("oweTo", List.of())) b.append("- they owe ").append(person(o)).append(' ').append(rs(((Map<?, ?>) o).get("amount"))).append('\n');
+                b.append("Owed to them in total: ").append(rs(h.get("owed")));
+                if (lng(h.get("owedPending")) > 0) b.append(" (").append(rs(h.get("owedPending"))).append(" of it marked paid, waiting for them to confirm)");
+                b.append('\n');
+                for (Object o : (List<?>) h.getOrDefault("owedBy", List.of())) b.append("- ").append(person(o)).append(" owes them ").append(rs(((Map<?, ?>) o).get("amount"))).append('\n');
+                List<?> att = (List<?>) h.getOrDefault("attention", List.of());
+                if (!att.isEmpty()) {
+                    b.append("Waiting for them in the app:\n");
+                    att.stream().limit(8).forEach(a -> b.append("- ").append(((Map<?, ?>) a).get("title")).append('\n'));
+                }
+                b.append("(They can pay or settle in the Money tab. You cannot pay for them.)");
+                return b.toString();
+            }
+            case "upcoming_plans" -> {
+                List<?> plans = (List<?>) home.home(userId).getOrDefault("plans", List.of());
+                Instant now = Instant.now();
+                List<Map<?, ?>> next = plans.stream().<Map<?, ?>>map(x -> (Map<?, ?>) x)
+                        .filter(x -> x.get("startAt") instanceof Instant i && i.isAfter(now.minus(Duration.ofHours(6)))).limit(8).toList();
+                if (next.isEmpty()) return "No upcoming plans in their groups.";
+                StringBuilder b = new StringBuilder();
+                for (Map<?, ?> x : next) {
+                    b.append("- ").append(x.get("title")).append(" (").append(x.get("groupName")).append("), ")
+                            .append(((Instant) x.get("startAt")).atZone(NEPAL).format(SHOW));
+                    if (x.get("location") != null && !String.valueOf(x.get("location")).isBlank()) b.append(", at ").append(x.get("location"));
+                    b.append(", ").append(x.get("goingCount")).append(" going");
+                    if (x.get("myRsvp") == null) b.append(", they haven't answered yet");
+                    else b.append(", their answer: ").append(String.valueOf(x.get("myRsvp")).toLowerCase(Locale.ROOT).replace('_', ' '));
+                    b.append('\n');
+                }
+                return b.toString();
+            }
+            case "log_spending" -> {
+                double rupees;
+                try {
+                    rupees = Double.parseDouble(str(in.get("amount")).replace(",", ""));
+                } catch (NumberFormatException e) {
+                    throw ApiException.bad("AMOUNT", "The amount wasn't understood.");
+                }
+                if (rupees <= 0 || rupees > 10_000_000) throw ApiException.bad("AMOUNT", "The amount must be between NPR 1 and NPR 1,00,00,000.");
+                long paisa = Math.round(rupees * 100);
+                boolean received = Boolean.TRUE.equals(in.get("received"));
+                String cat = str(in.get("category")).toUpperCase(Locale.ROOT);
+                if (received && !List.of("SALARY", "OTHER_INCOME", "BUSINESS", "ALLOWANCE", "BONUS").contains(cat)) cat = "OTHER_INCOME";
+                if (!received && !np.groupexpenses.personal.PersonalEntities.SPENDING_CATEGORIES.contains(cat)) cat = "OTHER";
+                String note = str(in.get("note"));
+                if (note.length() > 120) note = note.substring(0, 120);
+                Map<String, Object> st = moneyAccounts.status(userId);
+                boolean firstTime = !Boolean.TRUE.equals(st.get("enabled"));
+                if (firstTime) {
+                    moneyAccounts.enable(userId, null);
+                    st = moneyAccounts.status(userId);
+                }
+                List<?> accs = (List<?>) st.getOrDefault("accounts", List.of());
+                Long account = null;
+                Object def = st.get("profile") instanceof Map<?, ?> pr ? pr.get("defaultAccountId") : null;
+                for (Object a : accs) {
+                    Long id = lng(((Map<?, ?>) a).get("id"));
+                    if (def != null && id.equals(lng(def))) account = id;
+                }
+                if (account == null) {
+                    // Prefer cash: "spent 300 on momo" is most often cash in Nepal.
+                    for (Object a : accs) if ("CASH".equals(String.valueOf(((Map<?, ?>) a).get("type")))) { account = lng(((Map<?, ?>) a).get("id")); break; }
+                }
+                if (account == null && !accs.isEmpty()) account = lng(((Map<?, ?>) accs.get(0)).get("id"));
+                if (account == null) {
+                    Map<String, Object> created = moneyAccounts.create(userId, new np.groupexpenses.personal.AccountService.AccountInput(
+                            "assistant-cash-" + userId + "-" + System.currentTimeMillis(), "Cash in hand", "CASH", null, 0L, null, true, "NPR"));
+                    account = lng(created.get("id"));
+                }
+                moneyTxns.create(userId, new np.groupexpenses.personal.TransactionService.TxnInput(
+                        "assistant-" + userId + "-" + System.nanoTime(), received ? "INCOME" : "EXPENSE", account, null, paisa, "NPR",
+                        cat, "", note, null, null));
+                return (received ? "Recorded money received: " : "Recorded spending: ") + rs(paisa) + ", " + cat.toLowerCase(Locale.ROOT).replace('_', ' ')
+                        + (note.isEmpty() ? "" : " (" + note + ")") + ". Private to them, in My Money."
+                        + (firstTime ? " My Money was switched on for them with a cash account; they can add bank and wallet accounts in My Money." : "");
+            }
+            case "spending_summary" -> {
+                Map<String, Object> st = moneyAccounts.status(userId);
+                if (!Boolean.TRUE.equals(st.get("enabled"))) return "They haven't started My Money yet, so there is no spending to sum up. They can tell you what they spend, or use Quick add.";
+                String month = str(in.get("month"));
+                Map<String, Object> r = moneyOverview.spending(userId, month.isEmpty() ? null : month);
+                StringBuilder b = new StringBuilder("Month ").append(r.get("month")).append(": own spending ").append(rs(r.get("ownSpending")))
+                        .append(" (personal ").append(rs(r.get("personalSpending"))).append(", their part of shared bills ")
+                        .append(rs(lng(r.get("ownSpending")) - lng(r.get("personalSpending")))).append(")\n");
+                Object cats = r.get("categories");
+                if (cats instanceof List<?> l) {
+                    for (Object c : l) {
+                        Map<?, ?> m = (Map<?, ?>) c;
+                        b.append("- ").append(String.valueOf(m.get("categoryId")).toLowerCase(Locale.ROOT)).append(": ").append(rs(m.get("amount"))).append('\n');
+                    }
+                }
+                if (r.get("income") != null) b.append("Income recorded: ").append(rs(r.get("income"))).append('\n');
+                return b.toString();
+            }
             default -> throw ApiException.bad("TOOL", "Unknown tool.");
         }
     }
@@ -330,6 +474,24 @@ public class AssistantService {
             log.warn("Assistant: Claude API unreachable: {}", e.toString());
             throw new ApiException(HttpStatus.BAD_GATEWAY, "ASSISTANT_UNAVAILABLE", "The assistant can't answer right now. Try again in a moment.");
         }
+    }
+
+    private static long lng(Object o) {
+        return o instanceof Number n ? n.longValue() : 0L;
+    }
+
+    /** Paisa to "NPR 1,250" (or "NPR 1,250.50"). */
+    static String rs(Object paisa) {
+        long p = lng(paisa);
+        String whole = String.format(Locale.ENGLISH, "%,d", Math.abs(p) / 100);
+        long frac = Math.abs(p) % 100;
+        return (p < 0 ? "-" : "") + "NPR " + whole + (frac == 0 ? "" : String.format(Locale.ENGLISH, ".%02d", frac));
+    }
+
+    private static String person(Object row) {
+        Object u = ((Map<?, ?>) row).get("user");
+        if (u instanceof np.groupexpenses.user.UserSummary us && us.name() != null) return us.name();
+        return u instanceof Map<?, ?> m && m.get("name") != null ? String.valueOf(m.get("name")) : "someone";
     }
 
     private static Tool tool(String name, String description, Map<String, Object> props, List<String> required) {

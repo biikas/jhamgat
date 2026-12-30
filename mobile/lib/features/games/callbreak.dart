@@ -168,7 +168,10 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
   List<int?> get bids => [for (final b in s['bids']) (b as num?)?.toInt()];
   List<int> get won => [for (final w in s['won']) (w as num).toInt()];
   bool get myTurn => h.active && h.mySeat >= 0 && turn == h.mySeat && (phase == 'bid' || phase == 'play');
-  int get turnSeconds => int.tryParse('${h.config['timer'] ?? '0'}') ?? 0;
+  int get _baseTurnSeconds => int.tryParse('${h.config['timer'] ?? '0'}') ?? 0;
+
+  /// Seconds for the player whose turn it is (the same for everyone).
+  int get turnSeconds => _baseTurnSeconds;
   bool _endShown = false;
   bool busy = false;
   Timer? _tick;
@@ -412,7 +415,7 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
                   final w = box.maxWidth, ht = box.maxHeight;
                   return Stack(children: [
                     Center(
-                      child: Text('JHAMGAT', style: TextStyle(color: Colors.white.withValues(alpha: 0.05), fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 8)),
+                      child: Text('♠  ♥  ♣  ♦', style: TextStyle(color: Colors.white.withValues(alpha: 0.06), fontSize: 22, letterSpacing: 4)),
                     ),
                     Positioned(top: 14, left: 0, right: 0, child: Center(child: _seat(top, meUser, timeFrac))),
                     Positioned(left: 10, top: ht / 2 - 62, child: _seat(left, meUser, timeFrac)),
@@ -468,23 +471,29 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
         SeatAvatar(h.seats[seat], size: size, me: meUser),
       ]),
     );
-    final plate = Container(
-      constraints: const BoxConstraints(minWidth: 84),
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 5),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.42),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: active ? _brass.withValues(alpha: 0.7) : Colors.white10),
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(mine ? 'You' : h.seatName(seat), style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
-        if (line.isNotEmpty) Text(line, style: T.cap.copyWith(color: bid != null && won[seat] >= bid ? const Color(0xFF8FD3A8) : Colors.white60, fontSize: 11, fontWeight: FontWeight.w600)),
-      ]),
-    );
+    final made = bid != null && won[seat] >= bid;
+    final plate = Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(mine ? 'You' : h.seatName(seat),
+          style: T.cap.copyWith(color: active ? _brass : Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5, shadows: const [Shadow(color: Colors.black54, blurRadius: 6)])),
+      if (line.isNotEmpty) ...[
+        const SizedBox(height: 3),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: bid == null ? Colors.transparent : made ? const Color(0x338FD3A8) : Colors.black.withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            bid == null ? line : '${won[seat]} of $bid',
+            style: T.cap.copyWith(color: made ? const Color(0xFFA8E2BE) : Colors.white70, fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ]);
     if (mine) return Row(mainAxisSize: MainAxisSize.min, children: [avatar, const SizedBox(width: 6), plate]);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-        if (phase != 'over' && hand(seat).isNotEmpty) Positioned(top: -2, child: CardFan(count: hand(seat).length)),
+        if (phase != 'over' && hand(seat).isNotEmpty) Positioned(top: -16, child: Opacity(opacity: 0.85, child: Transform.scale(scale: 0.8, child: CardFan(count: hand(seat).length)))),
         avatar,
       ]),
       const SizedBox(height: 4),
@@ -551,38 +560,40 @@ class _CallbreakScreenState extends State<CallbreakScreen> {
 
   Widget _bidPanel() {
     final hint = botBid(hand(me), 'hard');
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF13231E),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white10),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Your call', style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-        Text('How many tricks will you take? Suggested: $hint', style: T.cap.copyWith(color: Colors.white54)),
+        Row(children: [
+          Text('Your bid', style: T.t2.copyWith(color: Colors.white, fontSize: 17)),
+          const SizedBox(width: 10),
+          Text('How many tricks will you take?', style: T.cap.copyWith(color: Colors.white54, fontSize: 12.5)),
+        ]),
         const SizedBox(height: 10),
         Row(children: [
           for (var n = 1; n <= 8; n++)
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                child: Material(
-                  color: n == hint ? _brass.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.05),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(color: n == hint ? _brass : Colors.white12),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => _bid(n),
-                    child: SizedBox(
-                      height: 44,
-                      child: Center(child: Text('$n', style: T.t2.copyWith(color: n == hint ? _brass : Colors.white))),
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: Material(
+                      color: n == hint ? _brass : Colors.white.withValues(alpha: 0.06),
+                      shape: CircleBorder(side: BorderSide(color: n == hint ? _brass : Colors.white24)),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _bid(n),
+                        child: Center(
+                          child: Text('$n', style: T.t2.copyWith(color: n == hint ? const Color(0xFF14110C) : Colors.white, fontSize: 17)),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  SizedBox(
+                    height: 16,
+                    child: n == hint ? Text('tip', style: T.cap.copyWith(color: _brass, fontSize: 10.5, fontWeight: FontWeight.w700)) : null,
+                  ),
+                ]),
               ),
             ),
         ]),

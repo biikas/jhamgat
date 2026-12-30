@@ -11,13 +11,33 @@ import '../../core/widgets.dart';
 
 // ---------------------------------------------------------------- links
 
-final _url = RegExp(r'''((https?://|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]])''', caseSensitive: false);
+/// Links in messages: http(s)://…, www.…, and bare domains with a common ending (daraz.com.np/…, fb.me/…).
+/// Emails are skipped (the character before a link can't be @ or a letter/dot).
+final urlPattern = RegExp(
+    r'''(?<![@\w.])((?:https?://|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]]|(?:[a-z0-9-]+\.)+(?:com|np|org|net|io|app|co|me|info|edu|gov|in|ly|gl|be|tv|dev|ai|xyz|us|uk|link|page|site|online|store|shop)(?:\.np)?(?:/[^\s<>"']*[^\s<>"'.,;:!?)\]])?(?![\w@]))''',
+    caseSensitive: false);
+final _url = urlPattern;
 
 /// Opens a link someone shared in the browser (or the app that owns it, like YouTube or Maps).
 Future<void> openLink(String raw) async {
-  final uri = Uri.tryParse(raw.startsWith('http') ? raw : 'https://$raw');
+  final uri = Uri.tryParse(RegExp(r'^https?://', caseSensitive: false).hasMatch(raw) ? raw : 'https://$raw');
   if (uri == null) return;
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  // The app that owns the link (YouTube, Maps, Daraz…) or the browser. Some phones have no default browser set and
+  // say no to that: then open it inside the app instead, so a tap never does nothing.
+  var ok = false;
+  try {
+    ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {}
+  if (!ok) {
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+    } catch (_) {}
+  }
+  if (!ok) {
+    try {
+      await launchUrl(uri, mode: LaunchMode.platformDefault);
+    } catch (_) {}
+  }
 }
 
 /// Plain text with any links underlined and tappable.
@@ -60,7 +80,7 @@ class VoiceRecordingBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
       child: Row(children: [
-        IconButton(tooltip: 'Delete recording', icon: const Icon(Icons.delete_outline_rounded, color: C.errInk), onPressed: onCancel),
+        IconButton(tooltip: 'Delete recording', icon: Icon(Icons.delete_outline_rounded, color: C.errInk), onPressed: onCancel),
         TweenAnimationBuilder<double>(
           key: ValueKey(secs),
           tween: Tween(begin: 1, end: 0.3),

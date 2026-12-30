@@ -131,7 +131,10 @@ class _PersonStories extends StatefulWidget {
 class _PersonStoriesState extends State<_PersonStories> with SingleTickerProviderStateMixin {
   late final List<Map> stories = (widget.row['stories'] as List).cast<Map>();
   late int i = math.max(0, stories.indexWhere((s) => s['seen'] != true)).clamp(0, stories.length - 1);
-  late final progress = AnimationController(vsync: this);
+  // A timer, not decoration: "preserve" keeps the real length. With the default, phones that turn animations off
+  // (battery saver on many Samsung/Xiaomi phones, "Remove animations") ran it 20x faster, so a 5 s story vanished
+  // in a quarter of a second.
+  late final progress = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve);
   VideoPlayerController? video;
   bool loading = true;
   bool held = false;
@@ -176,7 +179,8 @@ class _PersonStoriesState extends State<_PersonStories> with SingleTickerProvide
     if (!mounted) return;
     setState(() => loading = true);
     final st = s;
-    final ms = (st['durationMs'] as num?)?.toInt() ?? 5000;
+    // Never shorter than 2 s, so a bad value can't flash a story past.
+    final ms = math.max(2000, (st['durationMs'] as num?)?.toInt() ?? 5000);
     progress.duration = Duration(milliseconds: ms);
     if (st['mediaType'] == 'VIDEO') {
       final look = StoryLook.fromJson(st['style'] as String?);
@@ -492,7 +496,8 @@ class _PersonStoriesState extends State<_PersonStories> with SingleTickerProvide
         Positioned(
           left: 20,
           right: 20,
-          bottom: pad.bottom + 92,
+          // Above the bottom bar: the reply box plus its row of quick reactions is taller than the owner's bar.
+          bottom: pad.bottom + (!mine && st['allowReplies'] == true ? 116 : 92),
           child: Text(st['caption'], textAlign: TextAlign.center, style: T.body.copyWith(color: Colors.white, shadows: const [Shadow(blurRadius: 6)])),
         ),
       if (hearts) Center(child: _Burst(emoji: st['myReaction']?.toString() ?? '❤️')),

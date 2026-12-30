@@ -14,6 +14,7 @@ import '../../core/money.dart';
 import '../../core/push.dart';
 import '../../core/theme.dart';
 import '../../core/tones.dart';
+import 'package:jhamgat_bubbles/jhamgat_bubbles.dart';
 import '../../core/widgets.dart';
 import 'receiving.dart';
 
@@ -27,11 +28,18 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   PermissionStatus? push;
+  String bubbles = 'unsupported';
 
   @override
   void initState() {
     super.initState();
     Permission.notification.status.then((s) => setState(() => push = s));
+    _bubbles();
+  }
+
+  Future<void> _bubbles() async {
+    final b = await JhamgatBubbles.preference();
+    if (mounted) setState(() => bubbles = b);
   }
 
   Future<void> _set(String key, Object value) async {
@@ -95,18 +103,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: _pickSound,
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: C.neutralBg, borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.send_rounded, color: C.neutralInk, size: 19),
+          if (bubbles != 'unsupported')
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: C.accentSoft, borderRadius: BorderRadius.circular(12)),
+                child: Icon(Icons.bubble_chart_rounded, color: C.accentInk, size: 21),
+              ),
+              title: Text('Chat bubbles over games', style: T.body),
+              subtitle: Text(
+                  bubbles == 'all'
+                      ? 'On: new chats float over other apps. Tap a bubble to reply.'
+                      : bubbles == 'selected'
+                          ? 'On for chats you pick: tap the bubble button on a chat notification'
+                          : 'Off. Turn on to chat while playing other games.',
+                  style: T.cap),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await JhamgatBubbles.openSettings();
+                // Check again when the person comes back from the phone's settings.
+                Future.delayed(const Duration(seconds: 1), _bubbles);
+              },
             ),
-            title: Text('Send a test notification', style: T.body),
-            subtitle: Text('Hear it the way it will arrive', style: T.cap),
-            onTap: _test,
-          ),
         ]),
         const Gap(16),
         const SectionLabel('What to notify'),
@@ -173,27 +193,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     toast(context, 'Notifications will now use ${Tones.tone.name}.');
   }
 
-  Future<void> _test() async {
-    final s = sessionOf(context);
-    if (push != null && !push!.isGranted) {
-      final now = await Permission.notification.request();
-      if (mounted) setState(() => push = now);
-      if (!now.isGranted) return;
-    }
-    try {
-      final r = await s.api.post('/api/me/push-tokens/test');
-      if (!mounted) return;
-      if (r['pushEnabled'] != true) {
-        toast(context, 'Phone notifications aren\'t switched on for Jhamgat yet. Everything still appears in Activity.');
-      } else if ((r['devices'] as num? ?? 0) == 0) {
-        toast(context, 'This phone isn\'t registered yet. Close and reopen the app, then try again.');
-      } else {
-        toast(context, 'Sent! It should arrive in a few seconds.');
-      }
-    } catch (e) {
-      if (mounted) showErr(context, e);
-    }
-  }
+
 
   String _h(int h) => h == 0 ? '12 AM' : h < 12 ? '$h AM' : h == 12 ? '12 PM' : '${h - 12} PM';
 }
@@ -300,7 +300,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
             for (var i = 0; i < list.length; i++) ...[
               if (i > 0) const Hr(),
               RowTile(
-                leading: const Icon(Icons.phone_android, color: C.text2),
+                leading: Icon(Icons.phone_android, color: C.text2),
                 title: '${list[i]['deviceName']}${list[i]['current'] == true ? ' (this phone)' : ''}',
                 subtitle: 'Active ${fmtAgo(list[i]['lastSeenAt'])}',
                 chevron: false,
@@ -466,7 +466,7 @@ class ExportScreen extends StatelessWidget {
             const Gap(12),
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.border)),
+              decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.border)),
               child: Text(text, style: T.cap.copyWith(fontFamily: 'monospace', color: C.text)),
             ),
             const Gap(12),
@@ -526,10 +526,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           ],
           const Gap(16),
           const SectionLabel('Removed'),
-          for (final r in d['removed']) Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.close, size: 18, color: C.errInk), const SizedBox(width: 8), Expanded(child: Text(r, style: T.body))])),
+          for (final r in d['removed']) Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.close, size: 18, color: C.errInk), const SizedBox(width: 8), Expanded(child: Text(r, style: T.body))])),
           const Gap(12),
           const SectionLabel('Kept for your friends'),
-          for (final r in d['retained']) Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.inventory_2_outlined, size: 18, color: C.text2), const SizedBox(width: 8), Expanded(child: Text(r, style: T.body))])),
+          for (final r in d['retained']) Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.inventory_2_outlined, size: 18, color: C.text2), const SizedBox(width: 8), Expanded(child: Text(r, style: T.body))])),
           const Gap(16),
           TextField(controller: confirm, decoration: const InputDecoration(labelText: 'Type DELETE to confirm'), onChanged: (_) => setState(() {})),
           const Gap(16),
@@ -540,7 +540,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   }
 }
 
-/// Later features (F02–F07) and the Premium concept. Clearly not available at launch.
+/// Later features (F02–F07). Clearly not available at launch.
 class LaterFeaturesScreen extends StatelessWidget {
   const LaterFeaturesScreen({super.key});
 
@@ -562,12 +562,6 @@ class LaterFeaturesScreen extends StatelessWidget {
         const Gap(12),
         AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), children: [
           for (final (t, s) in items) RowTile(title: t, subtitle: s, trailing: const Tag('Later'), chevron: false),
-        ]),
-        const Gap(16),
-        const SectionLabel('Premium (concept)'),
-        AppCard(children: [
-          Text('Ad-free and extra conveniences like advanced exports, recurring templates and more receipt scans. Pricing: to be decided.', style: T.body),
-          Text('Joining groups, seeing bills, payment details, reporting and confirming payments will always be free.', style: T.cap),
         ]),
       ]),
     );

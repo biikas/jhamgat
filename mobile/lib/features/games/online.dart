@@ -152,7 +152,7 @@ class ChatGameCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 8),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: S.card),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20), boxShadow: S.card),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           IconBadge(gameIcon[kind]!, color: color, size: 40, filled: true),

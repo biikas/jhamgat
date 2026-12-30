@@ -49,6 +49,11 @@ class _MoneyTabState extends State<MoneyTab> with SingleTickerProviderStateMixin
         titleSpacing: 12,
         title: Text('Money', style: T.screen),
         actions: [
+          IconButton(
+            tooltip: 'Ask Jhamgat about your money',
+            icon: const Icon(Icons.auto_awesome_outlined),
+            onPressed: () => context.push('/assistant'),
+          ),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
             child: onPersonal && personalReady

@@ -57,8 +57,8 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             }),
           if (actions.contains('VOID'))
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: C.errInk),
-              title: const Text('Remove bill', style: TextStyle(color: C.errInk)),
+              leading: Icon(Icons.delete_outline, color: C.errInk),
+              title: Text('Remove bill', style: TextStyle(color: C.errInk)),
               subtitle: const Text('It stays in history, marked removed'),
               onTap: () async {
                 Navigator.pop(c);
@@ -254,7 +254,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             ]),
           ),
           tag,
-          if (isPayer) const Icon(Icons.chevron_right, color: C.text2),
+          if (isPayer) Icon(Icons.chevron_right, color: C.text2),
         ]),
       ),
     );

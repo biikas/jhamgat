@@ -923,7 +923,7 @@ class _MarriageScreenState extends State<MarriageScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Padding(padding: EdgeInsets.only(top: 6), child: Icon(Icons.circle, size: 6, color: C.text2)),
+                    Padding(padding: EdgeInsets.only(top: 6), child: Icon(Icons.circle, size: 6, color: C.text2)),
                     const SizedBox(width: 8),
                     Expanded(child: Text(line, style: T.body.copyWith(fontSize: 14))),
                   ]),

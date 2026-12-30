@@ -218,7 +218,7 @@ class _PersonScreenState extends State<PersonScreen> {
                       leading: Avatar('${g['name']}'.substring(0, '${g['name']}'.length.clamp(0, 2)).toUpperCase(), size: 40, label: '${g['name']}'),
                       title: Text('${g['name']}', style: T.body.copyWith(fontWeight: FontWeight.w700)),
                       subtitle: Text('${g['members']} members', style: T.cap),
-                      trailing: const Icon(Icons.chevron_right_rounded, color: C.text2),
+                      trailing: Icon(Icons.chevron_right_rounded, color: C.text2),
                       onTap: () => context.push('/groups/${g['id']}'),
                     ),
                 ]),
@@ -227,7 +227,7 @@ class _PersonScreenState extends State<PersonScreen> {
               if (!me)
                 AppCard(gap: 0, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), children: [
                   ListTile(
-                    leading: const Icon(Icons.flag_outlined, color: C.errInk),
+                    leading: Icon(Icons.flag_outlined, color: C.errInk),
                     title: Text('Report $_first', style: T.body.copyWith(color: C.errInk, fontWeight: FontWeight.w700)),
                     onTap: () async {
                       final api = apiOf(context);
@@ -270,7 +270,7 @@ class _Action extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Pressable(
           child: Material(
-            color: Colors.white,
+            color: C.surface,
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),

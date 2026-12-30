@@ -412,7 +412,7 @@ class _AddMoneyScreenState extends State<AddMoneyScreen> {
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
                         decoration: BoxDecoration(
-                          color: on ? C.tint(color, 0.18) : Colors.white,
+                          color: on ? C.tint(color, 0.18) : C.raised,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: on ? color : C.border, width: on ? 2 : 1),
                         ),

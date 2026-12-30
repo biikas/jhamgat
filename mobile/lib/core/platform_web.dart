@@ -20,5 +20,11 @@ Future<void> shareBytes(Uint8List bytes, String name, String mime, {String? text
   Future.delayed(const Duration(seconds: 30), () => web.URL.revokeObjectURL(url));
 }
 
+/// The browser has no gallery: the file is downloaded instead.
+Future<bool> saveImageToGallery(Uint8List bytes, String name) async {
+  await shareBytes(bytes, name, name.endsWith('.png') ? 'image/png' : 'image/jpeg');
+  return true;
+}
+
 /// The browser's session ended: back to the QR code page (served by the Jhamgat Web server).
 void goToWebLogin() => web.window.location.href = '/';

@@ -23,12 +23,26 @@ public class DeviceLinkController {
     @PostMapping("/start")
     public Map<String, Object> start(HttpServletRequest req) {
         requireProxy(req);
-        return links.start(proxy.clientIp(req), proxy.userAgent(req));
+        return links.start(proxy.clientIp(req), proxy.userAgent(req), false);
     }
 
     @PostMapping("/poll")
     public Map<String, Object> poll(HttpServletRequest req, @RequestBody Poll in) {
         requireProxy(req);
+        return links.poll(in.linkId(), in.pollSecret());
+    }
+
+    /**
+     * The desktop app (Windows/macOS) asks for a QR code itself, straight from the public API. Same 60-second,
+     * one-time, rate-limited codes as the web; approving one makes a DESKTOP session.
+     */
+    @PostMapping("/desktop/start")
+    public Map<String, Object> desktopStart(HttpServletRequest req) {
+        return links.start(WebProxy.clip(req.getRemoteAddr(), 64), WebProxy.clip(req.getHeader("User-Agent"), 255), true);
+    }
+
+    @PostMapping("/desktop/poll")
+    public Map<String, Object> desktopPoll(@RequestBody Poll in) {
         return links.poll(in.linkId(), in.pollSecret());
     }
 

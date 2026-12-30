@@ -146,7 +146,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         ),
         if (me != null)
           Container(
-            decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.border))),
+            decoration: BoxDecoration(color: C.surface, border: Border(top: BorderSide(color: C.border))),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: SafeArea(top: false, child: LeaderRow(row: me, me: true, ahead: _ahead(rows, me))),
           ),
@@ -164,7 +164,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   Widget _card(Widget child) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: S.card),
+        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(16), boxShadow: S.card),
         child: child,
       );
 
@@ -180,7 +180,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(color: v == value ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-                  child: Text(l, textAlign: TextAlign.center, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: v == value ? C.text : Colors.white70)),
+                  child: Text(l, textAlign: TextAlign.center, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: v == value ? const Color(0xFF111827) : Colors.white70)),
                 ),
               ),
             ),

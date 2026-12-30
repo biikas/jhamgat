@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +10,7 @@ import '../../core/widgets.dart';
 import '../../core/bs.dart';
 import 'diary.dart';
 import 'money_common.dart';
+import 'quick_add.dart';
 
 /// My Money: a private view of your own accounts next to your group dues. Overview, Accounts and
 /// Transactions. Every total says what it's based on; nothing here is ever visible to friends.
@@ -38,6 +41,8 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
   DateTime? cachedAt; // set when showing the saved copy because the network failed
   Object? error;
   bool loading = true;
+  List<Map> cats = const [];
+  Map<String, num> days = const {};
 
   @override
   void initState() {
@@ -58,6 +63,16 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
         // "This month" is the current Nepali month.
         o = Map<String, dynamic>.from(await api.get('/api/me/money/overview', BsMonth.current().range) as Map);
         await MoneyVault.saveOverview(me, o);
+        // Extras for the spending view; the page works without them.
+        try {
+          final today = DateUtils.dateOnly(DateTime.now());
+          final r = await Future.wait([
+            api.get('/api/me/money/stats', {...BsMonth.current().range, 'type': 'EXPENSE'}),
+            api.get('/api/me/money/daily-totals', {'from': ymd(today.subtract(const Duration(days: 13))), 'to': ymd(today.add(const Duration(days: 1)))}),
+          ]);
+          cats = ((r[0] as Map)['categories'] as List).cast<Map>();
+          days = {for (final d in ((r[1] as Map)['days'] as List).cast<Map>()) '${d['date']}': (d['expense'] as num)};
+        } catch (_) {}
       }
       if (!mounted) return;
       setState(() {
@@ -130,9 +145,9 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
       floatingActionButton: enabled && overview != null && cachedAt == null && !(widget.embedded && tab == 0)
           ? FloatingActionButton.extended(
               backgroundColor: MC.brand,
-              onPressed: () => _open('/money/add'),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add money'),
+              onPressed: () => _quick(),
+              icon: const Icon(Icons.bolt_rounded),
+              label: const Text('Quick add'),
             )
           : null,
       body: PopScope(
@@ -160,7 +175,7 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(children: [
-                const Icon(Icons.cloud_off, size: 16, color: C.waitInk),
+                Icon(Icons.cloud_off, size: 16, color: C.waitInk),
                 const SizedBox(width: 8),
                 Expanded(child: Text('May be out of date · saved ${whenLabel(cachedAt)}. Tap to retry.', style: T.cap.copyWith(color: C.waitInk))),
               ]),
@@ -205,46 +220,81 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
 
   // ---------------------------------------------------------------- intro
 
-  Widget _intro() => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: staggered([
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(gradient: MC.gradient, borderRadius: BorderRadius.circular(26), boxShadow: S.glow(MC.brand)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 34),
-            const Gap(12),
-            Text('Know what you have, what you owe and what\'s coming back.',
-                style: T.t1.copyWith(color: Colors.white, fontSize: 22)),
-            const Gap(8),
-            Text('Add your cash, bank and wallet balances. Group bills you already split here connect to them, so you never enter a dinner twice.',
-                style: T.body.copyWith(color: Colors.white.withValues(alpha: 0.9))),
-          ]),
-        ),
-        const Gap(14),
-        _point(Icons.lock_rounded, 'Only you can see it', 'Friends and group admins never see your accounts, balances, loans or notes.'),
-        _point(Icons.edit_note_rounded, 'You enter the numbers', 'Jhamgat never asks for a bank login and never moves money. Balances are what you record, with the date you last checked them.'),
-        _point(Icons.groups_rounded, 'Group money stays honest', 'When you pay a whole bill, only your own share counts as your spending. A repayment from a friend isn\'t income.'),
-        _point(Icons.delete_outline_rounded, 'Turn it off any time', 'Export or delete everything in My Money without touching your groups.'),
+  /// Before My Money is on: what it is in one look (a sample of the real screen), and one button to start.
+  Widget _intro() => ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 32), children: [
+        Text('Know where your\nmoney goes.', style: T.screen.copyWith(fontSize: 30, height: 1.12, letterSpacing: -0.8)),
         const Gap(8),
-        Btn('Start with my cash in hand', icon: Icons.payments_rounded, color: MC.brand, onPressed: _enable),
-        const Gap(6),
-        Text('Optional. Your groups work exactly the same without it.', textAlign: TextAlign.center, style: T.cap),
-      ]));
-
-  Widget _point(IconData i, String t, String b) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: AppCard(children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            IconBadge(i, color: MC.brand),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t, style: T.body.copyWith(fontWeight: FontWeight.w800)),
-                Text(b, style: T.cap),
+        Text('Note what you spend in 5 seconds. Your shares of group bills are added for you.',
+            style: T.body.copyWith(color: C.text2, height: 1.4)),
+        const Gap(20),
+        // A sample of what it looks like after a few days.
+        IgnorePointer(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.lt(0xFFE7E3DA))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(BsMonth.current().label.toUpperCase(), style: T.lab.copyWith(fontSize: 11.5, letterSpacing: 1.4, color: C.text2)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: C.lt(0xFFF3F1EC), borderRadius: BorderRadius.circular(6)),
+                  child: Text('Example', style: T.cap.copyWith(fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
               ]),
-            ),
-          ]),
-        ]),
-      );
+              const Gap(6),
+              Text('NPR 18,450', style: T.screen.copyWith(fontSize: 32, letterSpacing: -1)),
+              Text('spent this month', style: T.cap.copyWith(fontSize: 13, color: C.text2)),
+              const Gap(12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: SizedBox(
+                  height: 10,
+                  child: Row(children: [
+                    for (final (f, id) in [(46, 'FOOD'), (22, 'TRANSPORT'), (18, 'SHOPPING'), (14, 'BILLS')])
+                      Expanded(flex: f, child: Container(color: categoryOf(id).$3)),
+                  ]),
+                ),
+              ),
+              const Gap(10),
+              Wrap(spacing: 14, runSpacing: 6, children: [
+                for (final (id, amt) in [('FOOD', '8,490'), ('TRANSPORT', '4,060'), ('SHOPPING', '3,320')])
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: categoryOf(id).$3, shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                    Text('${categoryOf(id).$1} ', style: T.cap.copyWith(fontSize: 12.5, color: C.text)),
+                    Text(amt, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, color: C.text)),
+                  ]),
+              ]),
+            ]),
+          ),
+        ),
+        const Gap(20),
+        for (final (i, t) in [
+          (Icons.lock_outline_rounded, 'Only you see it. Not friends, not group admins.'),
+          (Icons.link_off_rounded, 'No bank login. Jhamgat never moves money.'),
+          (Icons.toggle_off_outlined, 'Turn it off or delete it any time. Groups aren\'t affected.'),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(children: [
+              Icon(i, size: 20, color: C.text2),
+              const SizedBox(width: 12),
+              Expanded(child: Text(t, style: T.body.copyWith(fontSize: 14, color: C.text))),
+            ]),
+          ),
+        const Gap(14),
+        Btn('Record my first spend', icon: Icons.remove_circle_outline_rounded, color: _spendInk, onPressed: _quick),
+        const Gap(4),
+        TextButton(
+          onPressed: _enable,
+          child: Text('Start with my cash and bank balances instead', style: T.cap.copyWith(fontWeight: FontWeight.w800, color: _teal, fontSize: 13.5)),
+        ),
+      ]);
+
+  Future<void> _quick({bool income = false}) async {
+    if (await showQuickAdd(context, income: income)) await _load();
+  }
 
   Future<void> _enable() async {
     try {
@@ -263,217 +313,314 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
   static const _teal = Color(0xFF0A8F78);
   static const _spendInk = Color(0xFFB93815);
 
-  Widget _box({required Widget child, VoidCallback? onTap, EdgeInsets padding = const EdgeInsets.all(14)}) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: const [
-            BoxShadow(color: Color(0x0D101828), blurRadius: 3, offset: Offset(0, 1)),
-            BoxShadow(color: Color(0x0A101828), blurRadius: 18, offset: Offset(0, 6)),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
-        ),
-      );
-
-  Widget _lbl(String text, {String? action, VoidCallback? onAction, Widget? trailing}) => Semantics(
-        header: true,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
-          child: Row(children: [
-            Expanded(child: Text(text, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, color: C.text2))),
-            ?trailing,
-            if (action != null)
-              GestureDetector(
-                onTap: onAction,
-                child: Text(action, style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, color: _teal)),
-              ),
-          ]),
-        ),
-      );
-
   Widget _overview(Map o) {
     final funds = o['funds'] as Map;
     final attention = (o['attention'] as List).cast<Map>();
-    final recent = (o['recent'] as List).cast<Map>();
+    // Opening entries of 0 are bookkeeping, not something you did.
+    final recent = (o['recent'] as List).cast<Map>().where((t) => !(t['kind'] == 'OPENING' && (t['amount'] as num) == 0)).toList();
     final accounts = ((funds['accounts'] as List?) ?? const []).cast<Map>().where((a) => a['archived'] != true).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 32), children: staggered([
-      _balanceCard(funds),
-      const Gap(12),
-      if (accounts.isNotEmpty)
-        _box(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-          child: Column(children: [
-            for (final a in accounts.take(5)) _accountRow(a),
-            InkWell(
-              onTap: () => setState(() => tab = 3),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 2),
-                child: Row(children: [
-                  Text(accounts.length > 5 ? 'All ${accounts.length} accounts' : 'Accounts', style: T.cap.copyWith(fontWeight: FontWeight.w800, color: _teal)),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () => _open('/money/accounts/new'),
-                    child: Text('+ Add an account', style: T.cap.copyWith(fontWeight: FontWeight.w800, color: _teal)),
-                  ),
-                ]),
-              ),
-            ),
-          ]),
-        ),
-      _monthCard(o),
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 32), children: [
+      _spendHero(o),
+      const Gap(14),
+      _actions(),
+      const Gap(22),
+      _days(),
       if (attention.isNotEmpty) ...[
-        _lbl('Needs attention', trailing: _count(attention.length)),
-        _box(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Column(children: [
-            for (var i = 0; i < attention.length; i++) ...[if (i > 0) const Hr(), _attention(attention[i])],
-          ]),
-        ),
+        const Gap(8),
+        for (final a in attention.take(2)) _nudge(a),
       ],
-      _lbl('Recent', action: recent.isEmpty ? null : 'See all', onAction: () => setState(() => tab = 1)),
-      _box(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-        child: recent.isEmpty
-            ? Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text('Nothing recorded yet. Add what you spend, what comes in, or a move between your accounts.', style: T.cap),
-              )
-            : Column(children: [for (final t in recent.take(5)) _recentRow(t)]),
-      ),
-      Row(children: [
-        Expanded(
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: _teal,
-              minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              textStyle: T.body.copyWith(fontWeight: FontWeight.w800),
-            ),
-            onPressed: cachedAt == null ? () => _open('/money/add') : null,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add record'),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _teal,
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xFFE6E9F2)),
-              minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              textStyle: T.body.copyWith(fontWeight: FontWeight.w800),
-            ),
-            onPressed: cachedAt == null ? () => _open('/money/add?scan=1') : null,
-            icon: const Icon(Icons.document_scanner_outlined),
-            label: const Text('Scan a bill'),
-          ),
-        ),
-      ]),
-      const Gap(16),
-      _lbl('More'),
-      Row(children: [
-        for (final (i, l, go) in [
-          (Icons.receipt_long_rounded, 'Records', () => setState(() => tab = 1)),
-          (Icons.pie_chart_rounded, 'Stats', () => setState(() => tab = 2)),
-          (Icons.account_balance_rounded, 'Accounts', () => setState(() => tab = 3)),
-          (Icons.handshake_rounded, 'Loans', () => _open('/money/loans')),
-        ])
-          Expanded(
-            child: Pressable(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: go,
-                child: Column(children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(color: C.tint(_teal, 0.11), borderRadius: BorderRadius.circular(16)),
-                    child: Icon(i, color: _teal, size: 24),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(l, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: C.text)),
-                ]),
-              ),
-            ),
-          ),
-      ]),
-    ]));
+      const Gap(14),
+      _head('Recent', action: recent.isEmpty ? null : 'All records', onAction: () => setState(() => tab = 1)),
+      if (recent.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Text('Nothing yet. Next time you pay for something, tap Spent: it takes 5 seconds.', style: T.cap.copyWith(fontSize: 13.5)),
+        )
+      else
+        ..._recentByDay(recent),
+      const Gap(18),
+      _head('Where your money is', action: '+ Add', onAction: () => _open('/money/accounts/new')),
+      if (accounts.isEmpty)
+        _plainRow(Icons.account_balance_wallet_outlined, 'Add your cash, bank or wallet', 'Optional: only if you want balances too', () => _open('/money/accounts/new?first=1'))
+      else
+        for (final a in accounts.take(6)) _accountRow(a),
+      if (accounts.length > 6) _plainRow(Icons.more_horiz_rounded, 'All ${accounts.length} accounts', null, () => setState(() => tab = 3)),
+      const Gap(18),
+      _head('More'),
+      _plainRow(Icons.pie_chart_outline_rounded, 'Stats and budget', 'Where it goes, month by month', () => setState(() => tab = 2)),
+      _plainRow(Icons.handshake_outlined, 'Loans', 'Money you borrowed or lent outside groups', () => _open('/money/loans')),
+      _plainRow(Icons.call_split_rounded, 'Owe and coming back', 'From your groups, kept in step automatically', () => _open('/money/owe?side=owe')),
+    ]);
   }
 
-  Widget _balanceCard(Map funds) {
-    final has = funds['hasAccounts'] == true;
-    final total = (funds['total'] as num?) ?? 0;
-    final spendable = funds['spendable'] as num?;
-    final white = Colors.white.withValues(alpha: 0.9);
-    return GestureDetector(
-      onTap: has ? () => setState(() => tab = 3) : () => _open('/money/accounts/new?first=1'),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0xFF066B5C), Color(0xFF0A9A7E), Color(0xFF19C59A)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: S.glow(_teal),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(children: [
-          Positioned(right: -40, top: -50, child: _circle(150, Colors.white.withValues(alpha: 0.08))),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text('Recorded balance · entered by you', style: T.cap.copyWith(color: white, fontWeight: FontWeight.w700, fontSize: 13))),
-                if (has)
-                  Semantics(
-                    button: true,
-                    label: hide ? 'Show amounts' : 'Hide amounts',
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: _toggleHide,
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(hide ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20, color: white),
-                      ),
-                    ),
-                  ),
-              ]),
-              if (!has) ...[
-                Text('Add your first account', style: T.screen.copyWith(color: Colors.white, fontSize: 26)),
-                const Gap(2),
-                Text('Start with the cash in your wallet or your main bank.', style: T.cap.copyWith(color: white)),
-              ] else ...[
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: hide
-                      ? Text('NPR ••••', style: T.screen.copyWith(color: Colors.white, fontSize: 34))
-                      : MoneyText(total, style: T.screen.copyWith(color: Colors.white, fontSize: 34, letterSpacing: -1)),
-                ),
-                if (spendable != null && spendable != total)
-                  Text('Spendable ${money(spendable, hide: hide)} · savings you set aside aren\'t counted', style: T.cap.copyWith(color: white, fontSize: 12)),
-                if (total < 0) ...[
-                  const Gap(6),
-                  const Tag('Below zero: check your records', icon: Icons.warning_amber_rounded, color: Colors.white),
-                ],
-              ],
-              const Gap(4),
-              Row(children: [
-                Icon(Icons.lock_rounded, size: 15, color: white),
-                const SizedBox(width: 5),
-                Text('Only you can see this', style: T.cap.copyWith(color: white, fontSize: 13)),
-              ]),
-            ]),
+  /// This month's spending as the headline, with today's figure and where it went.
+  Widget _spendHero(Map o) {
+    final month = o['month'] as Map;
+    final spent = (month['ownSpending'] as num?) ?? 0;
+    final shares = (month['groupShares'] as num?) ?? 0;
+    final b = o['budget'] as Map?;
+    final budget = (b?['total'] as Map?)?['budget'] as num?;
+    final today = days[ymd(DateTime.now())] ?? 0;
+    final rows = [...cats]..sort((a, b) => (b['amount'] as num).compareTo(a['amount'] as num));
+    final total = rows.fold<num>(0, (s, r) => s + (r['amount'] as num));
+    final m = BsMonth.current();
+    final left = m.endAd.difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.lt(0xFFE7E3DA))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text(m.label.toUpperCase(), style: T.lab.copyWith(fontSize: 11.5, letterSpacing: 1.4, color: C.text2)),
+          const Spacer(),
+          Semantics(
+            button: true,
+            label: hide ? 'Show amounts' : 'Hide amounts',
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _toggleHide,
+              child: Padding(padding: const EdgeInsets.all(4), child: Icon(hide ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 19, color: C.text2)),
+            ),
           ),
         ]),
-      ),
+        const Gap(6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(money(spent, hide: hide), style: T.screen.copyWith(fontSize: 36, letterSpacing: -1.2, color: C.text, height: 1.05)),
+        ),
+        const Gap(2),
+        Text(
+          budget == null ? 'spent this month' : 'spent of ${money(budget, hide: hide)} · $left ${left == 1 ? 'day' : 'days'} left',
+          style: T.cap.copyWith(fontSize: 13.5, color: C.text2),
+        ),
+        if (budget != null && budget > 0) ...[
+          const Gap(10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: (spent / budget).clamp(0, 1).toDouble(),
+              minHeight: 6,
+              backgroundColor: C.lt(0xFFF0EDE6),
+              color: spent > budget ? C.err : _teal,
+            ),
+          ),
+        ],
+        if (total > 0) ...[
+          const Gap(14),
+          // Where it went: one bar split by category, and the top three named.
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: SizedBox(
+              height: 10,
+              child: Row(children: [
+                for (final r in rows)
+                  if ((r['amount'] as num) > 0)
+                    Expanded(flex: math.max(1, ((r['amount'] as num) * 1000 / total).round()), child: Container(color: categoryOf(r['categoryId']).$3)),
+              ]),
+            ),
+          ),
+          const Gap(10),
+          Wrap(spacing: 14, runSpacing: 6, children: [
+            for (final r in rows.take(3))
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 8, height: 8, decoration: BoxDecoration(color: categoryOf(r['categoryId']).$3, shape: BoxShape.circle)),
+                const SizedBox(width: 6),
+                Text('${categoryOf(r['categoryId']).$1} ', style: T.cap.copyWith(fontSize: 12.5, color: C.text)),
+                Text(money(r['amount'], hide: hide).replaceFirst('NPR ', ''), style: T.cap.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, color: C.text)),
+              ]),
+          ]),
+        ],
+        const Gap(14),
+        Divider(height: 1, color: C.lt(0xFFEFEBE3)),
+        const Gap(10),
+        Row(children: [
+          Expanded(child: _fact('Today', money(today, hide: hide))),
+          Expanded(child: _fact('Your share of group bills', money(shares, hide: hide))),
+        ]),
+      ]),
     );
   }
+
+  Widget _fact(String label, String value) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontSize: 12, color: C.text2)),
+        const SizedBox(height: 2),
+        Text(value, style: T.amt.copyWith(fontSize: 15, fontWeight: FontWeight.w800)),
+      ]);
+
+  /// The three things people actually do here, one tap each.
+  Widget _actions() {
+    // "Spent" is what people do most: it's the solid one. The other two sit quietly beside it.
+    Widget key(String label, IconData icon, VoidCallback? onTap, {bool main = false}) => Expanded(
+          flex: main ? 5 : 4,
+          child: Material(
+            color: main ? C.text : C.raised,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: main ? BorderSide.none : BorderSide(color: C.lt(0xFFE7E3DA))),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                height: 50,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(icon, color: main ? C.onText : C.text, size: 19),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.cap.copyWith(fontWeight: FontWeight.w800, fontSize: 13.5, color: main ? C.onText : C.text)),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        );
+    final live = cachedAt == null;
+    return Row(children: [
+      key('Spent', Icons.remove_rounded, live ? () => _quick() : null, main: true),
+      const SizedBox(width: 8),
+      key('Got money', Icons.add_rounded, live ? () => _quick(income: true) : null),
+      const SizedBox(width: 8),
+      key('Scan', Icons.document_scanner_outlined, live ? () => _open('/money/add?scan=1') : null),
+    ]);
+  }
+
+  /// The last 14 days as small bars; today's is solid. Tap opens the records.
+  Widget _days() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final list = [for (var i = 13; i >= 0; i--) today.subtract(Duration(days: i))];
+    final vals = [for (final d in list) days[ymd(d)] ?? 0];
+    final top = vals.fold<num>(0, (a, b) => b > a ? b : a);
+    if (top == 0) return const SizedBox.shrink();
+    const wk = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return GestureDetector(
+      onTap: () => setState(() => tab = 1),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _head('Last 14 days'),
+        SizedBox(
+          height: 78,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (var i = 0; i < list.length; i++)
+              Expanded(
+                child: Semantics(
+                  label: '${list[i].day}/${list[i].month}: ${money(vals[i], hide: hide)}',
+                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      height: vals[i] == 0 ? 3 : math.max(4, 56 * vals[i] / top).toDouble(),
+                      decoration: BoxDecoration(
+                        color: i == list.length - 1 ? _spendInk : vals[i] == 0 ? C.lt(0xFFE7E3DA) : _spendInk.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(wk[list[i].weekday - 1],
+                        style: T.cap.copyWith(fontSize: 10.5, color: i == list.length - 1 ? C.text : C.text2, fontWeight: i == list.length - 1 ? FontWeight.w800 : null)),
+                  ]),
+                ),
+              ),
+          ]),
+        ),
+        const Gap(6),
+      ]),
+    );
+  }
+
+  Widget _head(String text, {String? action, VoidCallback? onAction}) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+          child: Row(children: [
+            Expanded(child: Text(text, style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 15.5))),
+            if (action != null)
+              InkWell(
+                onTap: onAction,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Text(action, style: T.cap.copyWith(fontSize: 13, fontWeight: FontWeight.w800, color: _teal)),
+                ),
+              ),
+          ]),
+        ),
+      );
+
+  /// Records grouped under Today / Yesterday / the date, like a diary.
+  List<Widget> _recentByDay(List<Map> recent) {
+    final out = <Widget>[];
+    String? last;
+    final today = DateUtils.dateOnly(DateTime.now());
+    for (final t in recent.take(6)) {
+      final at = DateTime.tryParse('${t['occurredAt']}')?.toLocal();
+      final d = at == null ? null : DateUtils.dateOnly(at);
+      final label = d == null
+          ? ''
+          : d == today
+              ? 'Today'
+              : d == today.subtract(const Duration(days: 1))
+                  ? 'Yesterday'
+                  : '${d.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.month - 1]}';
+      if (label != last) {
+        out.add(Padding(
+          padding: EdgeInsets.only(top: last == null ? 0 : 10, bottom: 2, left: 2),
+          child: Text(label, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: C.text2)),
+        ));
+        last = label;
+      }
+      out.add(_recentRow(t));
+    }
+    return out;
+  }
+
+  /// A soft prompt for something worth doing (checking a balance, placing a group payment).
+  Widget _nudge(Map a) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Material(
+          color: C.lt(0xFFFFF7E8),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _attentionTap(a),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              child: Row(children: [
+                const Icon(Icons.lightbulb_outline_rounded, size: 20, color: Color(0xFF9A6200)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${a['title']}', style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14)),
+                    Text('${a['body']}', style: T.cap.copyWith(fontSize: 12.5)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: Color(0xFF9A6200)),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  Widget _plainRow(IconData icon, String title, String? sub, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
+          child: Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: C.lt(0xFFF3F1EC), borderRadius: BorderRadius.circular(11)),
+              child: Icon(icon, size: 20, color: C.text),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: T.body.copyWith(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                if (sub != null) Text(sub, style: T.cap.copyWith(fontSize: 12.5)),
+              ]),
+            ),
+            Icon(Icons.chevron_right_rounded, color: C.text2),
+          ]),
+        ),
+      );
 
   Widget _accountRow(Map a) {
     final bal = a['balance'] as num;
@@ -489,57 +636,19 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${a['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14.5)),
-              Text(checked == null ? 'never checked' : 'checked ${agoLabel(checked)}',
+              Text(checked == null ? (bal <= 0 ? 'Spending is tracked · amount not set' : 'not checked yet') : 'checked ${agoLabel(checked)}',
                   style: T.cap.copyWith(fontSize: 12.5, color: needs ? C.waitInk : C.text2, fontWeight: needs ? FontWeight.w700 : null)),
             ]),
           ),
-          Text(money(bal, hide: hide), style: T.amt.copyWith(fontSize: 15, fontWeight: FontWeight.w800, color: bal < 0 ? C.errInk : C.text)),
+          if (checked == null && bal <= 0)
+            TextButton(
+              onPressed: () => _open('/money/check/${a['id']}'),
+              child: Text('Set amount', style: T.cap.copyWith(fontWeight: FontWeight.w800, color: _teal, fontSize: 13)),
+            )
+          else
+            Text(money(bal, hide: hide), style: T.amt.copyWith(fontSize: 15, fontWeight: FontWeight.w800, color: bal < 0 ? C.errInk : C.text)),
         ]),
       ),
-    );
-  }
-
-  Widget _monthCard(Map o) {
-    final month = o['month'] as Map;
-    final spent = (month['ownSpending'] as num?) ?? 0;
-    final b = o['budget'] as Map?;
-    final t = b?['total'] as Map?;
-    final budget = t?['budget'] as num?;
-    final over = t?['over'] == true;
-    final f = budget == null || budget == 0 ? 0.0 : (spent / budget).clamp(0.0, 1.0).toDouble();
-    return _box(
-      onTap: () => setState(() => tab = 2),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Expanded(child: Text('${BsMonth.current().name} spending', style: T.body.copyWith(fontWeight: FontWeight.w800))),
-          Text(money(spent, hide: hide), style: T.amt.copyWith(fontSize: 15, fontWeight: FontWeight.w800, color: over ? C.errInk : C.text)),
-          if (budget != null) Text(' of ${hide ? '••••' : money(budget).replaceFirst('NPR ', '')}', style: T.cap.copyWith(fontSize: 12.5)),
-        ]),
-        if (budget != null) ...[
-          const Gap(8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: f),
-              duration: const Duration(milliseconds: 700),
-              curve: Curves.easeOutCubic,
-              builder: (_, v, _) => LinearProgressIndicator(
-                value: v,
-                minHeight: 8,
-                backgroundColor: C.neutralBg,
-                color: over ? C.err : _teal,
-              ),
-            ),
-          ),
-        ],
-        const Gap(8),
-        Text(
-          budget == null
-              ? 'Includes your shares of group bills, not what you paid for friends. Set a monthly budget in Stats.'
-              : 'Includes your shares of group bills, not what you paid for friends.',
-          style: T.cap.copyWith(fontSize: 12.5),
-        ),
-      ]),
     );
   }
 
@@ -561,9 +670,9 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
           Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(11)),
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(11), border: Border.all(color: C.lt(0xFFE7E3DA))),
             child: Icon(icon, size: 18, color: C.text2),
           ),
           const SizedBox(width: 12),
@@ -574,7 +683,7 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
             ]),
           ),
           Text(
-            moving ? money(t['amount'], hide: hide) : signed(effect, hide: hide).replaceFirst('-', '− '),
+            moving ? money(t['amount'], hide: hide) : signed(effect, hide: hide),
             style: T.amt.copyWith(
               fontSize: 14.5,
               fontWeight: FontWeight.w800,
@@ -587,27 +696,9 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
     );
   }
 
-  Widget _count(int n) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-        decoration: BoxDecoration(color: C.activity, borderRadius: BorderRadius.circular(20)),
-        child: Text('$n', style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
-      );
-
-  Widget _circle(double d, Color c) => Container(width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: c));
-
-  Widget _attention(Map a) {
+  void _attentionTap(Map a) {
     final type = a['type'];
-    final (icon, color) = switch (type) {
-      'LINK' => (Icons.account_balance_wallet_outlined, MC.brand),
-      'REVIEW' => (Icons.rule_rounded, C.err),
-      'NEGATIVE_BALANCE' => (Icons.warning_amber_rounded, C.err),
-      _ => (Icons.fact_check_outlined, C.activity),
-    };
-    return RowTile(
-      leading: IconBadge(icon, color: color, size: 40),
-      title: a['title'],
-      subtitle: a['body'],
-      onTap: () {
+    {
         if (type == 'LINK' || type == 'REVIEW') {
           final s = a['source'];
           _open('/money/place?type=${s['sourceType']}&id=${s['sourceId']}&role=${s['role']}&task=${a['id']}');
@@ -616,8 +707,7 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
         } else {
           _open('/money/accounts/${a['accountId']}');
         }
-      },
-    );
+    }
   }
 
   // ---------------------------------------------------------------- accounts
@@ -656,7 +746,7 @@ class MyMoneyScreenState extends State<MyMoneyScreen> {
       Btn('Add an account', icon: Icons.add_rounded, kind: BtnKind.secondary, onPressed: () => _open('/money/accounts/new')),
       if (archived.isNotEmpty) ...[
         const Gap(18),
-        const SectionLabel('Archived', color: C.text2),
+        SectionLabel('Archived', color: C.text2),
         const Gap(6),
         for (final a in archived) Padding(padding: const EdgeInsets.only(bottom: 10), child: _accountCard(a)),
       ],

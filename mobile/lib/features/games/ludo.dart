@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'common.dart';
+import 'quick_match.dart';
 
 /// Ludo for 2–4: with friends in a chat or against the computer. House rules are set when the game starts.
 ///
@@ -125,7 +126,10 @@ class _LudoScreenState extends State<LudoScreen> with SingleTickerProviderStateM
   int? get dice => (s['dice'] as num?)?.toInt();
   List<List<int>> get tok => [for (final t in s['tok']) List<int>.from(t)];
   bool get myTurn => h.active && turn == h.mySeat && h.state['winner'] == null;
-  int get turnSeconds => int.tryParse('${h.config['timer'] ?? '0'}') ?? 0;
+  int get _baseTurnSeconds => int.tryParse('${h.config['timer'] ?? '0'}') ?? 0;
+
+  /// Seconds for the player whose turn it is (the same for everyone).
+  int get turnSeconds => _baseTurnSeconds;
 
   @override
   void initState() {
@@ -363,7 +367,10 @@ class _LudoScreenState extends State<LudoScreen> with SingleTickerProviderStateM
         title: iWon ? 'You won!' : w == null ? 'Game over' : '${h.seatName(w)} won',
         subtitle: iWon ? 'All your tokens made it home first.' : 'Better luck next game.',
         points: pts,
-        onAgain: h.online
+        again: h.publicMatch ? 'Find another player' : null,
+        onAgain: h.publicMatch
+            ? () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const QuickMatchScreen(kind: 'LUDO')))
+            : h.online
             ? null
             : () {
                 _endShown = false;

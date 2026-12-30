@@ -56,6 +56,7 @@ public class PeopleController {
         // If they blocked you, nothing more is shown (and they don't learn that you looked).
         out.put("available", !blockedMe);
         out.put("trekLevel", u.getTrekLevel());
+        out.put("status", blockedMe ? null : u.currentStatus());
         return out;
     }
 }

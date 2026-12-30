@@ -30,13 +30,20 @@ public class ExploreController {
     private final ExploreAssistant assistant;
     private final PlacesClient places;
     private final WikiPhotos wiki;
+    private final Weather weather;
     private final SavedPlaceRepository saved;
     private final ExploreQueryRepository queries;
+    private final np.groupexpenses.premium.PremiumService premium;
 
     @Value("${app.explore.daily-questions:40}")
     private int dailyQuestions;
     @Value("${app.explore.daily-browses:300}")
     private int dailyBrowses;
+
+    /** Extra questions earned today by watching a short ad (opt-in, at most [MAX_AD_BONUS] a day). */
+    private final Map<Long, int[]> adBonus = new ConcurrentHashMap<>();
+    private volatile LocalDate adBonusDay = LocalDate.now(NEPAL);
+    static final int MAX_AD_BONUS = 3;
 
     /** Category taps and filter changes per person per day (no AI, Google only). */
     private final Map<Long, int[]> browses = new ConcurrentHashMap<>();
@@ -47,9 +54,38 @@ public class ExploreController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("enabled", places.enabled());
         m.put("ai", assistant.enabled());
-        m.put("dailyQuestions", dailyQuestions);
-        m.put("questionsLeft", Math.max(0, dailyQuestions - queries.countByUserIdAndCreatedAtAfter(me, startOfToday())));
+        int limit = premium.exploreQuestions(me, dailyQuestions) + bonusOf(me);
+        m.put("dailyQuestions", limit);
+        m.put("questionsLeft", Math.max(0, limit - queries.countByUserIdAndCreatedAtAfter(me, startOfToday())));
+        m.put("adRewardsLeft", premium.adsOn() ? MAX_AD_BONUS - bonusOf(me) : 0);
         return m;
+    }
+
+    /** After a rewarded ad the person chose to watch: one more question today (at most [MAX_AD_BONUS] a day). */
+    @PostMapping("/ad-reward")
+    public Map<String, Object> adReward(@Auth Long me) {
+        if (!premium.adsOn()) throw new ApiException(HttpStatus.BAD_REQUEST, "ADS_OFF", "Extra questions aren't available right now.");
+        rollAdDay();
+        int[] n = adBonus.computeIfAbsent(me, k -> new int[1]);
+        synchronized (n) {
+            if (n[0] >= MAX_AD_BONUS) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AD_REWARD_LIMIT", "That's all the extra questions for today. More tomorrow!");
+            n[0]++;
+        }
+        return status(me);
+    }
+
+    private int bonusOf(Long me) {
+        rollAdDay();
+        int[] n = adBonus.get(me);
+        return n == null ? 0 : n[0];
+    }
+
+    private void rollAdDay() {
+        LocalDate today = LocalDate.now(NEPAL);
+        if (!today.equals(adBonusDay)) {
+            adBonus.clear();
+            adBonusDay = today;
+        }
     }
 
     /** Direct search for category chips and filters: fast, no AI. */
@@ -74,6 +110,14 @@ public class ExploreController {
      * Free photos for the where-to-go ideas and plan cards (Wikipedia / Wikimedia Commons, not Google, so no charge):
      * up to 12 place names or topics separated by "|" → {url, credit} each (missing ones left out).
      */
+    /** The weather now at (about) this place, for the Explore header; {"weather": null} when it can't be had. */
+    @GetMapping("/weather")
+    public Map<String, Object> weather(@Auth Long me, @RequestParam double lat, @RequestParam double lng) {
+        Map<String, Object> out = new java.util.HashMap<>();
+        out.put("weather", weather.now(lat, lng));
+        return out;
+    }
+
     @GetMapping("/spot-photos")
     public Map<String, Object> spotPhotos(@Auth Long me, @RequestParam String q) {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
@@ -94,9 +138,10 @@ public class ExploreController {
         if (question.length() > 500) throw new ApiException(HttpStatus.BAD_REQUEST, "TOO_LONG", "Keep it under 500 characters.");
         if (!assistant.enabled()) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EXPLORE_OFF", "Explore isn't switched on yet.");
         long used = queries.countByUserIdAndCreatedAtAfter(me, startOfToday());
-        if (used >= dailyQuestions) {
+        int limit = premium.exploreQuestions(me, dailyQuestions) + bonusOf(me);
+        if (used >= limit) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "EXPLORE_LIMIT",
-                    "You've asked " + dailyQuestions + " questions today. Use the categories and filters, or ask again tomorrow.");
+                    "You've asked " + limit + " questions today. Use the categories and filters, or ask again tomorrow.");
         }
         boolean located = body.lat() != null && body.lng() != null && validCoords(body.lat(), body.lng());
         List<ExploreAssistant.Turn> history = body.history() == null ? List.of()
@@ -123,7 +168,7 @@ public class ExploreController {
             m.put("title", a.title());
             m.put("places", markSaved(me, a.places()));
             m.put("suggestions", a.suggestions());
-            m.put("questionsLeft", Math.max(0, dailyQuestions - used - 1));
+            m.put("questionsLeft", Math.max(0, limit - used - 1));
             return m;
         } catch (RuntimeException e) {
             log.setStatus("FAILED");

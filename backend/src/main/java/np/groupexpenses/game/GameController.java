@@ -218,10 +218,10 @@ public class GameController {
             }
             points.gameFinished(g.getId(), g.getKind(), humans, winners);
             String game = switch (g.getKind()) { case "CHESS" -> "Chess"; case "LUDO" -> "Ludo"; case "MARRIAGE" -> "Marriage"; default -> "Callbreak"; };
-            chat.system(g.getGroupId(), null, names.isEmpty() ? game + " ended in a draw 🤝" : String.join(" & ", names) + " won " + game + " 🏆",
+            if (g.getGroupId() != null) chat.system(g.getGroupId(), null, names.isEmpty() ? game + " ended in a draw 🤝" : String.join(" & ", names) + " won " + game + " 🏆",
                     winners.size() == 1 ? winners.iterator().next() : null);
         }
-        if (in.notifyUserId() != null && !in.notifyUserId().equals(me) && g.getMessageId() != null && seats(g).stream().anyMatch(s -> in.notifyUserId().equals(num(s.get("userId"))))) {
+        if (in.notifyUserId() != null && !in.notifyUserId().equals(me) && g.getGroupId() != null && g.getMessageId() != null && seats(g).stream().anyMatch(s -> in.notifyUserId().equals(num(s.get("userId"))))) {
             var group = access.group(g.getGroupId());
             String text = in.notifyText() == null || in.notifyText().isBlank() ? "Your move" : in.notifyText().substring(0, Math.min(80, in.notifyText().length()));
             push.onChatMessage(in.notifyUserId(), g.getGroupId(), group.isDirect() ? lookup.get(me).getName() : group.getName(), me, lookup.get(me).firstName(), g.getMessageId(), text);
@@ -311,7 +311,57 @@ public class GameController {
         v.put("state", g.getState() == null ? null : read(g.getState()));
         v.put("version", g.getVersion());
         v.put("serverNow", Instant.now().toEpochMilli());
+        v.put("publicMatch", g.isPublicMatch());
+        Deque<Map<String, Object>> t = talk.get(g.getId());
+        v.put("talk", t == null ? List.of() : List.copyOf(t));
         return v;
+    }
+
+    // ------------------------------------------------------------------ chat and reactions during a game
+
+    /** What strangers in a quick match can say (no free text between people who don't know each other). */
+    static final List<String> PHRASES = List.of("Hi 👋", "Good luck!", "Nice move!", "Oops 😅", "Well played 👏", "Thinking… 🤔",
+            "Your turn!", "Hurry up 😄", "So close!", "GG 🤝", "Rematch?", "Bye 👋");
+    static final Set<String> REACTIONS = Set.of("😂", "😮", "😎", "🔥", "👏", "😡", "😢", "❤️", "🎉", "🤝", "😱", "🙏");
+
+    /** The last few lines said in each game (in memory: game talk is of the moment, like a table conversation). */
+    private final Map<Long, Deque<Map<String, Object>>> talk = new ConcurrentHashMap<>();
+    private final Map<Long, Long> lastSaid = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong talkIds = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+
+    record Say(String text, String emoji) {}
+
+    @PostMapping("/games/{id}/say")
+    public Map<String, Object> say(@Auth Long me, @PathVariable Long id, @RequestBody Say in) {
+        Game g = load(id, me);
+        int seat = seatOf(g, me);
+        if (seat < 0) throw ApiException.forbidden("Only players can talk in a game.");
+        String text = in.text() == null ? null : in.text().strip();
+        String emoji = in.emoji() == null ? null : in.emoji().strip();
+        if (emoji != null && !REACTIONS.contains(emoji)) throw ApiException.bad("EMOJI", "Pick one of the reactions.");
+        if (text != null) {
+            if (text.isEmpty()) text = null;
+            else if (g.isPublicMatch() && !PHRASES.contains(text)) throw ApiException.bad("PHRASE", "In quick matches, pick one of the phrases.");
+            else if (text.length() > 120) text = text.substring(0, 120);
+        }
+        if (text == null && emoji == null) throw ApiException.bad("EMPTY", "Say something.");
+        long now = System.currentTimeMillis();
+        Long prev = lastSaid.get(me);
+        if (prev != null && now - prev < 700) throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "SLOW_DOWN", "Easy there!");
+        lastSaid.put(me, now);
+        Map<String, Object> line = new LinkedHashMap<>();
+        line.put("id", talkIds.incrementAndGet());
+        line.put("seat", seat);
+        if (text != null) line.put("text", text);
+        if (emoji != null) line.put("emoji", emoji);
+        line.put("at", now);
+        Deque<Map<String, Object>> t = talk.computeIfAbsent(id, k -> new java.util.concurrent.ConcurrentLinkedDeque<>());
+        t.addLast(line);
+        while (t.size() > 40) t.pollFirst();
+        if (talk.size() > 5000) talk.keySet().removeIf(k -> k < id - 100_000);
+        if (lastSaid.size() > 20000) lastSaid.clear();
+        wake(id);
+        return view(g, me);
     }
 
     private List<Map<String, Object>> seatViews(Game g) {
@@ -332,7 +382,7 @@ public class GameController {
         return Arrays.stream(g.getWinners().split(",")).map(Integer::valueOf).toList();
     }
 
-    private Map<String, Object> save(Game g, List<Map<String, Object>> seats, Long me) {
+    Map<String, Object> save(Game g, List<Map<String, Object>> seats, Long me) {
         g.setSeats(write(seats));
         if (g.getStatus() == Game.Status.OPEN && !waiting(seats)) g.setStatus(Game.Status.ACTIVE);
         g.setVersion(g.getVersion() + 1);
@@ -341,7 +391,7 @@ public class GameController {
         Long gid = saved.getGroupId();
         Long id = saved.getId();
         // The chat card changes too (who joined, who won).
-        chatSignals.changed(gid);
+        if (gid != null) chatSignals.changed(gid);
         Runnable wake = () -> wake(id);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -366,9 +416,11 @@ public class GameController {
         }
     }
 
-    private Game load(Long id, Long me) {
+    Game load(Long id, Long me) {
         Game g = games.findById(id).orElseThrow(() -> ApiException.notFound("Game"));
-        access.requireActive(g.getGroupId(), me);
+        if (g.getGroupId() == null) {
+            if (seatOf(g, me) < 0) throw ApiException.notFound("Game");
+        } else access.requireActive(g.getGroupId(), me);
         return g;
     }
 

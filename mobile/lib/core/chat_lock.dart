@@ -227,7 +227,7 @@ class _PinScreenState extends State<PinScreen> {
                             style: TextButton.styleFrom(shape: const CircleBorder(), backgroundColor: k == '<' ? null : C.neutralBg),
                             onPressed: () => _tap(k),
                             child: k == '<'
-                                ? const Icon(Icons.backspace_outlined, color: C.text2)
+                                ? Icon(Icons.backspace_outlined, color: C.text2)
                                 : Text(k, style: T.t1.copyWith(fontWeight: FontWeight.w600)),
                           ),
                   ),

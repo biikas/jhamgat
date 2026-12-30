@@ -14,6 +14,7 @@ import 'package:uuid/uuid.dart';
 import '../games/online.dart';
 import '../games/setup.dart';
 import '../../core/chat_notifications.dart';
+import '../../core/chat_scenes.dart';
 import '../../core/chat_themes.dart';
 import '../../core/api.dart';
 import '../../core/formats.dart';
@@ -21,10 +22,14 @@ import '../../core/gifs.dart';
 import '../../core/money.dart';
 import '../../core/nepali_emoji.dart';
 import '../../core/photo_viewer.dart';
+import '../../core/extras.dart';
+import '../../core/buddies.dart';
+import '../profile/buddy_studio.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../community/post_video.dart';
 import 'chat_media.dart';
+import 'chat_poll.dart';
 
 const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥', '🪁', '🪔', '🥟', '🇳🇵'];
 
@@ -32,7 +37,7 @@ const _emoji = ['👍', '❤️', '😂', '🙏', '🎉', '😮', '😢', '🔥'
 /// open the real record; deleting a card never deletes the record. Payment proofs never appear here.
 class ChatView extends StatefulWidget {
   const ChatView(
-      {super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.readOnlyNote, this.visible = true, this.members, this.theme, this.onLive, this.direct = false});
+      {super.key, required this.groupId, this.outingId, this.groupName = '', this.readOnly = false, this.readOnlyNote, this.visible = true, this.members, this.theme, this.onLive, this.direct = false, this.intro});
   final int groupId;
   final int? outingId;
   final String groupName;
@@ -49,6 +54,9 @@ class ChatView extends StatefulWidget {
 
   /// A one-to-one chat: any message can be deleted for me.
   final bool direct;
+
+  /// Shown at the very start of the history (who can read this chat), scrolling away like any message.
+  final Widget? intro;
 
   /// False while another tab of the group is showing: messages only count as seen when the chat is on screen.
   final bool visible;
@@ -80,6 +88,103 @@ class _ChatViewState extends State<ChatView> {
   final input = TextEditingController();
   final scroll = ScrollController();
   List<Map<String, dynamic>> messages = [];
+
+  /// The server sends the newest 100 messages; older ones load 50 at a time as you scroll up.
+  bool _olderDone = false;
+  bool _loadingOlder = false;
+
+  /// Screen effects (confetti, hearts…) for messages that call for them; "kind#n" so the same kind replays.
+  final _fx = ValueNotifier<String?>(null);
+  int _fxN = 0;
+  void _effect(String? kind) {
+    if (kind != null) _fx.value = '$kind#${_fxN++}';
+  }
+
+  /// Chat effects (thunder, rain, lava…) play over the chat for everyone in it, once, when they arrive.
+  final _stage = GlobalKey<EffectStageState>();
+  int? _fxFloor;
+  final Set<int> _fxPlayed = {};
+  void _chatFx(List<Map<String, dynamic>> list) {
+    final ids = list.map((m) => (m['id'] as num?)?.toInt() ?? 0);
+    if (_fxFloor == null) {
+      // What was already in the chat when it opened doesn't replay by itself.
+      _fxFloor = ids.isEmpty ? 0 : ids.reduce((a, b) => a > b ? a : b);
+      return;
+    }
+    for (final m in list) {
+      final id = (m['id'] as num?)?.toInt() ?? 0;
+      if (m['effect'] is String && id > _fxFloor! && _fxPlayed.add(id) && m['mine'] != true) {
+        _stage.currentState?.play(m['effect'] as String);
+      }
+    }
+  }
+
+  Future<void> _sendEffect(String effect) async {
+    HapticFeedback.mediumImpact();
+    _stage.currentState?.play(effect);
+    try {
+      final r = await api.post('/api/groups/${widget.groupId}/messages',
+          {'effect': effect, 'outingId': widget.outingId, 'clientId': const Uuid().v4()}) as Map;
+      final id = (r['id'] as num?)?.toInt();
+      if (id != null) _fxPlayed.add(id);
+      await _load();
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    }
+  }
+
+  /// Pick a chat effect (a few a day).
+  Future<void> _effectsSheet() async {
+    final st = await Extras.load(context);
+    if (!mounted) return;
+    final left = (st?['effectsLeft'] as num?)?.toInt();
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text('Chat effects', style: T.t2),
+              const Spacer(),
+              if (left != null) Text('$left left today', style: T.cap),
+            ]),
+            const SizedBox(height: 4),
+            Text('Everyone in this chat sees it.', style: T.cap),
+            const SizedBox(height: 14),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.15,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final e in Extras.effects)
+                  Material(
+                    color: C.neutralBg,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.pop(c);
+                        _sendEffect(e);
+                      },
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text(Extras.effectEmoji[e]!, style: const TextStyle(fontSize: 30)),
+                        const SizedBox(height: 6),
+                        Text(Extras.effectNames[e]!, style: T.body.copyWith(fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
   final List<_PendingMsg> pending = [];
   Map<String, dynamic>? replyTo;
   Map<String, dynamic>? editing;
@@ -126,6 +231,7 @@ class _ChatViewState extends State<ChatView> {
   Api get api => apiOf(context);
   ChatTheme get _theme => ChatTheme.of(widget.theme);
   List get _members => widget.members ?? _fetchedMembers;
+  bool get _iManage => _members.any((m) => m['isMe'] == true && (m['role'] == 'OWNER' || m['role'] == 'ADMIN'));
 
   @override
   void initState() {
@@ -142,6 +248,7 @@ class _ChatViewState extends State<ChatView> {
       if (Api.foreground) _load();
     });
     _listen();
+    scroll.addListener(_maybeLoadOlder);
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _foreground = true;
@@ -272,6 +379,34 @@ class _ChatViewState extends State<ChatView> {
     if (t.isNotEmpty) _typingClear = Timer(const Duration(seconds: 7), () => mounted ? setState(() => typing = const []) : null);
   }
 
+  /// Near the top of what's loaded (the list is reversed, so the top is the far end): fetch older messages.
+  void _maybeLoadOlder() {
+    if (_olderDone || _loadingOlder || !scroll.hasClients || messages.isEmpty) return;
+    final p = scroll.position;
+    if (p.pixels >= p.maxScrollExtent - 800) _loadOlder();
+  }
+
+  Future<void> _loadOlder() async {
+    if (_olderDone || _loadingOlder || messages.isEmpty || widget.outingId != null) return;
+    final firstId = messages.first['id'];
+    if (firstId is! num) return;
+    _loadingOlder = true;
+    try {
+      final r = await api.get('/api/groups/${widget.groupId}/messages', {'beforeId': firstId.toInt()}) as List;
+      if (!mounted) return;
+      final older = r.map((e) => Map<String, dynamic>.from(e)).where((m) => !messages.any((x) => x['id'] == m['id'])).toList();
+      setState(() {
+        if (r.length < 50) _olderDone = true;
+        messages = [...older, ...messages];
+      });
+      if (widget.outingId == null) _messageCache[widget.groupId] = messages;
+    } catch (_) {
+      // Try again on the next scroll.
+    } finally {
+      _loadingOlder = false;
+    }
+  }
+
   /// Only the messages after [after]: quick, so a reply shows as soon as it's sent.
   Future<void> _loadNew(int after) async {
     final r = await api.get('/api/groups/${widget.groupId}/messages', {'afterId': after}) as List;
@@ -279,6 +414,16 @@ class _ChatViewState extends State<ChatView> {
     final fresh = r.map((e) => Map<String, dynamic>.from(e)).where((m) => !messages.any((x) => x['id'] == m['id'])).toList();
     if (fresh.isEmpty) return;
     if (widget.outingId == null) _messageCache[widget.groupId] = [...messages, ...fresh];
+    for (final m in fresh) {
+      if (m['mine'] != true && m['kind'] == 'TEXT') {
+        final k = effectFor(m['body'] as String?);
+        if (k != null) {
+          _effect(k);
+          break;
+        }
+      }
+    }
+    _chatFx([...messages, ...fresh]);
     setState(() {
       messages = [...messages, ...fresh];
       pending.removeWhere((p) => fresh.any((m) => m['clientId'] == p.clientId));
@@ -308,6 +453,7 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   void dispose() {
+    _fx.dispose();
     poll?.cancel();
     _typingClear?.cancel();
     _recTick?.cancel();
@@ -325,7 +471,15 @@ class _ChatViewState extends State<ChatView> {
     try {
       final r = await api.get('/api/groups/${widget.groupId}/messages', {if (widget.outingId != null) 'outingId': widget.outingId});
       if (!mounted) return;
-      final list = (r as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      final latest = (r as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      // Fewer than a full page: this is the whole chat.
+      if (widget.outingId != null || latest.length < 100) _olderDone = true;
+      // Keep the older messages already loaded by scrolling up; the refresh only covers the newest page.
+      final firstId = latest.isEmpty ? null : (latest.first['id'] as num).toInt();
+      final list = [
+        if (firstId != null) ...messages.where((m) => m['id'] is num && (m['id'] as num).toInt() < firstId),
+        ...latest,
+      ];
       final changed = list.length != messages.length || (list.isNotEmpty && messages.isNotEmpty && list.last['id'] != messages.last['id']);
       if (!_newFromSet) {
         _newFromSet = true;
@@ -334,6 +488,7 @@ class _ChatViewState extends State<ChatView> {
       }
       _loadFailures = 0;
       if (widget.outingId == null) _messageCache[widget.groupId] = list;
+      _chatFx(list);
       setState(() {
         messages = list;
         loaded = true;
@@ -404,7 +559,7 @@ class _ChatViewState extends State<ChatView> {
                 ListTile(contentPadding: EdgeInsets.zero, leading: Avatar.of(s['user']), title: Text(s['user']['name'])),
               const Gap(8),
               Row(children: [
-                const Icon(Icons.done, size: 18, color: C.text2),
+                Icon(Icons.done, size: 18, color: C.text2),
                 const SizedBox(width: 6),
                 Text('NOT SEEN YET ${notSeen.length}', style: T.lab),
               ]),
@@ -483,6 +638,7 @@ class _ChatViewState extends State<ChatView> {
       }
       return;
     }
+    _effect(effectFor(text));
     final p = _PendingMsg(const Uuid().v4(), text, replyTo, mentionIds: _mentionIdsIn(text));
     setState(() {
       pending.add(p);
@@ -494,13 +650,32 @@ class _ChatViewState extends State<ChatView> {
     await _deliver(p);
   }
 
+  /// Put a message the server just saved into the chat (in order), replacing its "sending" bubble.
+  void _addSent(dynamic r) {
+    if (r is! Map || r['id'] is! num) {
+      _load();
+      return;
+    }
+    final sent = Map<String, dynamic>.from(r);
+    setState(() {
+      pending.removeWhere((x) => x.clientId == sent['clientId']);
+      if (!messages.any((x) => x['id'] == sent['id'])) {
+        messages = [...messages, sent]..sort((a, b) => ((a['id'] as num?) ?? 0).compareTo((b['id'] as num?) ?? 0));
+      }
+    });
+    if (widget.outingId == null) _messageCache[widget.groupId] = messages;
+    _toBottom();
+  }
+
   Future<void> _deliver(_PendingMsg p) async {
     setState(() => p.failed = false);
     try {
-      await api.post('/api/groups/${widget.groupId}/messages',
+      final r = await api.post('/api/groups/${widget.groupId}/messages',
           {'body': p.body, 'outingId': widget.outingId, 'replyToId': p.replyTo?['id'], 'clientId': p.clientId,
             if (p.mentionIds.isNotEmpty) 'mentionIds': p.mentionIds, if (p.sticker != null) 'sticker': p.sticker!.key, if (p.gif != null) 'gif': p.gif});
-      await _load();
+      if (!mounted) return;
+      // The server answers with the saved message: show it straight away instead of reloading the whole chat.
+      _addSent(r);
     } catch (_) {
       if (mounted) setState(() => p.failed = true);
     }
@@ -660,7 +835,9 @@ class _ChatViewState extends State<ChatView> {
           () => context.push('/expenses/new?groupId=${widget.groupId}${widget.outingId != null ? '&outingId=${widget.outingId}' : ''}')),
       if (widget.outingId == null)
         (Icons.event_rounded, 'Plan outing', const Color(0xFFFF7A1A), () => context.push('/groups/${widget.groupId}/outings/new')),
+      if (widget.outingId == null && !widget.readOnly) (Icons.poll_rounded, 'Poll', const Color(0xFF2F6BFF), () => openNewPoll(context, widget.groupId, sent: _load)),
       if (widget.outingId == null && !widget.readOnly) (Icons.sports_esports_rounded, 'Play a game', const Color(0xFF0A8F78), _pickGame),
+      (Icons.bolt_rounded, 'Effects', const Color(0xFFE0A526), _effectsSheet),
     ];
     showModalBottomSheet(
       context: context,
@@ -766,7 +943,7 @@ class _ChatViewState extends State<ChatView> {
             ]),
           ),
           const Divider(),
-          if (mine && m['recipientCount'] != null)
+          if (mine && (m['recipientCount'] as num? ?? 0) > 0)
             ListTile(
               leading: const Icon(Icons.done_all, color: C.accent),
               title: const Text('Seen by'),
@@ -785,6 +962,18 @@ class _ChatViewState extends State<ChatView> {
               Clipboard.setData(ClipboardData(text: m['body'] ?? ''));
               Navigator.pop(c);
             }),
+          if (isText && m['sticker'] == null && m['gif'] == null && (m['body'] as String? ?? '').trim().isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined, color: Color(0xFF7A5AF8)),
+              title: const Text('Ask Jhamgat about this'),
+              subtitle: const Text('Make it a reminder, a note or a question'),
+              onTap: () {
+                Navigator.pop(c);
+                final body = (m['body'] as String).trim();
+                final short = body.length > 300 ? '${body.substring(0, 300)}…' : body;
+                context.push('/assistant', extra: 'About this message: "$short"\n');
+              },
+            ),
           if (mine && isText && m['sticker'] == null && m['gif'] == null)
             ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () {
               Navigator.pop(c);
@@ -820,8 +1009,8 @@ class _ChatViewState extends State<ChatView> {
             }),
           if (widget.direct)
             ListTile(
-              leading: const Icon(Icons.delete_sweep_outlined, color: C.errInk),
-              title: const Text('Delete for me', style: TextStyle(color: C.errInk)),
+              leading: Icon(Icons.delete_sweep_outlined, color: C.errInk),
+              title: Text('Delete for me', style: TextStyle(color: C.errInk)),
               subtitle: const Text('Only you stop seeing it.'),
               onTap: () async {
                 Navigator.pop(c);
@@ -835,8 +1024,8 @@ class _ChatViewState extends State<ChatView> {
             ),
           if (!widget.direct || mine)
           ListTile(
-            leading: const Icon(Icons.delete_outline, color: C.errInk),
-            title: Text(m['kind'] == 'EXPENSE' || m['kind'] == 'PLAN' ? 'Remove card from chat' : widget.direct ? 'Delete for everyone' : 'Delete', style: const TextStyle(color: C.errInk)),
+            leading: Icon(Icons.delete_outline, color: C.errInk),
+            title: Text(m['kind'] == 'EXPENSE' || m['kind'] == 'PLAN' ? 'Remove card from chat' : widget.direct ? 'Delete for everyone' : 'Delete', style: TextStyle(color: C.errInk)),
             subtitle: m['kind'] == 'EXPENSE' ? const Text('The bill and its payments stay in Money.') : m['kind'] == 'PLAN' ? const Text('The plan stays in Outings.') : null,
             onTap: () async {
               Navigator.pop(c);
@@ -859,17 +1048,27 @@ class _ChatViewState extends State<ChatView> {
       return error != null ? ErrorPanel(error: error!, onRetry: _load) : const Center(child: CircularProgressIndicator());
     }
     final pinned = messages.where((m) => m['pinned'] == true && m['deleted'] != true).toList();
-    final items = <Widget>[];
+    // Only the bubbles on screen are built: building every message on each typing tick or new message made
+    // long chats slow.
+    final items = <Widget Function()>[];
     DateTime? lastDay;
+    if (!_olderDone) {
+      items.add(() => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2))),
+          ));
+    } else if (widget.intro != null) {
+      items.add(() => widget.intro!);
+    }
     for (final m in messages) {
       final at = DateTime.tryParse('${m['createdAt']}')?.toLocal();
       if (at != null) {
         final day = DateTime(at.year, at.month, at.day);
-        if (lastDay == null || day != lastDay) items.add(_dayChip(day));
+        if (lastDay == null || day != lastDay) items.add(() => _dayChip(day));
         lastDay = day;
       }
-      if (_newFrom != null && m['id'] == _newFrom) items.add(_newMessagesLine());
-      items.add(_message(m));
+      if (_newFrom != null && m['id'] == _newFrom) items.add(_newMessagesLine);
+      items.add(() => _message(m));
     }
     final pendingWidgets = pending.reversed.map<Widget>((p) => _pendingBubble(p)).toList();
     return Column(children: [
@@ -888,7 +1087,7 @@ class _ChatViewState extends State<ChatView> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(children: [
-                const Icon(Icons.push_pin, size: 16, color: C.text3),
+                Icon(Icons.push_pin, size: 16, color: C.text3),
                 const SizedBox(width: 8),
                 Expanded(child: Text(pinned.last['body'] ?? pinned.last['kind'], maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(color: C.text3))),
               ]),
@@ -896,23 +1095,45 @@ class _ChatViewState extends State<ChatView> {
           ),
         ),
       Expanded(
-        child: ChatBackdrop(
+        child: Stack(children: [
+          Positioned.fill(child: ChatBackdrop(
         theme: _theme,
         child: messages.isEmpty && pending.isEmpty
             ? ListView(padding: const EdgeInsets.all(16), children: [
+                if (_theme.scene != null)
+                  Container(
+                    margin: const EdgeInsets.only(top: 40),
+                    decoration: BoxDecoration(color: C.surface.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(20)),
+                    child: EmptyState(
+                      icon: Icons.chat_bubble_outline,
+                      title: widget.outingId == null ? 'Say hello to ${widget.groupName}' : 'No discussion yet',
+                      body: widget.outingId == null ? 'Plans and bills will show up here as cards.' : 'Talk about timing, tickets and who\'s bringing what.',
+                    ),
+                  )
+                else
                 EmptyState(
                   icon: Icons.chat_bubble_outline,
                   title: widget.outingId == null ? 'Say hello to ${widget.groupName}' : 'No discussion yet',
                   body: widget.outingId == null ? 'Plans and bills will show up here as cards.' : 'Talk about timing, tickets and who\'s bringing what.',
                 ),
               ])
-            : ListView(
-                controller: scroll,
-                reverse: true,
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                children: [if (typing.isNotEmpty) _TypingBubble(names: [for (final t in typing) '${t['name']}'], group: widget.members == null || (widget.members?.length ?? 0) > 2), ...pendingWidgets, ...items.reversed],
-              ),
-        ),
+            : Builder(builder: (context) {
+                final head = <Widget>[
+                  if (typing.isNotEmpty) _TypingBubble(names: [for (final t in typing) '${t['name']}'], group: widget.members == null || (widget.members?.length ?? 0) > 2),
+                  ...pendingWidgets,
+                ];
+                return ListView.builder(
+                  controller: scroll,
+                  reverse: true,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  itemCount: head.length + items.length,
+                  itemBuilder: (context, i) => i < head.length ? head[i] : items[items.length - 1 - (i - head.length)](),
+                );
+              }),
+          )),
+          Positioned.fill(child: ChatEffectLayer(trigger: _fx)),
+          Positioned.fill(child: EffectStage(key: _stage, child: const SizedBox.expand())),
+        ]),
       ),
       if (!widget.readOnly)
         _composer()
@@ -922,9 +1143,9 @@ class _ChatViewState extends State<ChatView> {
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.border))),
+            decoration: BoxDecoration(color: C.surface, border: Border(top: BorderSide(color: C.border))),
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Icon(Icons.campaign_outlined, size: 18, color: C.text2),
+              Icon(Icons.campaign_outlined, size: 18, color: C.text2),
               const SizedBox(width: 8),
               Flexible(child: Text(widget.readOnlyNote!, textAlign: TextAlign.center, style: T.cap.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600))),
             ]),
@@ -934,8 +1155,8 @@ class _ChatViewState extends State<ChatView> {
   }
 
   Widget _composer() => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: C.surface,
           boxShadow: [BoxShadow(color: Color(0x10101828), blurRadius: 16, offset: Offset(0, -4))],
         ),
         child: SafeArea(
@@ -993,7 +1214,8 @@ class _ChatViewState extends State<ChatView> {
                     maxLines: 4,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
-                      hintText: widget.outingId == null ? 'Message ${widget.groupName}' : 'Message about this outing',
+                      hintText: widget.outingId == null ? 'Message' : 'Message about this outing',
+                      hintMaxLines: 1,
                       contentPadding: const EdgeInsets.fromLTRB(16, 11, 4, 11),
                       suffixIcon: IconButton(
                         tooltip: _panel ? 'Keyboard' : 'Nepali stickers and emoji',
@@ -1010,7 +1232,7 @@ class _ChatViewState extends State<ChatView> {
                 if (input.text.trim().isEmpty && editing == null && !kIsWeb)
                   IconButton(
                     tooltip: 'Camera',
-                    icon: const Icon(Icons.photo_camera_rounded, color: C.text2),
+                    icon: Icon(Icons.photo_camera_rounded, color: C.text2),
                     onPressed: uploading ? null : () => _attachPhoto(camera: true),
                   ),
                 const SizedBox(width: 2),
@@ -1055,7 +1277,7 @@ class _ChatViewState extends State<ChatView> {
           ? const SizedBox(width: double.infinity)
           : Container(
               constraints: const BoxConstraints(maxHeight: 220),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
               child: ListView(shrinkWrap: true, padding: const EdgeInsets.symmetric(vertical: 4), children: [
                 for (final u in list)
                   ListTile(
@@ -1081,7 +1303,7 @@ class _ChatViewState extends State<ChatView> {
       for (final x in (m['mentions'] as List? ?? [])) '@${x['name']}',
       if ((m['mentions'] as List? ?? []).isNotEmpty) '@everyone',
     };
-    final linkColor = _theme.key == 'classic' ? C.chat : _theme.accent;
+    final linkColor = _theme.key == 'classic' ? C.chat : _theme.ink;
     if (tags.isEmpty) return linkified(body, style, linkColor);
     final re = RegExp(tags.map(RegExp.escape).join('|'));
     final spans = <InlineSpan>[];
@@ -1090,7 +1312,7 @@ class _ChatViewState extends State<ChatView> {
       if (hit.start > i) spans.addAll(linkSpans(body.substring(i, hit.start), linkColor));
       spans.add(TextSpan(
         text: hit.group(0),
-        style: TextStyle(color: _theme.key == 'classic' ? C.chat : _theme.accent, fontWeight: FontWeight.w800),
+        style: TextStyle(color: _theme.key == 'classic' ? C.chat : _theme.ink, fontWeight: FontWeight.w800),
       ));
       i = hit.end;
     }
@@ -1140,7 +1362,7 @@ class _ChatViewState extends State<ChatView> {
                 ? InkWell(
                     onTap: () => _deliver(p),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.error_outline, size: 14, color: C.errInk),
+                      Icon(Icons.error_outline, size: 14, color: C.errInk),
                       const SizedBox(width: 4),
                       Text('Not sent · tap to retry', style: T.cap.copyWith(color: C.errInk, fontSize: 12)),
                     ]),
@@ -1169,8 +1391,15 @@ class _ChatViewState extends State<ChatView> {
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(color: _theme.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-          child: Text(label, style: T.cap.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: Color.lerp(_theme.accent, Colors.black, 0.35))),
+          decoration: BoxDecoration(
+            color: _theme.dark ? Colors.black.withValues(alpha: 0.35) : _theme.scene != null || C.dark ? C.surface.withValues(alpha: 0.8) : _theme.accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(label,
+              style: T.cap.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: _theme.dark ? Colors.white.withValues(alpha: 0.9) : C.dark ? _theme.ink : Color.lerp(_theme.accent, Colors.black, 0.35))),
         ),
       ),
     );
@@ -1185,8 +1414,67 @@ class _ChatViewState extends State<ChatView> {
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(12), boxShadow: S.card),
+            decoration: BoxDecoration(color: C.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(12), boxShadow: S.card),
             child: Text(m['body'] ?? '', textAlign: TextAlign.center, style: T.cap.copyWith(fontSize: 12.5, color: C.text3)),
+          ),
+        ),
+      );
+    }
+    if (m['effect'] is String && m['deleted'] != true) {
+      final e = m['effect'] as String;
+      final who = m['mine'] == true ? 'You' : firstName(m['sender']);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 20),
+        child: Center(
+          child: Material(
+            color: const Color(0xFF1B1F3A),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _stage.currentState?.play(e),
+              onLongPress: () => _actions(m),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(Extras.effectEmoji[e] ?? '✨', style: const TextStyle(fontSize: 18)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text('$who ${(m['body'] as String? ?? '').replaceFirst(RegExp(r'^\S+\s'), '')}',
+                        style: T.cap.copyWith(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5)),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.replay_rounded, size: 15, color: Extras.gold),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (m['nudge'] is String && m['deleted'] != true) {
+      final mine = m['mine'] == true;
+      return _cardWrap(
+        m,
+        Align(
+          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 290),
+            padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF1B1F3A), Color(0xFF3A2147)]),
+              boxShadow: [BoxShadow(color: const Color(0xFF3A2147).withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6))],
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const Text('👋', style: TextStyle(fontSize: 16)),
+                const SizedBox(width: 6),
+                Text(mine ? 'YOU SENT A NUDGE' : '${firstName(m['sender']).toUpperCase()} NUDGED YOU',
+                    style: T.lab.copyWith(color: Extras.gold, fontSize: 10.5, letterSpacing: 1.1)),
+              ]),
+              const SizedBox(height: 8),
+              Text((m['body'] as String? ?? '').replaceFirst('👋 ', ''), style: T.t2.copyWith(color: Colors.white, fontSize: 18, height: 1.25)),
+            ]),
           ),
         ),
       );
@@ -1196,6 +1484,15 @@ class _ChatViewState extends State<ChatView> {
     }
     if (m['blockedSender'] == true) {
       return _bubbleFrame(m, Text('Message from someone you blocked', style: T.cap.copyWith(fontStyle: FontStyle.italic)));
+    }
+    if (m['poll'] != null) {
+      return _cardWrap(
+          m,
+          Align(
+              alignment: m['mine'] == true ? Alignment.centerRight : Alignment.centerLeft,
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: ChatPollCard(key: ValueKey('poll-${m['poll']['id']}'), poll: m['poll'], canManage: _iManage, onChanged: _load, accent: _theme.ink))));
     }
     if (m['game'] != null) return _cardWrap(m, Align(alignment: m['mine'] == true ? Alignment.centerRight : Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 340), child: ChatGameCard(game: m['game'], onChanged: _load))));
     if (kind == 'PLAN' && m['plan'] != null) return _cardWrap(m, ChatPlanCard(plan: m['plan'], onChanged: _load));
@@ -1234,8 +1531,8 @@ class _ChatViewState extends State<ChatView> {
       decoration: bare
           ? null
           : BoxDecoration(
-        color: mine ? _theme.bubble : atMe ? C.tint(_theme.accent, 0.1) : Colors.white,
-        border: atMe ? Border.all(color: _theme.accent.withValues(alpha: 0.45), width: 1.2) : null,
+        color: mine ? _theme.bubble : atMe ? C.tint(_theme.accent, 0.1) : C.raised,
+        border: atMe ? Border.all(color: _theme.ink.withValues(alpha: 0.45), width: 1.2) : null,
         // A small "tail" corner on the sender's side.
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(18),
@@ -1246,7 +1543,8 @@ class _ChatViewState extends State<ChatView> {
         boxShadow: mine ? null : S.card,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        if (!mine && m['sender'] != null)
+        // Names only in groups: in a one-to-one chat it's obvious who wrote it (like WhatsApp).
+        if (!mine && m['sender'] != null && !widget.direct)
           Row(mainAxisSize: MainAxisSize.min, children: [
             GestureDetector(
               onTap: m['sender']?['id'] == null ? null : () => context.push('/people/${m['sender']['id']}'),
@@ -1288,7 +1586,7 @@ class _ChatViewState extends State<ChatView> {
             url: api.fileUrl(m['imageFileId']),
             headers: api.authHeaders,
             seconds: (m['mediaSeconds'] as num?)?.toInt(),
-            accent: _theme.accent,
+            accent: _theme.ink,
             avatar: mine ? null : m['sender'],
           )
         else if (m['kind'] == 'IMAGE' && m['imageFileId'] != null)
@@ -1311,11 +1609,13 @@ class _ChatViewState extends State<ChatView> {
               ),
             ),
           )
-        else
+        else ...[
           _richBody(m, jumbo: bare),
+          if (m['kind'] == 'TEXT' && firstLinkIn(m['body']) != null) LinkPreviewCard(url: firstLinkIn(m['body'])!, accent: _theme.ink),
+        ],
         const SizedBox(height: 2),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          if (m['pinned'] == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.push_pin, size: 12, color: C.text2)),
+          if (m['pinned'] == true) Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.push_pin, size: 12, color: C.text2)),
           Text('${fmtClock(m['createdAt'])}${m['edited'] == true ? ' · edited' : ''}', style: T.cap.copyWith(fontSize: 11.5)),
           if (mine) _ticks(m),
         ]),
@@ -1354,7 +1654,7 @@ class _ChatViewState extends State<ChatView> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: r['mine'] == true ? C.accentSoft : Colors.white,
+                          color: r['mine'] == true ? C.accentSoft : C.raised,
                           border: Border.all(color: C.border),
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -1460,7 +1760,7 @@ class _EmojiPanelState extends State<_EmojiPanel> {
     final tabs = [('🎁', 'Stickers'), ('🎞️', 'GIF'), for (final (icon, label, _) in nepaliEmoji) (icon, label)];
     return Container(
       height: tab == 1 ? 340 : 290,
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: C.border))),
       child: Column(children: [
         SizedBox(
           height: 46,
@@ -1493,6 +1793,30 @@ class _EmojiPanelState extends State<_EmojiPanel> {
                     crossAxisSpacing: 10,
                     childAspectRatio: 1.05,
                     children: [
+                      // Your own Buddy's moods first (or a way to pick one)
+                      if (Buddies.pick.value case final bp?)
+                        for (final (mood, _, _) in Buddies.moods)
+                          Pressable(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => widget.onSticker(NepaliSticker.buddy(bp.char, mood)),
+                              child: Center(child: BuddyImage(bp.char, mood, size: 96)),
+                            ),
+                          )
+                      else
+                        Pressable(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () async {
+                              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BuddyStudioScreen(stickersOnly: true)));
+                              if (mounted) setState(() {});
+                            },
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              BuddyImage('momo', 'wink', size: 64),
+                              Text('Your Buddy', style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.accent)),
+                            ]),
+                          ),
+                        ),
                       for (final st in NepaliSticker.all)
                         Pressable(
                           child: InkWell(
@@ -1675,7 +1999,7 @@ class _TypingBubbleState extends State<_TypingBubble> with SingleTickerProviderS
           margin: const EdgeInsets.only(top: 4, bottom: 6),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: C.surface,
             borderRadius: const BorderRadius.only(topLeft: Radius.circular(18), topRight: Radius.circular(18), bottomRight: Radius.circular(18), bottomLeft: Radius.circular(5)),
             boxShadow: S.card,
           ),
@@ -1746,7 +2070,7 @@ class _StoryRef extends StatelessWidget {
                       const Center(child: Icon(Icons.play_arrow_rounded, color: Colors.white)),
                     ])
                   : Image.network(api.fileUrl(story['fileId']), headers: api.authHeaders, fit: BoxFit.cover, cacheWidth: 120,
-                      errorBuilder: (c, e, s) => const ColoredBox(color: C.neutralBg)),
+                      errorBuilder: (c, e, s) => ColoredBox(color: C.neutralBg)),
             ),
           ),
         if (available) const SizedBox(width: 8),
@@ -1829,7 +2153,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.95), shape: BoxShape.circle, boxShadow: S.card),
-                  child: const Icon(Icons.reply_rounded, size: 19, color: C.text2),
+                  child: Icon(Icons.reply_rounded, size: 19, color: C.text2),
                 ),
               ),
             ),

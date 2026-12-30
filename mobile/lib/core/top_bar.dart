@@ -29,7 +29,8 @@ class MeButton extends StatelessWidget {
               child: SizedBox.square(
                 dimension: size,
                 child: Avatar((me['initials'] ?? '?').toString(),
-                    size: size, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt(), frame: me['frame']?.toString()),
+                    size: size, label: me['displayName']?.toString(), photoId: (me['avatarFileId'] as num?)?.toInt(), frame: me['frame']?.toString(),
+                    aura: me['aura']?.toString()),
               ),
             ),
           ),
@@ -75,7 +76,7 @@ class _BellButtonState extends State<BellButton> with SingleTickerProviderStateM
         },
         child: IconButton.filledTonal(
           tooltip: n > 0 ? 'Updates, $n need you' : 'Updates',
-          style: IconButton.styleFrom(backgroundColor: Colors.white),
+          style: IconButton.styleFrom(backgroundColor: C.surface),
           onPressed: () => context.push('/activity'),
           icon: Badge(
             isLabelVisible: n > 0,

@@ -72,6 +72,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Same library geolocator already ships; used for the "Turn on location" system dialog.
     implementation("com.google.android.gms:play-services-location:21.2.0")
+    // NotificationCompat for the Nepali date block in the notification bar (already in the app through plugins).
+    implementation("androidx.core:core:1.13.1")
 }
 
 // Push notifications need the Firebase config for np.jhamgat.app (android/app/google-services.json, from the

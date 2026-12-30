@@ -24,6 +24,9 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class AppSettings {
+    /** Jhamgat Desktop (Mac, Windows): versions like 0.4.1; below the minimum it must update, below latest it's offered. */
+    public static final String DESKTOP_MIN = "desktop.minVersion", DESKTOP_LATEST = "desktop.latestVersion", DESKTOP_MESSAGE = "desktop.updateMessage";
+    public static final String DESKTOP_DOWNLOADS = "https://jhamgat.com/download/";
     public static final String MIN_VERSION = "app.minVersionCode", LATEST_VERSION = "app.latestVersionCode", UPDATE_MESSAGE = "app.updateMessage";
     public static final String EARLY_PHONES = "app.early.phones", EARLY_MIN_VERSION = "app.early.minVersionCode",
             EARLY_LATEST_VERSION = "app.early.latestVersionCode";
@@ -75,6 +78,29 @@ public class AppSettings {
         return m;
     }
 
+    public Map<String, Object> desktopVersion() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        String min = get(DESKTOP_MIN), latest = get(DESKTOP_LATEST);
+        m.put("minVersion", min == null ? "0.0.0" : min);
+        m.put("latestVersion", latest == null ? (min == null ? "0.0.0" : min) : latest);
+        m.put("message", get(DESKTOP_MESSAGE));
+        m.put("downloads", Map.of("mac", DESKTOP_DOWNLOADS + "mac", "macIntel", DESKTOP_DOWNLOADS + "mac-intel", "windows", DESKTOP_DOWNLOADS + "windows"));
+        return m;
+    }
+
+    /** Valid desktop version: three numbers, like 0.4.1. */
+    public static boolean desktopVersionOk(String v) { return v != null && v.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"); }
+
+    /** Compares 0.4.1-style versions. */
+    public static int compareVersions(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < 3; i++) {
+            int d = Integer.compare(Integer.parseInt(x[i]), Integer.parseInt(y[i]));
+            if (d != 0) return d;
+        }
+        return 0;
+    }
+
     /** Phones match on their last 10 digits, so "+977 9814301921" and "9814301921" are the same person. */
     public boolean isEarly(String phone) { return listed(EARLY_PHONES, phone); }
 
@@ -103,6 +129,10 @@ public class AppSettings {
          * No sign-in needed: an outdated app must be told to update even before it can sign in. A signed-in app
          * sends its token, so early-access people get their own versions.
          */
+        /** Jhamgat Desktop asks this at start and every few hours. No sign-in needed. */
+        @GetMapping("/api/app/desktop")
+        public Map<String, Object> desktop() { return settings.desktopVersion(); }
+
         @GetMapping("/api/app/version")
         @Transactional
         public Map<String, Object> version(@org.springframework.web.bind.annotation.RequestHeader(value = "Authorization", required = false) String auth,

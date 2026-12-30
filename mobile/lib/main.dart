@@ -18,9 +18,13 @@ import 'core/usage.dart';
 import 'core/review_prompt.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'core/buddies.dart';
+import 'core/theme_pref.dart';
 import 'features/calls/call_bar.dart';
 import 'desktop.dart';
 import 'router.dart';
+import 'features/share/share_in.dart';
+import 'core/patro_notification.dart';
 import 'splash.dart';
 
 Future<void> main() async {
@@ -36,6 +40,8 @@ Future<void> main() async {
   // Jhamgat Web has no phone notifications or call ringing; the open tab updates itself instead.
   if (!kIsWeb) FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessage);
   await ChatLock.load();
+  await ThemePref.init();
+  await Buddies.load();
   final session = Session();
   final push = Push(session);
   if (!kIsWeb) unawaited(push.init()); // phone notifications; quietly off without Firebase config
@@ -78,14 +84,40 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
     }
   }
   bool _ready = false;
+  Map? _heldShare;
+
+  /// Something shared into Jhamgat, or an app-icon shortcut.
+  void _openShared(Map share) {
+    final route = share['route'];
+    route is String ? router.push(route) : router.push('/share-in', extra: share);
+  }
   bool _splashGone = false;
 
   @override
   void initState() {
     super.initState();
+    ThemePref.dark.addListener(_themeChanged);
     // Initialise (restore session) behind the splash; the app appears as soon as this finishes.
     widget.session.load().whenComplete(() {
       if (mounted) setState(() => _ready = true);
+      // The Nepali date in the notification bar, if turned on: refresh today and the next two weeks.
+      PatroNotification.start();
+      // Share to Jhamgat from other apps. Signed out: it waits until sign-in.
+      ShareIn.start((share) {
+        if (widget.session.signedIn) {
+          // After the first frame, so the home screen is underneath and Back lands there.
+          WidgetsBinding.instance.addPostFrameCallback((_) => _openShared(share));
+        } else {
+          _heldShare = share;
+        }
+      });
+    });
+    widget.session.addListener(() {
+      final held = _heldShare;
+      if (held != null && widget.session.signedIn && !widget.session.needsProfile) {
+        _heldShare = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openShared(held));
+      }
     });
     // Google Play review: count the days the app is used, and only ask on a main tab after a quiet moment.
     ReviewPrompt.noteOpen();
@@ -167,6 +199,7 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
 
   @override
   void dispose() {
+    ThemePref.dark.removeListener(_themeChanged);
     _life?.dispose();
     _usage.dispose();
     router.routerDelegate.removeListener(_maybeReview);
@@ -177,8 +210,21 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
     super.dispose();
   }
 
+  /// Dark mode switched: rebuild every screen in place (the colour tokens are read while building), keeping navigation.
+  void _themeChanged() {
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      void rebuild(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+      (context as Element).visitChildren(rebuild);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final dark = ThemePref.dark.value;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Stack(children: [
@@ -189,9 +235,12 @@ class _GroupExpensesAppState extends State<GroupExpensesApp> {
             debugShowCheckedModeBanner: false,
             scaffoldMessengerKey: _messenger,
             theme: buildTheme(),
+            themeAnimationDuration: Duration.zero,
             routerConfig: router,
-            builder: (context, child) => UpdateGate(
-                api: widget.session.api, child: DesktopFrame(router: router, child: CallBar(router: router, child: child ?? const SizedBox()))),
+            builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+                value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+                child: UpdateGate(
+                api: widget.session.api, child: DesktopFrame(router: router, child: CallBar(router: router, child: child ?? const SizedBox())))),
           ),
         if (!_splashGone)
           SplashOverlay(

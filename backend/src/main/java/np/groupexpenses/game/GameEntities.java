@@ -27,8 +27,11 @@ public final class GameEntities {
 
         @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
         private Long id;
-        @Column(nullable = false)
+        /** The chat it was started in; null for a quick match with a stranger (only its players can see it). */
         private Long groupId;
+        /** A quick match: strangers, so no chat, only preset phrases and reactions. */
+        @Column(nullable = false)
+        private boolean publicMatch;
         /** CHESS, LUDO, CALLBREAK or MARRIAGE. */
         @Column(length = 16, nullable = false)
         private String kind;

@@ -115,7 +115,9 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
       });
       if (!mounted) return;
       showMoneyResult(context, r);
-      context.pushReplacement('/claims/${r['id']}?reported=1');
+      // Hand the claim id back to the pay screen, which swaps itself for the claim: nothing to pay is
+      // left behind in the back stack (that is what used to send people round in a loop).
+      context.pop((r['id'] as num).toInt());
     } on ApiError catch (e) {
       if (!mounted) return;
       switch (e.code) {
@@ -195,7 +197,7 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
           onChanged: (_) => setState(() {}),
         ),
         const Gap(12),
-        MoneyAccountField(direction: 'OUT', amount: paisa, onChanged: (v) => moneyAccount = v),
+        MoneyAccountField(direction: 'OUT', amount: paisa, method: method, onChanged: (v) => moneyAccount = v),
         const Gap(16),
         Text('HOW DID YOU PAY? (OPTIONAL)', style: T.lab),
         const Gap(8),
@@ -229,7 +231,7 @@ class _ReportPaymentScreenState extends State<ReportPaymentScreen> {
         const Gap(12),
         AppCard(children: [
           Row(children: [
-            const Icon(Icons.lock_outline, size: 18, color: C.text2),
+            Icon(Icons.lock_outline, size: 18, color: C.text2),
             const SizedBox(width: 8),
             Expanded(child: Text('Proof (optional)', style: T.body.copyWith(fontWeight: FontWeight.w600))),
           ]),

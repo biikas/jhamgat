@@ -174,7 +174,10 @@ class Api {
   void _freshConnections() {
     if (!_configured) return;
     try {
-      dio.httpClientAdapter.close(force: true);
+      // Not force: a request already under way keeps its connection. Coming back from the photo picker or cropper,
+      // the upload starts before Android reports "resumed", and force-closing killed it after the server had it
+      // (0.1.39: QR uploads always showed "Can't reach Jhamgat"). Idle (possibly dead) connections still go.
+      dio.httpClientAdapter.close();
     } catch (_) {}
     configureHttp(dio);
   }

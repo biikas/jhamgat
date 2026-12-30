@@ -9,7 +9,7 @@ import '../../core/widgets.dart';
 
 /// Explore's colour: a warm saffron that stands apart from the money colours.
 const exploreColor = Color(0xFFFF7A1A);
-const exploreSoft = Color(0xFFFFEEDD);
+Color get exploreSoft => C.lt(0xFFFFEEDD);
 const exploreGradient = LinearGradient(
   colors: [Color(0xFFFF9A3D), Color(0xFFFF5E7E)],
   begin: Alignment.topLeft,
@@ -147,29 +147,45 @@ Future<void> planHere(BuildContext context, Map p) async {
     return;
   }
   if (!context.mounted) return;
-  if (groups.isEmpty) {
-    toast(context, 'Create or join a group first, then plan it together.');
-    return;
-  }
-  final g = groups.length == 1
-      ? groups.first
-      : await showModalBottomSheet<Map>(
-          context: context,
-          useRootNavigator: true,
-          showDragHandle: true,
-          builder: (c) => SafeArea(
-            child: ListView(shrinkWrap: true, children: [
-              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Plan it with which group?', style: T.t2)),
-              for (final g in groups)
-                ListTile(
-                  leading: Avatar(g['name'].toString().substring(0, 1).toUpperCase(), label: g['name']),
-                  title: Text(g['name']),
-                  onTap: () => Navigator.pop(c, g as Map),
-                ),
-            ]),
+  final trip = '${p['typeKey'] ?? ''}'.contains('tourist');
+  // Always offer a new group for it: someone new to Jhamgat, or planning with different people, starts here.
+  final picked = await showModalBottomSheet<Map>(
+    context: context,
+    useRootNavigator: true,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.7),
+        child: ListView(shrinkWrap: true, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Plan it with who?', style: T.t2)),
+          ListTile(
+            leading: CircleAvatar(backgroundColor: C.accentSoft, child: Icon(Icons.group_add_rounded, color: C.accentInk)),
+            title: Text(trip ? 'New group for this trip' : 'New group for this'),
+            subtitle: const Text('Add people now or later'),
+            onTap: () => Navigator.pop(c, const {'new': true}),
           ),
-        );
-  if (g == null || !context.mounted) return;
+          for (final g in groups)
+            ListTile(
+              leading: Avatar(g['name'].toString().substring(0, 1).toUpperCase(), label: g['name']),
+              title: Text(g['name']),
+              onTap: () => Navigator.pop(c, g as Map),
+            ),
+        ]),
+      ),
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  Map g = picked;
+  if (picked['new'] == true) {
+    try {
+      g = await apiOf(context).post('/api/groups', {'name': p['name'].toString(), 'groupType': trip ? 'TRIP' : 'FRIENDS'}) as Map;
+    } catch (e) {
+      if (context.mounted) showErr(context, e);
+      return;
+    }
+  }
+  if (!context.mounted) return;
   final key = '${p['typeKey'] ?? ''} ${p['type'] ?? ''}'.toLowerCase();
   final type = key.contains('restaurant') || key.contains('food') || key.contains('cafe') ? 'DINNER'
       : key.contains('cinema') || key.contains('movie') ? 'MOVIE'
@@ -264,7 +280,7 @@ class _PlaceCardState extends State<PlaceCard> {
         width: 250,
         child: Pressable(
           child: Material(
-            color: Colors.white,
+            color: C.surface,
             borderRadius: BorderRadius.circular(18),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -283,7 +299,7 @@ class _PlaceCardState extends State<PlaceCard> {
     }
     return Pressable(
       child: Material(
-        color: Colors.white,
+        color: C.surface,
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

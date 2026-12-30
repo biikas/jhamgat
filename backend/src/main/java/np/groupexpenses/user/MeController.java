@@ -39,12 +39,15 @@ public class MeController {
     private final np.groupexpenses.push.PushTokenRepository pushTokens;
     private final np.groupexpenses.personal.OverviewService myMoney;
     private final np.groupexpenses.story.StoryService stories;
+    private final org.springframework.beans.factory.ObjectProvider<np.groupexpenses.premium.PremiumService> premium;
 
     public MeController(UserRepository users, OtpService otp, AuthSessionRepository sessions, MembershipRepository memberships,
                         ReceivingProfileRepository profiles, @Lazy MoneyService money, GroupAccess access,
                         @Lazy np.groupexpenses.payment.PaymentRepos.ClaimRepository claims, FileService files,
                         np.groupexpenses.push.PushTokenRepository pushTokens, @Lazy np.groupexpenses.personal.OverviewService myMoney,
-                        @Lazy np.groupexpenses.story.StoryService stories, @Lazy np.groupexpenses.official.OfficialThreads official) {
+                        @Lazy np.groupexpenses.story.StoryService stories, @Lazy np.groupexpenses.official.OfficialThreads official,
+                        org.springframework.beans.factory.ObjectProvider<np.groupexpenses.premium.PremiumService> premium) {
+        this.premium = premium;
         this.official = official;
         this.stories = stories;
         this.pushTokens = pushTokens;
@@ -66,12 +69,15 @@ public class MeController {
     public record Phone(String newPhone, String code) {}
     public record Confirm(String confirm) {}
     public record Avatar(Long fileId) {}
+    /** hours: how long it stays (null = until I change it). */
+    public record StatusIn(String text, String emoji, Integer hours) {}
 
     public Map<String, Object> view(User u) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", u.getId());
         m.put("phone", u.getPhone());
         m.put("displayName", u.getDisplayName());
+        m.put("status", u.currentStatus());
         m.put("initials", UserSummary.of(u).initials());
         m.put("frame", u.getAvatarFrame());
         m.put("nameStyle", u.getNameStyle());
@@ -79,6 +85,13 @@ public class MeController {
         m.put("termsAccepted", u.getTermsAcceptedAt() != null);
         m.put("hasReceivingProfile", !profiles.findByUserIdAndRetiredAtIsNullOrderByIdAsc(u.getId()).isEmpty());
         // Features in early access for this person.
+        m.put("rated", u.getRatedAt() != null);
+        // Premium is retired: its perks are free for everyone. Kept so apps built while it existed stay quiet about it.
+        m.put("pro", false);
+        m.put("aura", u.getAvatarAura());
+        m.put("premiumUntil", null);
+        var p = premium.getIfAvailable();
+        m.put("premiumVisible", p != null && p.visibleTo(u));
         m.put("features", stories.enabled(u.getId()) ? List.of("STORIES") : List.of());
         m.put("notifications", Map.of("plans", u.isNotifyPlans(), "messages", u.isNotifyMessages(), "expenses", u.isNotifyExpenses(),
                 "payments", u.isNotifyPayments(), "reminders", u.isNotifyReminders(), "maskLockScreen", u.isMaskLockScreen(),
@@ -102,6 +115,40 @@ public class MeController {
         // New on Jhamgat: open their chat with the Jhamgat account with a greeting.
         if (u.getDisplayName() != null) official.ensure(userId);
         return out;
+    }
+
+    /** "Rate Jhamgat" was tapped: the app stops asking, on every phone this account uses. */
+    @PostMapping("/rated")
+    public Map<String, Object> rated(@Auth Long userId) {
+        User u = users.findById(userId).orElseThrow();
+        if (u.getRatedAt() == null) {
+            u.setRatedAt(Instant.now());
+            users.save(u);
+        }
+        return Map.of("rated", true);
+    }
+
+    /** Sets (or with empty text and emoji, clears) my profile status. */
+    @PutMapping("/status")
+    public Map<String, Object> status(@Auth Long userId, @RequestBody StatusIn in) {
+        User u = users.findById(userId).orElseThrow();
+        String text = in.text() == null ? "" : in.text().strip().replaceAll("\\s+", " ");
+        String emoji = in.emoji() == null || in.emoji().isBlank() ? null : in.emoji().strip();
+        if (text.length() > 140) throw ApiException.bad("STATUS_TOO_LONG", "Keep your status to 140 characters.");
+        if (emoji != null && (emoji.length() > 16 || emoji.codePoints().anyMatch(Character::isLetterOrDigit)))
+            throw ApiException.bad("STATUS_EMOJI", "Choose one emoji.");
+        Integer h = in.hours();
+        if (h != null && (h < 1 || h > 24 * 30)) throw ApiException.bad("STATUS_TIME", "Choose how long to keep your status.");
+        if (text.isEmpty() && emoji == null) {
+            u.setStatusText(null);
+            u.setStatusEmoji(null);
+            u.setStatusUntil(null);
+        } else {
+            u.setStatusText(text.isEmpty() ? null : text);
+            u.setStatusEmoji(emoji);
+            u.setStatusUntil(h == null ? null : Instant.now().plusSeconds(h * 3600L));
+        }
+        return view(users.save(u));
     }
 
     /** Sets the profile photo to an image the user uploaded with purpose AVATAR. */

@@ -187,7 +187,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
       );
 
   Widget _game(String name, String sub, IconData icon, List<Color> colors, String kind, Map<String, dynamic> cfg) => Material(
-        color: Colors.white,
+        color: C.surface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -216,7 +216,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
     if (funds == null || funds['hasAccounts'] != true) {
       return AppCard(children: [
         Row(children: [
-          const Icon(Icons.account_balance_wallet_outlined, color: C.text2),
+          Icon(Icons.account_balance_wallet_outlined, color: C.text2),
           const SizedBox(width: 10),
           Expanded(child: Text('Open My Money once while online to see your balance here offline.', style: T.cap)),
         ]),
@@ -262,7 +262,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
         else
           IconButton(
             tooltip: 'Delete note',
-            icon: const Icon(Icons.close_rounded, size: 20, color: C.text2),
+            icon: Icon(Icons.close_rounded, size: 20, color: C.text2),
             onPressed: () async {
               setState(() => notes.removeAt(i));
               await _save();

@@ -43,7 +43,9 @@ class _SharedMoneyState extends State<SharedMoney> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: staggered([
-              Row(children: [
+              // Same height side by side, even when one subtitle wraps to two lines.
+              IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(
                   child: _Total(
                     label: 'You owe',
@@ -64,6 +66,7 @@ class _SharedMoneyState extends State<SharedMoney> {
                   ),
                 ),
               ]),
+              ),
               const Gap(12),
               Row(children: [
                 Expanded(child: Btn('Add a bill', icon: Icons.add_rounded, onPressed: () => _open('/expenses/new'))),
@@ -152,7 +155,7 @@ class _Task extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Material(
-          color: Colors.white,
+          color: C.surface,
           borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),

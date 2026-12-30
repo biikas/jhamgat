@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B6E5F">
+<title>Jhamgat Web</title>
+<link rel="icon" href="/jhamgat-icon.png">
+<style>
+__LOGIN_CSS__
+@media (max-width:760px) { .login-card { padding:22px; gap:20px; } }
+</style>
+</head>
+<body>
+<main class="login">
+      <div class="login-top"><img src="/jhamgat-icon.png" alt="Jhamgat" width="48" height="48" /> <b class="brand">Jhamgat</b><span class="web-tag">Web</span></div>
+      <section class="login-card">
+        <div class="login-text">
+          <h1>Use Jhamgat on your computer</h1>
+          <ol>
+            <li>Open <b>Jhamgat</b> on your phone</li>
+            <li>Go to <b>Chats</b>, tap <b>⋮</b> and choose <b>Linked devices</b></li>
+            <li>Tap <b>Link a device</b> and point your phone at this screen</li>
+          </ol>
+          <p class="safety">🔒 This browser logs out by itself after 7 days. Only scan a code you opened yourself, on a computer you trust.</p>
+        </div>
+        <div class="qr-box" aria-live="polite"><div class="spinner"></div></div>
+</section>
+      <p class="login-foot">Linking devices, changing your number, deleting your account and calls stay on your phone.</p>
+    </main>
+<script>
+const box = document.querySelector('.qr-box');
+function retry(label) {
+  const button = document.createElement('button');
+  button.className = 'qr-reload';
+  const caption = document.createElement('span');
+  caption.textContent = label;
+  button.append('↻', caption);
+  button.onclick = start;
+  box.replaceChildren(button);
+}
+async function post(path) {
+  const response = await fetch('/bff/link/' + path, {
+    method: 'POST', cache: 'no-store', credentials: 'same-origin',
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(30000) : undefined
+  });
+  if (!response.ok) throw Error('Link unavailable');
+  return response.json();
+}
+async function start() {
+  const spinner = document.createElement('div');
+  spinner.className = 'spinner';
+  box.replaceChildren(spinner);
+  const began = Date.now();
+  try {
+    const { image, ttlSeconds } = await post('start');
+    const until = began + ttlSeconds * 1000;
+    const qr = new Image();
+    qr.className = 'qr';
+    qr.alt = 'QR code to link this computer';
+    qr.src = image;
+    await qr.decode();
+    box.replaceChildren(qr);
+    const expiry = setTimeout(() => box.replaceChildren(spinner), Math.max(0, until - Date.now()));
+    while (true) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const result = await post('poll').catch(() => null);
+      if (result?.status === 'LINKED') {
+        clearTimeout(expiry);
+        box.replaceChildren(spinner);
+        location.replace('/chats');
+        return;
+      }
+      if (result?.status === 'EXPIRED' || Date.now() >= until) {
+        clearTimeout(expiry);
+        return retry('Get a new code');
+      }
+    }
+  } catch {
+    retry('Couldn’t load code. Try again');
+  }
+}
+start();
+</script>
+</body>
+</html>

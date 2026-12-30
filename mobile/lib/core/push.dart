@@ -243,6 +243,7 @@ class Push {
     if ((d['kind'] == 'call' || d['kind'] == 'call_open') && d['callId'] != null) {
       return '/call?id=${d['callId']}${d['answer'] == '1' ? '&answer=1' : ''}';
     }
+    if (d['kind'] == 'patro') return '/explore';
     if (d['type'] == 'MISSED_CALL' && group.isNotEmpty) return '/groups/$group';
     if (d['category'] == 'MESSAGES' && group.isNotEmpty) return '/groups/$group';
     return switch (d['refType']) {

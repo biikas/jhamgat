@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/platform.dart' as platform;
@@ -156,6 +159,96 @@ class _ContactsBodyState extends State<_ContactsBody> {
   Object? error;
   String q = '';
 
+  // Typing a full mobile number looks it up on Jhamgat, saved in your contacts or not.
+  String? lookedUp; // the 10-digit number the result below is for
+  Map? found; // their Jhamgat profile, or null if they aren't on it
+  bool looking = false;
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _search(String v) {
+    setState(() => q = v.trim().toLowerCase());
+    final n = ContactBook._key(v);
+    _debounce?.cancel();
+    if (n == null) {
+      if (lookedUp != null || looking) {
+        setState(() {
+          lookedUp = null;
+          found = null;
+          looking = false;
+        });
+      }
+      return;
+    }
+    if (n == lookedUp) return;
+    setState(() => looking = true);
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final u = await ContactBook.lookup(apiOf(context), n);
+        if (!mounted || ContactBook._key(q) != n) return;
+        setState(() {
+          lookedUp = n;
+          found = u;
+          looking = false;
+        });
+      } catch (e) {
+        if (mounted) setState(() => looking = false);
+      }
+    });
+  }
+
+  /// The number result: the person (through the screen's own tile), or "not on Jhamgat yet" with an invite.
+  List<Widget> _numberResult(List<PhoneContact> on) {
+    final n = ContactBook._key(q);
+    if (n == null) return const [];
+    if (looking || lookedUp != n) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(children: [
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 12),
+            Text('Looking for $n on Jhamgat…', style: T.cap),
+          ]),
+        ),
+      ];
+    }
+    final u = found;
+    if (u != null) {
+      // Already listed from contacts: that tile shows below.
+      if (on.any((c) => c.user?['id'] == u['id'])) return const [];
+      return [
+        SectionLabel('On Jhamgat', color: C.owed, trailing: Text('Not in your contacts', style: T.cap)),
+        const Gap(4),
+        widget.onAppTile(PhoneContact(u['name'] as String, n, u)),
+        const Gap(10),
+      ];
+    }
+    return [
+      AppCard(gap: 6, children: [
+        Row(children: [
+          const IconBadge(Icons.person_search_rounded, color: C.community, size: 40, filled: true),
+          const SizedBox(width: 12),
+          Expanded(child: Text('$n isn\'t on Jhamgat yet', style: T.body.copyWith(fontWeight: FontWeight.w700))),
+        ]),
+        Text('Send them an invite. Once they join, they\'ll show up here.', style: T.cap),
+        Btn('Invite by SMS', icon: Icons.sms_outlined, kind: BtnKind.secondary, onPressed: () => inviteBySms(context, PhoneContact(n, n))),
+      ]),
+      const Gap(10),
+    ];
+  }
+
+  Widget get _searchField => TextField(
+        keyboardType: TextInputType.text,
+        decoration: const InputDecoration(hintText: 'Search a name or mobile number', prefixIcon: Icon(Icons.search_rounded)),
+        onChanged: _search,
+      );
+
   @override
   void initState() {
     super.initState();
@@ -197,7 +290,11 @@ class _ContactsBodyState extends State<_ContactsBody> {
     }
   }
 
-  bool _hit(PhoneContact c) => q.isEmpty || c.name.toLowerCase().contains(q) || c.phone.contains(q);
+  bool _hit(PhoneContact c) {
+    if (q.isEmpty || c.name.toLowerCase().contains(q)) return true;
+    final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
+    return digits.length >= 3 && c.phone.contains(digits.startsWith('977') && digits.length > 10 ? digits.substring(3) : digits);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -208,30 +305,31 @@ class _ContactsBodyState extends State<_ContactsBody> {
       onRefresh: () => _load(refresh: true),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
         ...widget.header,
-        if (allowed == false)
-          AppCard(children: [
+        if (allowed == false) ...[
+          _searchField,
+          const Gap(12),
+          ..._numberResult(const []),
+          if (ContactBook._key(q) == null) AppCard(children: [
             const Center(child: IconBadge(Icons.contacts_rounded, color: C.chat, size: 56)),
             Text('Find friends from your contacts', style: T.t2, textAlign: TextAlign.center),
-            Text('See which of your contacts use Jhamgat and chat with them straight away. Numbers are only checked, never stored.',
+            Text('See which of your contacts already use Jhamgat. Numbers are only checked, never stored. Or type anyone\'s mobile number above.',
                 style: T.cap, textAlign: TextAlign.center),
             Btn('Allow contacts', icon: Icons.lock_open_rounded, onPressed: _ask),
-          ])
-        else if (allowed == null || (d == null && error == null))
+          ]),
+        ] else if (allowed == null || (d == null && error == null))
           const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
         else if (error != null)
           ErrorPanel(error: error!, onRetry: _load)
         else ...[
-          TextField(
-            decoration: const InputDecoration(hintText: 'Search name or number', prefixIcon: Icon(Icons.search_rounded)),
-            onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
-          ),
+          _searchField,
           const Gap(14),
+          ..._numberResult(on),
           SectionLabel('On Jhamgat', color: C.owed, trailing: Text('${on.length}', style: T.cap.copyWith(fontWeight: FontWeight.w800))),
           const Gap(4),
           if (on.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(q.isEmpty ? 'None of your contacts are on Jhamgat yet. Invite them below.' : 'No match.', style: T.cap),
+              child: Text(q.isEmpty ? 'None of your contacts are on Jhamgat yet. Invite them below, or type a mobile number above.' : 'No match in your contacts.', style: T.cap),
             ),
           for (final c in on) widget.onAppTile(c),
           if (widget.showInvites && off.isNotEmpty) ...[
@@ -271,9 +369,6 @@ class NewChatScreen extends StatelessWidget {
         header: [
           _action(context, Icons.group_add_rounded, C.groups, 'New group', 'Pick friends from your contacts', () => context.push('/chats/new-group')),
           _action(context, Icons.link_rounded, C.community, 'Join with a code or link', 'If someone sent you an invite', () => context.push('/join')),
-          const Gap(8),
-          // A friend who just installed Jhamgat may not be in the contact list yet: message them by number.
-          PhoneLookup(title: 'Message a mobile number', quiet: true, onFound: (c) => openDirectChat(context, c.user!)),
           const Gap(12),
         ],
         onAppTile: (c) => ListTile(
@@ -420,7 +515,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
                       child: Column(children: [
                         Stack(children: [
                           Avatar.of(p.user, size: 52),
-                          const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: C.text2, child: Icon(Icons.close, size: 12, color: Colors.white))),
+                          Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: C.text2, child: Icon(Icons.close, size: 12, color: Colors.white))),
                         ]),
                         const SizedBox(height: 4),
                         Text(p.name.split(' ').first, style: T.cap.copyWith(fontSize: 12)),
@@ -430,8 +525,6 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
               ]),
             ),
           Text('Everyone you pick is added straight away. Others can join later with an invite link.', style: T.cap),
-          const Gap(10),
-          PhoneLookup(onFound: (c) => setState(() => picked[c.user!['id'] as int] = c)),
           const Gap(12),
         ],
         onAppTile: (c) {
@@ -464,106 +557,233 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
 }
 
 
-/// "Add by mobile number": type a number, find the Jhamgat user, or invite them by SMS if they aren't on it yet.
-class PhoneLookup extends StatefulWidget {
-  const PhoneLookup({super.key, required this.onFound, this.exclude = const {}, this.title = 'Add by mobile number', this.quiet = false});
-  final String title;
-  /// No "added to your picks" toast (the caller opens a chat instead).
-  final bool quiet;
-  final ValueChanged<PhoneContact> onFound;
-
-  /// People already in the group.
-  final Set<int> exclude;
+/// Top of the Chats tab: contacts who are on Jhamgat but you haven't messaged yet, with a one-tap "Say hi".
+/// Without contacts access, a small card offers to look (dismissible; it doesn't nag).
+class FriendsOnJhamgat extends StatefulWidget {
+  const FriendsOnJhamgat({super.key, required this.chattingWith});
+  /// User ids you already have a one-to-one chat with.
+  final Set<int> chattingWith;
 
   @override
-  State<PhoneLookup> createState() => _PhoneLookupState();
+  State<FriendsOnJhamgat> createState() => _FriendsOnJhamgatState();
 }
 
-class _PhoneLookupState extends State<PhoneLookup> {
-  final phone = TextEditingController();
-  bool busy = false;
-  String? note;
-  String? notOn; // a valid number that isn't on Jhamgat
+class _FriendsOnJhamgatState extends State<FriendsOnJhamgat> {
+  static const _hideKey = 'friends_strip_hidden_until';
+  bool? allowed;
+  bool hidden = true;
+  List<PhoneContact> people = [];
 
-  String? get _number => ContactBook._key(phone.text);
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
 
-  Future<void> _find() async {
-    final n = _number;
-    if (n == null) {
-      setState(() => note = 'Enter a 10-digit Nepali mobile number, like 98XXXXXXXX.');
-      return;
-    }
+  Future<void> _start() async {
+    if (platform.isWeb) return;
+    final prefs = await SharedPreferences.getInstance();
+    final until = prefs.getInt(_hideKey) ?? 0;
+    final ok = await ContactBook.hasPermission();
+    if (!mounted) return;
     setState(() {
-      busy = true;
-      note = null;
-      notOn = null;
+      allowed = ok;
+      hidden = DateTime.now().millisecondsSinceEpoch < until;
     });
+    if (ok) _load();
+  }
+
+  Future<void> _load() async {
+    final had = ContactBook.cached;
+    if (had != null) setState(() => people = had.$1);
     try {
-      final r = await apiOf(context).post('/api/contacts/match', {'phones': [n]}) as List;
-      if (!mounted) return;
-      if (r.isEmpty) {
-        setState(() => notOn = n);
-      } else {
-        final u = r.first['user'] as Map;
-        if (widget.exclude.contains(u['id'])) {
-          setState(() => note = '${u['name']} is already in this group.');
-        } else {
-          widget.onFound(PhoneContact(u['name'] as String, n, u));
-          phone.clear();
-          if (!widget.quiet) toast(context, '${u['name']} added to your picks');
-        }
-      }
-    } catch (e) {
-      if (mounted) showErr(context, e);
-    } finally {
-      if (mounted) setState(() => busy = false);
+      final d = await ContactBook.load(apiOf(context));
+      if (mounted) setState(() => people = d.$1);
+    } catch (_) {}
+  }
+
+  Future<void> _hide(Duration d) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_hideKey, DateTime.now().add(d).millisecondsSinceEpoch);
+    if (mounted) setState(() => hidden = true);
+  }
+
+  Future<void> _allow() async {
+    final ok = await ContactBook.requestPermission();
+    if (!mounted) return;
+    setState(() => allowed = ok);
+    if (ok) {
+      _load();
+    } else {
+      _hide(const Duration(days: 14));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(gap: 8, children: [
-      Row(children: [
-        const IconBadge(Icons.dialpad_rounded, color: C.groups, size: 34, filled: true),
-        const SizedBox(width: 10),
-        Expanded(child: Text(widget.title, style: T.body.copyWith(fontWeight: FontWeight.w800))),
-      ]),
-      Row(children: [
-        Expanded(
-          child: TextField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(16)],
-            decoration: const InputDecoration(hintText: '98XXXXXXXX', prefixText: '+977 '),
-            onChanged: (_) => setState(() {
-              note = null;
-              notOn = null;
-            }),
-            onSubmitted: (_) => _find(),
+    if (allowed == null || platform.isWeb) return const SizedBox.shrink();
+    if (allowed == false) {
+      if (hidden) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [C.tint(C.chat, 0.10), C.tint(C.community, 0.10)]),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: C.tint(C.chat, 0.25)),
           ),
+          child: Row(children: [
+            const IconBadge(Icons.people_alt_rounded, color: C.chat, size: 40, filled: true),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Who\'s already here?', style: T.body.copyWith(fontWeight: FontWeight.w800)),
+                Text('See which of your contacts use Jhamgat. Numbers are checked, never stored.', style: T.cap.copyWith(fontSize: 12.5)),
+              ]),
+            ),
+            TextButton(onPressed: _allow, child: const Text('Show me')),
+            IconButton(tooltip: 'Not now', visualDensity: VisualDensity.compact, icon: Icon(Icons.close_rounded, size: 18, color: C.text3), onPressed: () => _hide(const Duration(days: 7))),
+          ]),
         ),
-        const SizedBox(width: 8),
+      );
+    }
+    final fresh = people.where((c) => !widget.chattingWith.contains((c.user!['id'] as num).toInt()) && c.user!['official'] != true).toList();
+    if (fresh.isEmpty || hidden) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 2),
+          child: Row(children: [
+            Expanded(
+              child: Text(fresh.length == 1 ? '${fresh.first.name.split(' ').first} is on Jhamgat' : '${fresh.length} of your contacts are on Jhamgat',
+                  style: T.body.copyWith(fontWeight: FontWeight.w800, fontSize: 14.5)),
+            ),
+            TextButton(onPressed: () => _hide(const Duration(days: 3)), child: Text('Hide', style: T.cap.copyWith(fontWeight: FontWeight.w700))),
+          ]),
+        ),
         SizedBox(
-          height: 52,
-          width: 88,
-          child: FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.groups, minimumSize: const Size(88, 52), padding: EdgeInsets.zero),
-            onPressed: busy || _number == null ? null : _find,
-            child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Find'),
+          height: 112,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: fresh.length.clamp(0, 30),
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (c, i) {
+              final p = fresh[i];
+              return Pressable(
+                child: GestureDetector(
+                  onTap: () => openDirectChat(context, p.user!),
+                  child: Container(
+                    width: 84,
+                    padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+                    decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.border)),
+                    child: Column(children: [
+                      Avatar.of(p.user, size: 46),
+                      const SizedBox(height: 6),
+                      Text(p.name.split(' ').first, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap.copyWith(fontWeight: FontWeight.w800, color: C.text)),
+                      const SizedBox(height: 2),
+                      Text('Say hi 👋', style: T.cap.copyWith(fontSize: 11.5, color: C.chat, fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ]),
-      if (note != null) Text(note!, style: T.cap.copyWith(color: C.waitInk)),
-      if (notOn != null)
-        Row(children: [
-          Expanded(child: Text('$notOn isn\'t on Jhamgat yet. Invite them, then add them once they join.', style: T.cap)),
-          TextButton.icon(
-            icon: const Icon(Icons.sms_outlined, size: 18),
-            label: const Text('Invite'),
-            onPressed: () => inviteBySms(context, PhoneContact('there', notOn!)),
-          ),
-        ]),
-    ]);
+    );
+  }
+}
+
+/// The Chats tab search, when what's typed is a mobile number: that person on Jhamgat with a Message button,
+/// or an invite if they aren't on it. Works without saving the number in your contacts.
+class NumberSearchResult extends StatefulWidget {
+  const NumberSearchResult({super.key, required this.query});
+  final String query;
+
+  static bool isNumber(String q) => ContactBook._key(q) != null;
+
+  @override
+  State<NumberSearchResult> createState() => _NumberSearchResultState();
+}
+
+class _NumberSearchResultState extends State<NumberSearchResult> {
+  Future<Map?>? _future;
+  String? _for;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = ContactBook._key(widget.query);
+    if (n == null) return const SizedBox.shrink();
+    if (_for != n) {
+      _for = n;
+      _future = ContactBook.lookup(apiOf(context), n);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: FutureBuilder<Map?>(
+        future: _future,
+        builder: (c, s) {
+          if (s.connectionState != ConnectionState.done) {
+            return Row(children: [
+              const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(width: 12),
+              Text('Looking for $n on Jhamgat…', style: T.cap),
+            ]);
+          }
+          final u = s.data;
+          if (s.hasError) return Text('Couldn\'t check that number. Try again.', style: T.cap);
+          // A plain row, not a ListTile: the theme's full-width buttons can't sit in a ListTile's trailing slot.
+          Widget row({required Widget lead, required String title, required String sub, required Widget action, VoidCallback? onTap}) => InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    lead,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.body.copyWith(fontWeight: FontWeight.w800)),
+                        Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.cap),
+                      ]),
+                    ),
+                    const SizedBox(width: 8),
+                    action,
+                  ]),
+                ),
+              );
+          return AppCard(gap: 0, children: [
+            if (u != null)
+              row(
+                onTap: () => openDirectChat(context, u),
+                lead: Avatar.of(u, size: 46),
+                title: '${u['name']}',
+                sub: '$n · on Jhamgat',
+                action: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: C.chat, minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                  onPressed: () => openDirectChat(context, u),
+                  icon: const Icon(Icons.chat_rounded, size: 18),
+                  label: const Text('Message'),
+                ),
+              )
+            else
+              row(
+                lead: const IconBadge(Icons.person_search_rounded, color: C.community, size: 46, filled: true),
+                title: '$n isn\'t on Jhamgat yet',
+                sub: 'Invite them to chat here',
+                action: TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(0, 40)),
+                  onPressed: () => inviteBySms(context, PhoneContact(n, n)),
+                  child: const Text('Invite'),
+                ),
+              ),
+          ]);
+        },
+      ),
+    );
   }
 }
 
@@ -641,7 +861,7 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
                       child: Column(children: [
                         Stack(children: [
                           Avatar.of(p.user, size: 52),
-                          const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: C.text2, child: Icon(Icons.close, size: 12, color: Colors.white))),
+                          Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: C.text2, child: Icon(Icons.close, size: 12, color: Colors.white))),
                         ]),
                         const SizedBox(height: 4),
                         Text(p.name.split(' ').first, style: T.cap.copyWith(fontSize: 12)),
@@ -650,14 +870,13 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
                   ),
               ]),
             ),
-          PhoneLookup(exclude: existing, onFound: (c) => setState(() => picked[c.user!['id'] as int] = c)),
-          const Gap(4),
+
           ListTile(
             contentPadding: EdgeInsets.zero,
             onTap: () => context.push('/groups/${widget.groupId}/invite'),
             leading: const IconBadge(Icons.link_rounded, color: C.community, size: 44, filled: true),
             title: Text('Invite with a link', style: T.body.copyWith(fontWeight: FontWeight.w700)),
-            subtitle: Text('For people not in your contacts', style: T.cap),
+            subtitle: Text('For friends who aren\'t on Jhamgat yet', style: T.cap),
           ),
           const Gap(8),
         ],
@@ -673,7 +892,7 @@ class _AddMembersScreenState extends State<AddMembersScreen> {
             title: Text(c.name, style: T.body.copyWith(fontWeight: FontWeight.w700)),
             subtitle: Text(inGroup ? 'Already in the group' : c.phone, style: T.cap),
             trailing: inGroup
-                ? const Icon(Icons.check_rounded, color: C.text2)
+                ? Icon(Icons.check_rounded, color: C.text2)
                 : AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     child: Icon(on ? Icons.check_circle_rounded : Icons.circle_outlined, key: ValueKey(on), color: on ? C.owed : C.inputBorder, size: 28),

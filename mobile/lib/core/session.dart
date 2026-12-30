@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'platform.dart' as platform;
 import 'money_vault.dart';
+import 'review_prompt.dart';
 
 /// Signed-in state. The token is kept in Android Keystore-backed secure storage.
 class Session extends ChangeNotifier {
@@ -59,6 +60,8 @@ class Session extends ChangeNotifier {
     if (token != null) {
       try {
         me = Map<String, dynamic>.from(await api.get('/api/me'));
+    ReviewPrompt.syncAccount(me!, api);
+        ReviewPrompt.syncAccount(me!, api);
         _startPolling();
       } on ApiError catch (e) {
         if (e.status == 401) {

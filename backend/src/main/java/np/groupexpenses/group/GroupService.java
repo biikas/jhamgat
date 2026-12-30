@@ -95,7 +95,20 @@ public class GroupService {
             Map.entry("gaming", "Gaming 🎮"),
             Map.entry("music", "Music 🎧"),
             Map.entry("foodie", "Foodie 🍕"),
-            Map.entry("retro", "Retro Pop 📼"));
+            Map.entry("retro", "Retro Pop 📼"),
+            // Moving scenes (0.1.41+): animated in the app; older apps show the classic look.
+            Map.entry("live_himal", "Himalayan Dawn 🏔️"),
+            Map.entry("live_diyo", "Diyo Night 🪔"),
+            Map.entry("live_stars", "Starfall 🌠"),
+            Map.entry("live_aurora", "Aurora 🌌"),
+            Map.entry("live_monsoon", "Monsoon Window 🌧️"),
+            Map.entry("live_gurans", "Lali Gurans 🌺"),
+            Map.entry("live_holi", "Holi Colours 🎨"),
+            Map.entry("live_snow", "Jaado Snow ❄️"),
+            Map.entry("live_lake", "Phewa Sunset 🛶"),
+            Map.entry("live_flags", "Prayer Flags 🎏"),
+            Map.entry("live_kites", "Dashain Kites 🪁"),
+            Map.entry("live_fireflies", "Jun-kiri 🌿"));
 
     /** memberIds: people picked from the creator's contacts, added straight in (like a WhatsApp group). */
     public record GroupInput(String name, String description, String groupType, Boolean requireApproval, List<Long> memberIds) {}
@@ -109,6 +122,7 @@ public class GroupService {
             if (m.getStatus() == Membership.Status.DENIED || m.getStatus() == Membership.Status.REMOVED && !hasOutstanding(m.getGroupId(), userId)) continue;
             if (m.getStatus() == Membership.Status.LEFT && !hasOutstanding(m.getGroupId(), userId)) continue;
             Group g = access.group(m.getGroupId());
+            if (g.isSpaceChannel()) continue;
             Map<String, Object> v = summary(g, m);
             if (m.isActive()) {
                 Optional<ChatRead> read = chatReads.findByGroupIdAndUserId(g.getId(), userId);
@@ -142,8 +156,9 @@ public class GroupService {
         long n = 0;
         for (Membership m : memberships.findByUserId(userId)) {
             Long c = unread.get(m.getGroupId());
-            if (c == null || !m.isActive() || m.isMutedNow()) continue;
-            if (access.group(m.getGroupId()).getArchivedAt() != null) continue;
+            if (c == null || !m.isActive() || m.isMutedNow() || m.getArchivedByMeAt() != null) continue;
+            Group g = access.group(m.getGroupId());
+            if (g.getArchivedAt() != null || g.isSpaceChannel()) continue;
             n += c;
         }
         return n;
@@ -165,6 +180,7 @@ public class GroupService {
         v.put("currency", g.getCurrency());
         v.put("requireApproval", g.isRequireApproval());
         v.put("archived", g.getArchivedAt() != null);
+        v.put("archivedByMe", m.getArchivedByMeAt() != null);
         v.put("memberCount", memberships.findByGroupIdAndStatus(g.getId(), Membership.Status.ACTIVE).size());
         v.put("myRole", m.getRole());
         v.put("myStatus", m.getStatus());
@@ -195,7 +211,7 @@ public class GroupService {
             case EXPENSE -> "Bill · " + msg.getBody();
             case IMAGE -> "Photo";
             case SYSTEM -> chat.systemText(msg, viewerId);
-            default -> msg.getBody();
+            default -> msg.getPollId() != null && msg.getBody() != null ? msg.getBody().lines().findFirst().orElse("📊 Poll") : msg.getBody();
         };
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("text", who + text);
@@ -421,6 +437,14 @@ public class GroupService {
         if (in.requireApproval() != null) g.setRequireApproval(in.requireApproval());
         groups.save(g);
         return detail(userId, groupId);
+    }
+
+    /** Archive (or unarchive) a chat in my own list only. Nobody else sees a change. */
+    @Transactional
+    public void archiveForMe(Long userId, Long groupId, boolean archive) {
+        Membership m = access.requireActive(groupId, userId);
+        m.setArchivedByMeAt(archive ? Instant.now() : null);
+        memberships.save(m);
     }
 
     @Transactional

@@ -47,6 +47,9 @@ public class GroupController {
         return service.update(userId, id, in);
     }
 
+    @PostMapping("/groups/{id}/archive-for-me")
+    public void archiveForMe(@Auth Long userId, @PathVariable Long id, @RequestBody Flag f) { service.archiveForMe(userId, id, f.value()); }
+
     @PostMapping("/groups/{id}/archive")
     public void archive(@Auth Long userId, @PathVariable Long id, @RequestBody Flag f) { service.archive(userId, id, f.value()); }
 

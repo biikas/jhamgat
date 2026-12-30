@@ -29,6 +29,9 @@ import java.util.regex.Pattern;
 public class GifController {
     private static final Pattern NOTO = Pattern.compile("noto/[0-9a-f_]{2,48}");
     private static final Pattern TENOR = Pattern.compile("https://media\\.tenor\\.com/[A-Za-z0-9_\\-]{4,80}/[A-Za-z0-9_\\-.]{1,120}\\.gif");
+    /** Klipy and GIPHY media, as their APIs return it (animated GIF or WebP images only, never video). */
+    private static final Pattern KLIPY = Pattern.compile("https://static[0-9]?\\.klipy\\.(com|co)/[A-Za-z0-9_\\-./]{4,300}\\.(gif|webp)");
+    private static final Pattern GIPHY = Pattern.compile("https://(media[0-9]?|i)\\.giphy\\.com/[A-Za-z0-9_\\-./]{4,300}\\.(gif|webp)(\\?[A-Za-z0-9_\\-=&.]{0,200})?");
     private static final Duration CACHE = Duration.ofMinutes(15);
 
     private final String key;
@@ -37,13 +40,31 @@ public class GifController {
     private final Map<String, Object[]> cache = new ConcurrentHashMap<>();
     private final Map<Long, long[]> perUser = new ConcurrentHashMap<>();
 
-    public GifController(@Value("${app.gifs.tenor-key:}") String key) {
+    /** GIF search runs in each person's own app (Klipy requires requests to come from the user's client). */
+    private final String provider, clientKey, clientBase;
+
+    public GifController(@Value("${app.gifs.tenor-key:}") String key,
+                         @Value("${app.gifs.klipy-key:${KLIPY_API_KEY:}}") String klipyKey,
+                         @Value("${app.gifs.giphy-key:${GIPHY_API_KEY:}}") String giphyKey,
+                         @Value("${app.gifs.base:}") String base) {
         this.key = key == null ? "" : key.trim();
+        String k = klipyKey == null ? "" : klipyKey.trim(), g = giphyKey == null ? "" : giphyKey.trim();
+        this.provider = !k.isEmpty() ? "klipy" : !g.isEmpty() ? "giphy" : "";
+        this.clientKey = !k.isEmpty() ? k : g;
+        this.clientBase = base == null || base.isBlank() ? (provider.equals("klipy") ? "https://api.klipy.com" : "https://api.giphy.com") : base.trim();
     }
 
-    /** What a chat message may carry as a GIF: our library, or a Tenor media URL (nothing else is ever loaded). */
+    /** Which GIF service the apps should search, with its client key (a public, per-app key, like a Maps key). */
+    @GetMapping("/config")
+    public Map<String, Object> config(@Auth Long userId) {
+        if (provider.isEmpty()) return Map.of("provider", "");
+        return Map.of("provider", provider, "key", clientKey, "base", clientBase);
+    }
+
+    /** What a chat message may carry as a GIF: our library, or a Tenor, Klipy or GIPHY image URL (nothing else is ever loaded). */
     public static boolean valid(String gif) {
-        return gif.length() <= 512 && (NOTO.matcher(gif).matches() || TENOR.matcher(gif).matches());
+        return gif.length() <= 512 && !gif.contains("..") && (NOTO.matcher(gif).matches() || TENOR.matcher(gif).matches()
+                || KLIPY.matcher(gif).matches() || GIPHY.matcher(gif).matches());
     }
 
     @GetMapping("/search")

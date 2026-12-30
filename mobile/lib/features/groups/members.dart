@@ -68,8 +68,8 @@ class _MembersScreenState extends State<MembersScreen> {
             }),
           if (canManage && role != 'OWNER' && !(role == 'ADMIN' && !isOwner))
             ListTile(
-              leading: const Icon(Icons.person_remove_outlined, color: C.errInk),
-              title: const Text('Remove from group', style: TextStyle(color: C.errInk)),
+              leading: Icon(Icons.person_remove_outlined, color: C.errInk),
+              title: Text('Remove from group', style: TextStyle(color: C.errInk)),
               onTap: () async {
                 Navigator.pop(c);
                 if (await confirmDialog(context,
@@ -123,7 +123,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         Expanded(child: Text(r['user']['name'], style: T.body.copyWith(fontWeight: FontWeight.w600))),
                         TextButton(
                             onPressed: () => _do(() => apiOf(context).post('/api/groups/${widget.groupId}/requests/${r['user']['id']}/deny'), 'Request declined'),
-                            child: const Text('Decline', style: TextStyle(color: C.errInk))),
+                            child: Text('Decline', style: TextStyle(color: C.errInk))),
                         FilledButton(
                             style: FilledButton.styleFrom(minimumSize: const Size(80, 44)),
                             onPressed: () => _do(() => apiOf(context).post('/api/groups/${widget.groupId}/requests/${r['user']['id']}/approve'), '${firstName(r['user'])} joined'),

@@ -57,9 +57,16 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     }
     final away = _awaySince == null ? Duration.zero : DateTime.now().difference(_awaySince!);
     _awaySince = null;
+    // Only when this screen is the one on top. The "I've paid" screen above it opens the gallery and the
+    // cropper for proof; asking again from underneath it stacked a new "I've paid" screen each time (the loop).
+    final onTop = mounted && (ModalRoute.of(context)?.isCurrent ?? false);
+    if (!onTop) {
+      leftApp = false;
+      return;
+    }
     // Back from (probably) the banking app: ask neutrally. Opening another app is never proof of payment.
     // A short blip (notification shade, permission dialog) doesn't count.
-    if ((leftApp || away > const Duration(seconds: 3)) && !returnShown && mounted && ctx != null && available > 0) {
+    if ((leftApp || away > const Duration(seconds: 3)) && !returnShown && ctx != null && available > 0) {
       leftApp = false;
       _returnSheet();
     }
@@ -92,11 +99,11 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> _shareQr() async {
+  /// The payee's QR as an image file: a fresh, crisp render when we could read it, else their uploaded picture.
+  Future<(Uint8List, String)> _qrImage() async {
     final d = destination!;
     final payload = d['qrPayload'] as String?;
-    Uint8List data;
-    String name;
+    final safe = recipient.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
     if (payload != null && d['decodeStatus'] == 'DECODED') {
       final painter = QrPainter(data: payload, version: QrVersions.auto, gapless: true, eyeStyle: const QrEyeStyle(color: Colors.black), dataModuleStyle: const QrDataModuleStyle(color: Colors.black));
       final img = await painter.toImage(900);
@@ -107,15 +114,47 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
       canvas.drawImage(img, const Offset(100, 100), Paint());
       final out = await rec.endRecording().toImage(1100, 1100);
       final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
-      data = bytes!.buffer.asUint8List();
-      name = 'pay_${recipient}_qr.png';
-    } else {
-      final r = await api.dio.get<List<int>>('/api/files/${d['qrFileId']}', options: Options(responseType: ResponseType.bytes));
-      data = Uint8List.fromList(r.data!);
-      name = 'pay_${recipient}_qr.jpg';
+      return (bytes!.buffer.asUint8List(), 'Jhamgat_pay_${safe}_${d['providerLabel']}.png'.replaceAll(' ', '_'));
     }
-    leftApp = true;
-    await platform.shareBytes(data, name, mime: name.endsWith('.png') ? 'image/png' : 'image/jpeg', text: '${d['providerLabel']} · ${d['recipientName']}');
+    final r = await api.dio.get<List<int>>('/api/files/${d['qrFileId']}', options: Options(responseType: ResponseType.bytes));
+    return (Uint8List.fromList(r.data!), 'Jhamgat_pay_${safe}_${d['providerLabel']}.jpg'.replaceAll(' ', '_'));
+  }
+
+  bool savingQr = false;
+
+  /// QR images already saved from this screen, so a second tap doesn't fill the gallery with copies.
+  final _savedQrs = <String>{};
+
+  Future<void> _saveQr() async {
+    if (savingQr) return;
+    setState(() => savingQr = true);
+    try {
+      final (data, name) = await _qrImage();
+      if (_savedQrs.contains(name)) {
+        if (mounted) toast(context, 'Already in your gallery · open your bank app and scan it from photos');
+        return;
+      }
+      final ok = await platform.saveImageToGallery(data, name);
+      if (ok) _savedQrs.add(name);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      toast(context, ok ? (platform.isWeb ? 'QR downloaded' : 'Saved to your gallery · open your bank app and scan it from photos') : 'Allow access to Photos to save the QR');
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally {
+      if (mounted) setState(() => savingQr = false);
+    }
+  }
+
+  Future<void> _shareQr() async {
+    try {
+      final (data, name) = await _qrImage();
+      final d = destination!;
+      leftApp = true;
+      await platform.shareBytes(data, name, mime: name.endsWith('.png') ? 'image/png' : 'image/jpeg', text: '${d['providerLabel']} · ${d['recipientName']}');
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    }
   }
 
   void _copy(String text, String what) {
@@ -132,7 +171,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
           builder: (c, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
             Text('How to pay on this phone', style: T.t2),
             const Gap(12),
-            _how('1', 'Save or share the QR', 'Tap "Save or share QR" and save it to your photos. Many banking and wallet apps can scan a QR from your gallery: look for a gallery or image icon on their scan screen.'),
+            _how('1', 'Save or share the QR', 'Tap "Save to gallery". Many banking and wallet apps can scan a QR from your gallery: look for a gallery or image icon on their scan screen.'),
             _how('2', 'Or copy the account details', 'If ${ctx!['recipientFirstName']} added an account or wallet ID, copy it and paste it into a transfer in your banking app.'),
             _how('3', 'Or use another screen', 'Open this page on a friend\'s phone or a computer and scan it with your phone.'),
             _how('4', 'Come back and tap "I\'ve paid"', '${ctx!['recipientFirstName']} checks and confirms once the money arrives.'),
@@ -178,7 +217,8 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     returnShown = false;
     if (!mounted) return;
     if (choice == 'sent') {
-      _paid();
+      // They left with the QR on screen (shared it or opened their bank app), so they most likely scanned it.
+      _paid(method: destination?['qrFileId'] != null ? 'QR' : null);
     } else if (choice == 'unsure') {
       await showDialog(
         context: context,
@@ -193,9 +233,17 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _paid({String? method}) => context
-      .push('/expenses/${widget.expenseId}/report?amount=${amountPaisa ?? available}${method != null ? '&method=$method' : ''}', extra: destination)
-      .then((_) => _load());
+  Future<void> _paid({String? method}) async {
+    final claimId = await context.push<int>(
+        '/expenses/${widget.expenseId}/report?amount=${amountPaisa ?? available}${method != null ? '&method=$method' : ''}',
+        extra: destination);
+    if (!mounted) return;
+    if (claimId != null) {
+      context.pushReplacement('/claims/$claimId?reported=1');
+    } else {
+      _load();
+    }
+  }
 
   Future<void> _requestDetails() async {
     try {
@@ -322,7 +370,7 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
                   ),
                   child: Container(
                   padding: const EdgeInsets.all(16), // quiet zone
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                  decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20)),
                   child: decoded
                       ? QrImageView(data: payload, size: 210, backgroundColor: Colors.white, padding: EdgeInsets.zero)
                       : Image.network(api.fileUrl(d['qrFileId']), headers: api.authHeaders, width: 210, height: 210, fit: BoxFit.contain),
@@ -348,9 +396,12 @@ class _PayScreenState extends State<PayScreen> with WidgetsBindingObserver {
               Note(tone: Tone.wait, text: 'The QR shows the name "${d['decodedName']}".'),
           ]),
           const Gap(8),
-          Row(children: [
-            if (decoded || d['qrFileId'] != null) Expanded(child: Btn('Save or share QR', kind: BtnKind.secondary, icon: Icons.download, onPressed: _shareQr)),
-          ]),
+          if (decoded || d['qrFileId'] != null)
+            Row(children: [
+              Expanded(child: Btn(savingQr ? 'Saving…' : 'Save to gallery', kind: BtnKind.secondary, icon: Icons.download_rounded, onPressed: savingQr ? null : _saveQr)),
+              const SizedBox(width: 8),
+              Expanded(child: Btn('Share', kind: BtnKind.secondary, icon: Icons.ios_share_rounded, onPressed: _shareQr)),
+            ]),
         ]),
       ),
     ];

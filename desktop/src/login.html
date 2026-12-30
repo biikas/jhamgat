@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jhamgat</title>
+<style>
+:root { --bg:#eef1f6; --panel:#fff; --line:#e3e7ee; --text:#0f1b2d; --text2:#5b6676; --accent:#0b8f7a; --accent-ink:#076656; --err:#b42318; --hover:#f4f6fa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0b141a; --panel:#111b21; --line:#222d34; --text:#e9edef; --text2:#8696a0; --accent:#10b597; --accent-ink:#5be0c3; --err:#f97066; --hover:#202c33; }
+}
+* { box-sizing: border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+button, input { font:inherit; color:inherit; }
+.login { min-height:100%; padding:28px 20px 40px; background:linear-gradient(180deg,var(--accent) 0 210px,var(--bg) 210px); }
+.top { max-width:960px; margin:0 auto 22px; color:#fff; display:flex; align-items:center; gap:10px; }
+.top img { border-radius:12px; box-shadow:0 0 0 3px rgba(255,255,255,.9),0 6px 18px rgba(0,0,0,.18); }
+.top b { font-size:26px; letter-spacing:-.3px; }
+.tag { background:#fff; color:#076656; font-weight:800; font-size:12px; padding:3px 9px; border-radius:999px; }
+.card { max-width:960px; margin:0 auto; background:var(--panel); border-radius:18px; padding:36px 40px; box-shadow:0 10px 40px rgba(15,27,45,.12); }
+.tabs { display:flex; gap:6px; background:var(--hover); padding:4px; border-radius:999px; width:max-content; margin-bottom:28px; }
+.tabs button { border:0; background:none; padding:8px 18px; border-radius:999px; cursor:pointer; color:var(--text2); font-weight:600; }
+.tabs button[aria-selected="true"] { background:var(--panel); color:var(--text); box-shadow:0 1px 4px rgba(0,0,0,.12); }
+.pane { display:flex; gap:40px; flex-wrap:wrap; align-items:center; }
+.pane[hidden] { display:none; }
+.text { flex:1 1 340px; }
+h1 { font-size:25px; margin:0 0 18px; font-weight:500; }
+ol { padding-left:22px; line-height:2.1; font-size:16px; margin:0; }
+.note { margin-top:22px; padding:12px 14px; border-radius:12px; background:var(--hover); color:var(--text2); font-size:13.5px; }
+.qr-box { width:280px; height:280px; display:grid; place-items:center; margin:0 auto; }
+.qr { width:264px; height:264px; padding:8px; background:#fff; border-radius:12px; }
+.spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.reload { width:150px; height:150px; border:0; border-radius:50%; background:var(--accent); color:#fff; font-size:40px; display:grid; place-items:center; cursor:pointer; }
+.reload span { font-size:12px; max-width:110px; }
+form { flex:0 1 340px; display:grid; gap:12px; margin:0 auto; }
+label { font-size:13px; color:var(--text2); font-weight:600; }
+.field { display:flex; align-items:center; border:1.5px solid var(--line); border-radius:12px; background:var(--panel); }
+.field:focus-within { border-color:var(--accent); }
+.field span { padding:0 0 0 14px; color:var(--text2); }
+.field input { flex:1; min-width:0; border:0; outline:0; background:none; padding:13px 14px; font-size:17px; letter-spacing:.3px; }
+.code input { letter-spacing:8px; font-size:22px; text-align:center; }
+.primary { border:0; border-radius:999px; background:var(--accent); color:#fff; padding:12px 18px; font-weight:700; cursor:pointer; }
+.primary:disabled { opacity:.55; cursor:default; }
+.link { border:0; background:none; color:var(--accent-ink); cursor:pointer; padding:4px; font-weight:600; }
+.link:disabled { color:var(--text2); cursor:default; }
+.err { color:var(--err); font-size:13.5px; min-height:18px; margin:0; }
+.dev { color:#b54708; font-size:13px; }
+.foot { max-width:960px; margin:18px auto 0; text-align:center; color:var(--text2); font-size:13px; }
+.offline { max-width:960px; margin:0 auto 14px; background:#fef3f2; color:#b42318; border-radius:12px; padding:10px 14px; font-size:14px; }
+.offline[hidden] { display:none; }
+/* Windows: a slim bar the window can be dragged by; Windows draws its own buttons on the right. */
+.titlebar { display:none; }
+.win .titlebar { display:flex; align-items:center; gap:8px; position:fixed; inset:0 0 auto 0; height:34px; padding-left:12px; background:#103f3b; color:#fff; font-size:12px; font-weight:600; -webkit-app-region:drag; z-index:10; }
+.win .titlebar img { width:16px; height:16px; }
+.win body, body.win { padding-top:34px; }
+</style>
+</head>
+<body>
+<div class="titlebar"><img src="/jhamgat-icon.png" alt="">Jhamgat</div>
+<script>if (/Windows/.test(navigator.userAgent)) document.body.classList.add('win');</script>
+<main class="login">
+  <div class="top"><img src="/jhamgat-icon.png" alt="" width="48" height="48"><b>Jhamgat</b><span class="tag">Desktop</span></div>
+  <p class="offline" id="offline" hidden>Can’t reach Jhamgat. Check your internet connection; we’ll keep trying.</p>
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-qr" aria-selected="true" aria-controls="qr">Scan with phone</button>
+      <button role="tab" id="tab-phone" aria-selected="false" aria-controls="phone">Use phone number</button>
+    </div>
+
+    <div class="pane" id="qr" role="tabpanel">
+      <div class="text">
+        <h1>Use Jhamgat on your computer</h1>
+        <ol>
+          <li>Open <b>Jhamgat</b> on your phone</li>
+          <li>Go to <b>Chats</b>, tap <b>⋮</b> and choose <b>Linked devices</b></li>
+          <li>Tap <b>Link a device</b> and point your phone at this screen</li>
+        </ol>
+        <p class="note">🔒 Only scan a code you opened yourself, on a computer you trust. You can log this computer out any time from <b>Linked devices</b> on your phone.</p>
+      </div>
+      <div class="qr-box" id="qr-box" aria-live="polite"><div class="spinner"></div></div>
+    </div>
+
+    <div class="pane" id="phone" role="tabpanel" hidden>
+      <div class="text">
+        <h1>Sign in with your number</h1>
+        <p>Use the number you signed up with on the Jhamgat app. We’ll text you a 6-digit code.</p>
+        <p class="note">New to Jhamgat? Set it up on your phone first, then sign in here with the same number.</p>
+      </div>
+      <form id="phone-form" novalidate>
+        <label for="phone-input">Mobile number</label>
+        <div class="field"><span>+977</span><input id="phone-input" inputmode="tel" autocomplete="tel-national" maxlength="14" placeholder="98XXXXXXXX"></div>
+        <p class="err" id="phone-err"></p>
+        <button class="primary" id="send">Send code</button>
+      </form>
+      <form id="code-form" novalidate hidden>
+        <label for="code-input">Code sent to <span id="sent-to"></span></label>
+        <div class="field code"><input id="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+        <p class="dev" id="dev" hidden></p>
+        <p class="err" id="code-err"></p>
+        <button class="primary" id="verify">Sign in</button>
+        <div><button type="button" class="link" id="resend" disabled>Resend code</button> · <button type="button" class="link" id="change">Change number</button></div>
+      </form>
+    </div>
+  </section>
+  <p class="foot">Calls, money settings, linking devices and deleting your account stay on your phone.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+async function post(path, body) {
+  const r = await fetch('/bff/' + path, {
+    method: 'POST', cache: 'no-store',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000),
+  });
+  const data = await r.json().catch(() => ({}));
+  $('offline').hidden = r.status !== 502;
+  if (!r.ok) { const e = Error(data.message || 'Something went wrong. Try again.'); e.code = data.code; e.details = data.details; throw e; }
+  return data;
+}
+const done = () => location.replace('/chats');
+
+// ---- tabs ----
+let mode = 'qr';
+function show(next) {
+  mode = next;
+  for (const [tab, pane] of [['tab-qr', 'qr'], ['tab-phone', 'phone']]) {
+    $(tab).setAttribute('aria-selected', String(pane === next));
+    $(pane).hidden = pane !== next;
+  }
+  if (next === 'qr') startQr(); else { stopQr(); $('code-form').hidden ? $('phone-input').focus() : $('code-input').focus(); }
+}
+$('tab-qr').onclick = () => show('qr');
+$('tab-phone').onclick = () => show('phone');
+
+// ---- QR ----
+const box = $('qr-box');
+let run = 0;
+function stopQr() { run++; }
+function spinner() { const s = document.createElement('div'); s.className = 'spinner'; return s; }
+function retry(label) {
+  const b = document.createElement('button');
+  b.className = 'reload';
+  const c = document.createElement('span');
+  c.textContent = label;
+  b.append('↻', c);
+  b.onclick = startQr;
+  box.replaceChildren(b);
+}
+async function startQr() {
+  const mine = ++run;
+  box.replaceChildren(spinner());
+  try {
+    const { image, ttlSeconds } = await post('link/start');
+    if (mine !== run) return;
+    const until = Date.now() + ttlSeconds * 1000;
+    const img = new Image();
+    img.className = 'qr';
+    img.alt = 'QR code to link this computer';
+    img.src = image;
+    await img.decode();
+    if (mine !== run) return;
+    box.replaceChildren(img);
+    while (mine === run) {
+      await new Promise((r) => setTimeout(r, 2000));
+      if (mine !== run) return;
+      const res = await post('link/poll').catch(() => null);
+      if (mine !== run) return;
+      if (res?.status === 'LINKED') { box.replaceChildren(spinner()); return done(); }
+      if (res?.status === 'EXPIRED' || Date.now() >= until) return retry('Get a new code');
+    }
+  } catch (e) {
+    if (mine === run) retry(e.message && e.message.length < 60 ? e.message : 'Couldn’t load code. Try again');
+  }
+}
+
+// ---- phone number + code ----
+let phone = '', resendTimer;
+function digits(s) { return s.replace(/\D/g, ''); }
+function countdown(seconds) {
+  clearInterval(resendTimer);
+  let left = Math.max(0, seconds | 0);
+  const b = $('resend');
+  const tick = () => {
+    b.disabled = left > 0;
+    b.textContent = left > 0 ? `Resend code in ${left}s` : 'Resend code';
+    if (left-- <= 0) clearInterval(resendTimer);
+  };
+  tick();
+  resendTimer = setInterval(tick, 1000);
+}
+async function sendCode() {
+  $('phone-err').textContent = '';
+  const n = digits($('phone-input').value).replace(/^977/, '');
+  if (!/^9\d{9}$/.test(n)) { $('phone-err').textContent = 'Enter your 10-digit mobile number, like 98XXXXXXXX.'; return false; }
+  $('send').disabled = true;
+  try {
+    const r = await post('otp/request', { phone: n });
+    phone = n;
+    $('sent-to').textContent = '+977 ' + n;
+    $('phone-form').hidden = true;
+    $('code-form').hidden = false;
+    $('code-input').value = '';
+    $('code-err').textContent = '';
+    $('dev').hidden = !r.devCode;
+    $('dev').textContent = r.devCode ? 'Development server code: ' + r.devCode : '';
+    countdown(r.resendInSeconds || 60);
+    $('code-input').focus();
+    return true;
+  } catch (e) {
+    if (e.code === 'RESEND_COOLDOWN') {
+      // A code was sent to this number moments ago (maybe before the app was reopened): let them type it.
+      phone = n;
+      $('sent-to').textContent = '+977 ' + n;
+      $('dev').hidden = true;
+      $('code-err').textContent = '';
+      $('phone-form').hidden = true; $('code-form').hidden = false;
+      countdown(e.details?.retryAfterSeconds || 60);
+      $('code-input').focus();
+      return true;
+    }
+    $('phone-err').textContent = e.message;
+    return false;
+  } finally {
+    $('send').disabled = false;
+  }
+}
+$('phone-form').onsubmit = (e) => { e.preventDefault(); sendCode(); };
+$('code-input').oninput = () => {
+  const v = digits($('code-input').value).slice(0, 6);
+  $('code-input').value = v;
+  if (v.length === 6) $('code-form').requestSubmit();
+};
+$('code-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const code = digits($('code-input').value);
+  if (code.length !== 6) { $('code-err').textContent = 'Enter the 6-digit code.'; return; }
+  $('verify').disabled = true;
+  $('code-err').textContent = '';
+  try {
+    await post('otp/verify', { phone, code });
+    stopQr();
+    done();
+  } catch (err) {
+    $('code-err').textContent = err.message;
+    $('code-input').select();
+  } finally {
+    $('verify').disabled = false;
+  }
+};
+$('resend').onclick = async () => {
+  $('code-err').textContent = '';
+  try {
+    const r = await post('otp/request', { phone });
+    $('dev').hidden = !r.devCode;
+    $('dev').textContent = r.devCode ? 'Development server code: ' + r.devCode : '';
+    countdown(r.resendInSeconds || 60);
+  } catch (e) {
+    if (e.code === 'RESEND_COOLDOWN') countdown(e.details?.retryAfterSeconds || 60);
+    $('code-err').textContent = e.message;
+  }
+};
+$('change').onclick = () => {
+  clearInterval(resendTimer);
+  $('code-form').hidden = true;
+  $('phone-form').hidden = false;
+  $('phone-input').focus();
+};
+
+// If the network was down, keep the QR fresh once it's back.
+window.addEventListener('online', () => { if (mode === 'qr') startQr(); });
+startQr();
+</script>
+</body>
+</html>

@@ -34,6 +34,7 @@
       <a th:href="@{/admin/website}" th:classappend="${active == 'website'} ? 'on'">Website</a>
       <a th:href="@{/admin/inbox}" th:classappend="${active == 'inbox'} ? 'on'">Jhamgat inbox</a>
       <a th:href="@{/admin/business}" th:classappend="${active == 'business'} ? 'on'">Business requests</a>
+      <a th:href="@{/admin/extras}" th:classappend="${active == 'extras'} ? 'on'">Extras</a>
       <div class="sep">Problems</div>
       <a th:href="@{/admin/reports}" th:classappend="${active == 'reports'} ? 'on'">Reports
         <span class="count" th:if="${badgeReports != null and badgeReports > 0}" th:text="${badgeReports}">0</span></a>

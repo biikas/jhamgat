@@ -70,7 +70,7 @@ app:
     # the limits per person, changeable in setenv.sh without a new app.
     enabled: ${ASSISTANT_ENABLED:true}
     model: ${ASSISTANT_MODEL:claude-haiku-5-5}
-    daily-messages: ${ASSISTANT_DAILY_MESSAGES:10}
+    daily-messages: ${ASSISTANT_DAILY_MESSAGES:30}
     max-reminders: ${ASSISTANT_MAX_REMINDERS:10}
     max-memories: ${ASSISTANT_MAX_MEMORIES:30}
     history-turns: ${ASSISTANT_HISTORY_TURNS:12}

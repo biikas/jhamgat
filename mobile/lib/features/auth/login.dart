@@ -78,7 +78,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
           autofocus: true,
           keyboardType: TextInputType.phone,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(10)],
-          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: C.text),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: 1.2, color: C.text),
           decoration: authInput(
             hint: '98XXXXXXXX',
             error: error,
@@ -87,7 +87,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 const Text('🇳🇵', style: TextStyle(fontSize: 20)),
                 const SizedBox(width: 8),
-                const Text('+977', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.text)),
+                Text('+977', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.text)),
                 const SizedBox(width: 12),
                 Container(width: 1, height: 26, color: C.border),
               ]),
@@ -98,7 +98,7 @@ class _PhoneScreenState extends State<PhoneScreen> {
         ),
         const Gap(14),
         Row(children: [
-          const Icon(Icons.lock_outline_rounded, size: 16, color: C.text2),
+          Icon(Icons.lock_outline_rounded, size: 16, color: C.text2),
           const SizedBox(width: 8),
           Expanded(child: Text('Your number stays private. Friends find you only if they already have it.', style: T.cap.copyWith(fontSize: 13))),
         ]),

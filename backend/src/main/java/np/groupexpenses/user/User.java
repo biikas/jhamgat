@@ -21,6 +21,21 @@ public class User {
     private Instant deletedAt;
     /** Profile photo (stored_file with purpose AVATAR). Null = show initials. */
     private Long avatarFileId;
+    /** Profile status: short text and an emoji, shown on the profile until statusUntil (null: until changed). */
+    private String statusText;
+    private String statusEmoji;
+    private Instant statusUntil;
+
+    /** The status if there is one and it hasn't run out; null otherwise. */
+    public java.util.Map<String, Object> currentStatus() {
+        if ((statusText == null || statusText.isBlank()) && statusEmoji == null) return null;
+        if (statusUntil != null && statusUntil.isBefore(Instant.now())) return null;
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("text", statusText);
+        m.put("emoji", statusEmoji);
+        m.put("until", statusUntil);
+        return m;
+    }
     /** Set by an admin. A suspended account can't sign in and all its sessions are revoked. */
     private Instant suspendedAt;
     @Column(length = 500)
@@ -56,6 +71,16 @@ public class User {
     private java.time.LocalDate streakDate;
     @Column(length = 1000)
     private String ownedItems;
+    /** Jhamgat Premium: active until this moment (null = never had it). */
+    private Instant premiumUntil;
+    /** The Premium animated avatar effect this person picked (fire, thunder...); shown only while Premium. */
+    @Column(length = 16)
+    private String avatarAura;
+
+    public boolean isPremium() { return premiumUntil != null && premiumUntil.isAfter(Instant.now()) && getDeletedAt() == null; }
+
+    /** When this account tapped "Rate Jhamgat" (Google doesn't tell apps who has rated). */
+    private Instant ratedAt;
 
     public java.util.Set<String> owned() {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();

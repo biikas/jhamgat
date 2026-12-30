@@ -194,7 +194,7 @@ class _DefaultCard extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.star_rounded, size: 14, color: brand),
               const SizedBox(width: 3),
@@ -261,7 +261,7 @@ class _OtherTile extends StatelessWidget {
               ]),
             ),
             IconButton(tooltip: 'Make default', icon: const Icon(Icons.star_outline_rounded, color: C.wait), onPressed: onDefault),
-            AnimatedRotation(turns: open ? 0.5 : 0, duration: const Duration(milliseconds: 250), child: const Icon(Icons.expand_more_rounded, color: C.text2)),
+            AnimatedRotation(turns: open ? 0.5 : 0, duration: const Duration(milliseconds: 250), child: Icon(Icons.expand_more_rounded, color: C.text2)),
             const SizedBox(width: 6),
           ]),
           AnimatedSize(
@@ -281,7 +281,7 @@ class _OtherTile extends StatelessWidget {
                       Row(children: [
                         Expanded(child: Btn('Make default', kind: BtnKind.secondary, icon: Icons.star_rounded, onPressed: onDefault)),
                         IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit_outlined), onPressed: onEdit),
-                        IconButton(tooltip: 'Remove', icon: const Icon(Icons.delete_outline, color: C.errInk), onPressed: onRemove),
+                        IconButton(tooltip: 'Remove', icon: Icon(Icons.delete_outline, color: C.errInk), onPressed: onRemove),
                       ]),
                     ]),
                   ),
@@ -308,9 +308,9 @@ class _ProfileQr extends StatelessWidget {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: C.surface.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(18)),
         child: Row(children: [
-          const Icon(Icons.qr_code_2_rounded, color: C.text2),
+          Icon(Icons.qr_code_2_rounded, color: C.text2),
           const SizedBox(width: 10),
           Expanded(child: Text('No QR. Friends copy your account or wallet ID instead.', style: T.cap)),
         ]),
@@ -318,7 +318,7 @@ class _ProfileQr extends StatelessWidget {
     }
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(20)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         qr,
         if ((payload ?? '').startsWith('SAMPLE')) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Sample QR · not payable', style: T.cap)),
@@ -489,7 +489,7 @@ class _ReceivingFormScreenState extends State<ReceivingFormScreen> {
           if (decoding) const LinearProgressIndicator(),
           if (d != null) ...[
             if (d['status'] == 'DECODED' && d['payload'] != null)
-              Center(child: Container(color: Colors.white, padding: const EdgeInsets.all(12), child: QrImageView(data: d['payload'], size: 160)))
+              Center(child: Container(color: C.surface, padding: const EdgeInsets.all(12), child: QrImageView(data: d['payload'], size: 160)))
             else if (d['fileId'] != null)
               Center(child: Image.network(apiOf(context).fileUrl(d['fileId']), headers: apiOf(context).authHeaders, height: 160)),
             Note(

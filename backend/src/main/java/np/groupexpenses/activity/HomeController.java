@@ -19,7 +19,6 @@ import np.groupexpenses.user.UserLookup;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /**
@@ -47,7 +46,8 @@ public class HomeController {
     @GetMapping("/home")
     public Map<String, Object> home(@Auth Long userId) {
         List<Membership> mine = memberships.findByUserId(userId);
-        List<Long> activeGroups = mine.stream().filter(Membership::isActive).map(Membership::getGroupId).toList();
+        List<Long> activeGroups = mine.stream().filter(Membership::isActive).map(Membership::getGroupId)
+                .filter(id -> !access.group(id).isSpaceChannel()).toList();
         List<Long> allGroups = mine.stream().filter(m -> m.getStatus() != Membership.Status.DENIED && m.getStatus() != Membership.Status.PENDING)
                 .map(Membership::getGroupId).toList();
         var snap = money.load(allGroups);
@@ -65,11 +65,14 @@ public class HomeController {
         out.put("info", needs.info());
 
         List<Map<String, Object>> plans = new ArrayList<>();
-        Instant cutoff = Instant.now().minus(3, ChronoUnit.DAYS);
+        // Only plans whose date hasn't passed (Nepal time): an event stays all of its day, then leaves the Dashboard.
+        // Its bills still reach people through "Needs you".
+        Instant startOfToday = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kathmandu")).atStartOfDay(java.time.ZoneId.of("Asia/Kathmandu")).toInstant();
         for (Long gid : activeGroups) {
             for (Outing o : outings.findByGroupIdOrderByStartAtDesc(gid)) {
+                Instant ends = o.getEndAt() != null && o.getEndAt().isAfter(o.getStartAt()) ? o.getEndAt() : o.getStartAt();
                 boolean relevant = o.getStatus() != Outing.Status.ARCHIVED && o.getStatus() != Outing.Status.CANCELLED
-                        && (o.getStartAt().isAfter(cutoff) || o.getStatus() == Outing.Status.SETTLING);
+                        && !ends.isBefore(startOfToday);
                 if (relevant) plans.add(outingService.card(userId, o));
             }
         }
@@ -224,6 +227,7 @@ public class HomeController {
         Set<Long> seenPeople = new HashSet<>();
         for (Long gid : gids) {
             var g = access.group(gid);
+            if (g.isSpaceChannel()) continue;
             if (g.getName().toLowerCase().contains(needle)) groups.add(Map.of("id", gid, "name", g.getName(), "archived", g.getArchivedAt() != null));
             for (Outing o : outings.findByGroupIdOrderByStartAtDesc(gid)) {
                 if (o.getTitle().toLowerCase().contains(needle) || (o.getLocation() != null && o.getLocation().toLowerCase().contains(needle))) {

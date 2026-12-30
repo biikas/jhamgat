@@ -9,6 +9,7 @@ import 'api.dart';
 import 'frames.dart';
 import 'money.dart';
 import 'session.dart';
+import 'extras.dart';
 import 'theme.dart';
 
 Session sessionOf(BuildContext context) => context.read<Session>();
@@ -120,7 +121,7 @@ class MoneyText extends StatelessWidget {
 // ---------------------------------------------------------------- basics
 
 class Avatar extends StatelessWidget {
-  const Avatar(this.initials, {super.key, this.size = 36, this.label, this.photoId, this.official = false, this.frame});
+  const Avatar(this.initials, {super.key, this.size = 36, this.label, this.photoId, this.official = false, this.frame, this.aura});
   final String initials;
   final double size;
   final String? label;
@@ -134,12 +135,22 @@ class Avatar extends StatelessWidget {
   /// An avatar frame earned with game points ("frame-gold"), drawn round the photo.
   final String? frame;
 
+  /// An animated effect (fire, thunder, frost…) that everyone sees round this avatar.
+  final String? aura;
+
   static Avatar of(dynamic user, {double size = 36}) => Avatar((user?['initials'] ?? '?').toString(),
-      size: size, label: user?['name']?.toString(), photoId: (user?['avatarFileId'] as num?)?.toInt(), official: user?['official'] == true,
-      frame: user?['frame']?.toString());
+      size: size, label: (user?['name'] ?? user?['displayName'])?.toString(), photoId: (user?['avatarFileId'] as num?)?.toInt(), official: user?['official'] == true,
+      frame: user?['frame']?.toString(), aura: user?['aura']?.toString());
 
   @override
   Widget build(BuildContext context) {
+    if (aura != null && Extras.auras.contains(aura)) {
+      return AuraAvatar(
+        aura: aura!,
+        size: size,
+        child: Avatar(initials, size: size, label: label, photoId: photoId, official: official, frame: frame),
+      );
+    }
     if (frame != null && frameStyles.containsKey(frame)) {
       final inner = size - 2 * (frameBand(size) + 1.2);
       return Semantics(
@@ -229,7 +240,7 @@ class FaceStack extends StatelessWidget {
               width: size,
               height: size,
               alignment: Alignment.center,
-              decoration: const BoxDecoration(color: Color(0xFFEDEFF3), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: C.lt(0xFFEDEFF3), shape: BoxShape.circle),
               child: Text('+$more', style: TextStyle(fontSize: size * 0.36, fontWeight: FontWeight.w800, color: C.text2)),
             )),
           ),
@@ -395,7 +406,7 @@ class AppCard extends StatelessWidget {
     final card = Container(
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), boxShadow: S.card),
       child: Material(
-        color: color ?? Colors.white,
+        color: color ?? C.surface,
         borderRadius: BorderRadius.circular(20),
         clipBehavior: Clip.antiAlias,
         child: onTap == null ? content : InkWell(onTap: onTap, splashColor: (accent ?? C.accent).withValues(alpha: 0.08), child: content),
@@ -536,7 +547,7 @@ class Seg<V> extends StatelessWidget {
     final index = options.indexWhere((o) => o.$1 == value);
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: S.card),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(16), boxShadow: S.card),
       child: LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth / options.length;
         return Stack(children: [
@@ -569,7 +580,7 @@ class Seg<V> extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: AnimatedDefaultTextStyle(
                         duration: const Duration(milliseconds: 200),
-                        style: T.base.copyWith(fontSize: 14, fontWeight: FontWeight.w800, color: v == value ? Colors.white : C.text2),
+                        style: T.base.copyWith(fontSize: 14, fontWeight: FontWeight.w800, color: v == value ? (color.computeLuminance() > 0.5 ? const Color(0xFF111827) : Colors.white) : C.text2),
                         child: Text(label, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
                       ),
                     ),
@@ -612,7 +623,7 @@ class Pills<V> extends StatelessWidget {
                       height: 40,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
-                        color: v == value ? color : Colors.white,
+                        color: v == value ? color : C.surface,
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: v == value ? S.glow(color) : S.card,
                       ),
@@ -724,7 +735,7 @@ class Btn extends StatelessWidget {
       BtnKind.danger => OutlinedButton(
           onPressed: action,
           style: OutlinedButton.styleFrom(foregroundColor: C.errInk, backgroundColor: C.errBg, side: BorderSide.none),
-          child: busy ? const _Spin(C.errInk) : child),
+          child: busy ? _Spin(C.errInk) : child),
       BtnKind.text => TextButton(onPressed: action, child: busy ? const _Spin(C.accent) : child),
     };
     return Pressable(enabled: action != null, child: button);
@@ -747,8 +758,8 @@ class Footer extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: C.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           boxShadow: [BoxShadow(color: Color(0x14101828), blurRadius: 24, offset: Offset(0, -6))],
         ),
@@ -772,34 +783,40 @@ class EmptyState extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => AppCard(padding: const EdgeInsets.fromLTRB(20, 24, 20, 20), gap: 8, children: [
-        if (icon != null) Center(child: _Bob(child: _Blob(icon: icon!, color: color))),
-        if (icon != null) const SizedBox(height: 4),
-        Text(title, textAlign: TextAlign.center, style: T.t2),
-        if (body != null) Text(body!, textAlign: TextAlign.center, style: T.cap),
-        if (actionLabel != null) ...[const SizedBox(height: 6), Btn(actionLabel!, onPressed: onAction, color: color)],
-      ]);
-}
-
-/// Big soft circle with an icon, for empty states.
-class _Blob extends StatelessWidget {
-  const _Blob({required this.icon, required this.color});
-  final IconData icon;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 84,
-        height: 84,
-        child: Stack(alignment: Alignment.center, children: [
-          Container(decoration: BoxDecoration(shape: BoxShape.circle, color: C.tint(color, 0.12))),
-          Positioned(right: 4, top: 6, child: Container(width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, color: C.tint(color, 0.35)))),
-          Positioned(left: 8, bottom: 8, child: Container(width: 9, height: 9, decoration: BoxDecoration(shape: BoxShape.circle, color: C.tint(color, 0.5)))),
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: color, boxShadow: S.glow(color)),
-            child: Icon(icon, size: 28, color: Colors.white),
-          ),
+  Widget build(BuildContext context) => Padding(
+        // Quiet: no card, no glow. A soft icon, a plain sentence, one clear action.
+        padding: const EdgeInsets.fromLTRB(24, 36, 24, 20),
+        child: Column(children: [
+          if (icon != null) ...[
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: C.tint(color, 0.10), borderRadius: BorderRadius.circular(18)),
+              child: Icon(icon, size: 26, color: Color.lerp(color, Colors.black, 0.15)),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Text(title, textAlign: TextAlign.center, style: T.t2.copyWith(fontSize: 18)),
+          if (body != null) ...[
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Text(body!, textAlign: TextAlign.center, style: T.cap.copyWith(fontSize: 14, height: 1.45)),
+            ),
+          ],
+          if (actionLabel != null) ...[
+            const SizedBox(height: 18),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: C.text,
+                foregroundColor: C.onText,
+                minimumSize: const Size(180, 48),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: onAction,
+              child: Text(actionLabel!, style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
         ]),
       );
 }
@@ -886,7 +903,7 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
                   padding: const EdgeInsets.only(bottom: 12),
                   child: AppCard(children: [
                     Row(children: [
-                      Container(width: 42, height: 42, decoration: const BoxDecoration(color: C.neutralBg, shape: BoxShape.circle)),
+                      Container(width: 42, height: 42, decoration: BoxDecoration(color: C.neutralBg, shape: BoxShape.circle)),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

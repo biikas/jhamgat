@@ -64,8 +64,8 @@ class _PostScreenState extends State<PostScreen> {
           children: [
             if (c['canDelete'] == true)
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: C.errInk),
-                title: const Text('Delete comment', style: TextStyle(color: C.errInk)),
+                leading: Icon(Icons.delete_outline, color: C.errInk),
+                title: Text('Delete comment', style: TextStyle(color: C.errInk)),
                 onTap: () => Navigator.pop(s, 'delete'),
               ),
             if (c['mine'] != true)
@@ -135,7 +135,7 @@ class _PostScreenState extends State<PostScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: C.surface,
                       borderRadius: const BorderRadius.only(
                         topRight: Radius.circular(16),
                         bottomLeft: Radius.circular(16),
@@ -162,7 +162,7 @@ class _PostScreenState extends State<PostScreen> {
                             Text(fmtAgo(c['createdAt']), style: T.cap.copyWith(fontSize: 11.5)),
                             InkWell(
                               onTap: () => _commentMenu(c),
-                              child: const Padding(
+                              child: Padding(
                                 padding: EdgeInsets.all(4),
                                 child: Icon(Icons.more_vert, size: 16, color: C.text2),
                               ),
@@ -239,7 +239,7 @@ class _PostScreenState extends State<PostScreen> {
                               padding: const EdgeInsets.only(bottom: 4, left: 4),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.reply, size: 16, color: C.text2),
+                                  Icon(Icons.reply, size: 16, color: C.text2),
                                   const SizedBox(width: 6),
                                   Expanded(
                                     child: Text(
@@ -251,7 +251,7 @@ class _PostScreenState extends State<PostScreen> {
                                   ),
                                   InkWell(
                                     onTap: () => setState(() => replyTo = null),
-                                    child: const Padding(
+                                    child: Padding(
                                       padding: EdgeInsets.all(4),
                                       child: Icon(Icons.close, size: 18, color: C.text2),
                                     ),

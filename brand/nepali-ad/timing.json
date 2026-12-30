@@ -1,0 +1,128 @@
+[
+ {
+  "i": 0,
+  "scene": "hook",
+  "who": "riya",
+  "file": "vo/00_riya.mp3",
+  "start": 0.5,
+  "dur": 3.44,
+  "text": "[excited] ओहो, बिल आयो! अब हिसाब कसले गर्ने?"
+ },
+ {
+  "i": 1,
+  "scene": "hook",
+  "who": "aashish",
+  "file": "vo/01_aashish.mp3",
+  "start": 4.14,
+  "dur": 4.72,
+  "text": "[laughs] म त होइन है! गएको पटकको पैसा अझै आएको छैन।"
+ },
+ {
+  "i": 2,
+  "scene": "turn",
+  "who": "narr",
+  "file": "vo/02_narr.mp3",
+  "start": 9.46,
+  "dur": 2.32,
+  "text": "हिसाबको टेन्सन? अब छैन।"
+ },
+ {
+  "i": 3,
+  "scene": "scan",
+  "who": "riya",
+  "file": "vo/03_riya.mp3",
+  "start": 12.18,
+  "dur": 4.16,
+  "text": "बिलको फोटो खिचें — झमगटले आफैं सबैलाई बाँडिदियो!"
+ },
+ {
+  "i": 4,
+  "scene": "balances",
+  "who": "aashish",
+  "file": "vo/04_aashish.mp3",
+  "start": 16.74,
+  "dur": 4.56,
+  "text": "कसले कति तिर्यो, कसको कति बाँकी — सबै एकै ठाउँमा।"
+ },
+ {
+  "i": 5,
+  "scene": "qr",
+  "who": "riya",
+  "file": "vo/05_riya.mp3",
+  "start": 21.7,
+  "dur": 4.24,
+  "text": "साथीको क्यूआर पनि यहीँ — स्क्यान, तिर्‍यो, सकियो!"
+ },
+ {
+  "i": 6,
+  "scene": "chat",
+  "who": "narr",
+  "file": "vo/06_narr.mp3",
+  "start": 26.34,
+  "dur": 3.76,
+  "text": "साथीहरूसँग च्याट, अनि च्याटमै बिजुली चम्काउनुस्!"
+ },
+ {
+  "i": 7,
+  "scene": "games",
+  "who": "narr",
+  "file": "vo/07_narr.mp3",
+  "start": 30.5,
+  "dur": 3.52,
+  "text": "लुडो, चेस, कलब्रेक — सँगै खेल्नुस्।"
+ },
+ {
+  "i": 8,
+  "scene": "explore",
+  "who": "narr",
+  "file": "vo/08_narr.mp3",
+  "start": 34.42,
+  "dur": 2.8,
+  "text": "घुम्न कहाँ जाने? एक्सप्लोरलाई सोध्नुस्।"
+ },
+ {
+  "i": 9,
+  "scene": "buddy",
+  "who": "narr",
+  "file": "vo/09_narr.mp3",
+  "start": 37.62,
+  "dur": 3.84,
+  "text": "आफ्नै थ्रीडी बडी, नेपाली पात्रो, अझै धेरै।"
+ },
+ {
+  "i": 10,
+  "scene": "friends",
+  "who": "aashish",
+  "file": "vo/10_aashish.mp3",
+  "start": 41.86,
+  "dur": 2.48,
+  "text": "हिसाब पनि क्लियर, साथी पनि क्लियर!"
+ },
+ {
+  "i": 11,
+  "scene": "friends",
+  "who": "riya",
+  "file": "vo/11_riya.mp3",
+  "start": 44.54,
+  "dur": 3.2,
+  "text": "[laughs] अब अर्को झमगट कहिले?"
+ },
+ {
+  "i": 12,
+  "scene": "end",
+  "who": "narr",
+  "file": "vo/12_narr.mp3",
+  "start": 48.54,
+  "dur": 5.84,
+  "text": "साथीहरूको हरेक कुरा, एउटै एपमा। झमगट — च्याट, हिसाब र खेल।"
+ },
+ {
+  "i": 13,
+  "scene": "end",
+  "who": "narr",
+  "file": "vo/13_narr.mp3",
+  "start": 54.58,
+  "dur": 3.76,
+  "text": "गुगल प्लेस्टोरबाट अहिले नै डाउनलोड गर्नुहोस् — निःशुल्क!"
+ }
+]

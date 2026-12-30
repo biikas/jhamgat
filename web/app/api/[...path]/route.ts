@@ -40,7 +40,7 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     if (v) out.set(k, v);
   }
   // Photos may be cached by this browser only; everything else is never stored.
-  out.set('Cache-Control', path[0] === 'files' && r.ok ? 'private, max-age=3600' : 'no-store');
+  out.set('Cache-Control', path[0] === 'files' && r.ok && !r.headers.get('cache-control')?.includes('no-store') ? 'private, max-age=3600' : 'no-store');
   const res = new NextResponse(r.body, { status: r.status, headers: out });
   if (r.status === 401) clearSession(res);
   return res;

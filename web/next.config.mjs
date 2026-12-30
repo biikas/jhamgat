@@ -14,9 +14,9 @@ const csp = [
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://media.tenor.com",
+  "img-src 'self' data: blob: https://media.tenor.com https://static.klipy.com https://static1.klipy.com https://static2.klipy.com https://static.klipy.co https://media.giphy.com https://media0.giphy.com https://media1.giphy.com https://media2.giphy.com https://media3.giphy.com https://media4.giphy.com https://i.giphy.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "connect-src 'self' https://fonts.gstatic.com https://fonts.googleapis.com",
+  "connect-src 'self' https://fonts.gstatic.com https://fonts.googleapis.com https://api.klipy.com https://api.giphy.com",
   "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -32,9 +32,13 @@ export default {
   // The phone app compiled for the web lives in public/app; the API's legal pages show at the same paths as on jhamgat.com.
   async rewrites() {
     const api = process.env.JHAMGAT_API_ORIGIN || 'http://127.0.0.1:7788';
+    const launch = appVersion && fs.existsSync('public/launch.html')
+      ? '/launch.html' : appVersion ? `/app/${appVersion}/index.html` : '/app/index.html';
     return [
-      { source: '/app', destination: appVersion ? `/app/${appVersion}/index.html` : '/app/index.html' },
-      { source: '/app/', destination: appVersion ? `/app/${appVersion}/index.html` : '/app/index.html' },
+      { source: '/startup/app/:version(\\d{10,})/:file+/asset', destination: '/app/:version/:file+' },
+      { source: '/animation/:code([0-9a-f_]{2,48})', destination: '/jhamgat-media/gifs/noto/a/:code.webp' },
+      { source: '/app', destination: launch },
+      { source: '/app/', destination: launch },
       ...['privacy', 'terms', 'delete-account', 'legal/:path*'].map((p) => ({ source: `/${p}`, destination: `${api}/${p}` })),
     ];
   },
@@ -47,7 +51,8 @@ export default {
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'no-referrer' },
         { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+        // Calls: microphone, camera and screen sharing for Jhamgat's own pages only.
+        { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()' },
         { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
         { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       ],
@@ -58,6 +63,12 @@ export default {
         { key: 'Cache-Control', value: 'no-store' },
         // Cross-origin isolation lets Flutter's fast WebAssembly renderer use threads.
         { key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' },
+      ],
+    }, {
+      source: '/startup/app/:version(\\d{10,})/:file+/asset',
+      headers: [
+        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
       ],
     }, {
       // ...while each release's files live under their own version path and never change: cache them for a year

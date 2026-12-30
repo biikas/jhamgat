@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_ask">Ask Jhamgat</string>
+    <string name="shortcut_bill">Add a bill</string>
+    <string name="shortcut_spend">Log a spend</string>
+</resources>

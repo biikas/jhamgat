@@ -242,7 +242,7 @@ class RecordsViewState extends State<RecordsView> {
             child: Container(
               padding: const EdgeInsets.fromLTRB(3, 4, 3, 2),
               decoration: BoxDecoration(
-                color: isToday ? const Color(0xFFEFF2FF) : null,
+                color: isToday ? C.lt(0xFFEFF2FF) : null,
                 borderRadius: BorderRadius.circular(10),
                 border: isToday ? Border.all(color: MC.brand, width: 1.4) : null,
               ),

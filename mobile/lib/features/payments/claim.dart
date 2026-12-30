@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api.dart';
+import '../../core/review_prompt.dart';
 import '../../core/formats.dart';
 import '../../core/money.dart';
 import '../../core/photo_viewer.dart';
@@ -31,6 +32,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
     setState(() => busy = true);
     try {
       final r = await api.post('/api/claims/${widget.claimId}/$path', body ?? {});
+      if (path == 'confirm') ReviewPrompt.happyMoment();
       if (!mounted) return;
       sessionOf(context).refreshBadges();
       if (r is Map && r['id'] != widget.claimId) {
@@ -106,7 +108,7 @@ class _ClaimScreenState extends State<ClaimScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.circle, size: 8, color: C.text2),
+                Icon(Icons.circle, size: 8, color: C.text2),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -263,7 +265,11 @@ class _ClaimScreenState extends State<ClaimScreen> {
       }));
     }
     if (c['status'] == 'AWAITING_CONFIRMATION') {
-      buttons.add(Btn('Back to ${c['expense']['title']}', onPressed: () => context.pushReplacement('/expenses/${c['expense']['id']}')));
+      // Just reported: go back to where they started (the bill, a chat, Money). Opened later from a
+      // notification or list: open the bill in place of this screen.
+      buttons.add(widget.justReported && context.canPop()
+          ? Btn('Done', onPressed: () => context.pop())
+          : Btn('Back to ${c['expense']['title']}', onPressed: () => context.pushReplacement('/expenses/${c['expense']['id']}')));
     }
     if (a.contains('WITHDRAW')) {
       buttons.add(Btn('I didn\'t send this: cancel it', kind: BtnKind.text, onPressed: () async {

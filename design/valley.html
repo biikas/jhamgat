@@ -1,0 +1,83 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Jhamgat · Valley</title>
+<style>
+@font-face{font-family:F;src:url(../mobile/assets/fonts/Figtree-Medium.ttf)}
+@font-face{font-family:F;font-weight:700;src:url(../mobile/assets/fonts/Figtree-Bold.ttf)}
+@font-face{font-family:F;font-weight:800;src:url(../mobile/assets/fonts/Figtree-ExtraBold.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#e8e6df;color:#192d29;font:15px F;--green:#006951;--line:#e7eae5;--mute:#607069}
+main,header,footer{max-width:1160px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:24px;padding:0 18px}header{padding-block:26px}header b{font-size:26px;letter-spacing:-1px;display:flex;align-items:center;gap:10px}header img{width:36px;border-radius:11px}header span{font-size:14px;color:var(--mute);letter-spacing:0}footer{padding-block:22px;color:#465751}
+button,input{font:inherit;color:inherit;border:0;background:none;padding:0;text-align:inherit}button{cursor:pointer}button:hover{opacity:.76}button:active{transform:scale(.98)}
+article{flex:1;min-width:0;height:720px;background:#fffefa;border-radius:32px;box-shadow:0 16px 32px #29342510,0 0 0 1px #192d2912;position:relative;overflow:hidden;display:flex;flex-direction:column}
+section{padding:0 20px 18px;overflow:auto;scrollbar-width:none;flex:1}
+.bar,.row,nav,.line,.tabs{display:flex;align-items:center;gap:12px}.bar{padding:21px 20px 14px;gap:14px}.bar button{display:grid;place-items:center;min-height:38px}
+svg{width:22px;height:22px;flex:none}.ava{width:47px;height:47px;border-radius:50%;object-fit:cover;background:#f1ede3}.bar img{width:34px;height:34px}
+h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:-1px;font-weight:800;flex:1}h2{font-size:19px;letter-spacing:-.5px;margin:22px 0 8px}p,small{color:var(--mute);line-height:1.45}small{font-size:12px}p{font-size:14px;margin-top:4px}
+nav{padding:13px 9px 17px;border-top:1px solid var(--line);gap:0}nav button{flex:1;font-size:12px;display:grid;justify-items:center;gap:5px;color:var(--mute);position:relative}nav .on,.on{color:var(--green);font-weight:bold}.on:before{content:'';position:absolute;top:-14px;width:34px;height:3px;background:var(--green)}
+.row{width:100%;padding:13px 0;border-bottom:1px solid var(--line);line-height:1.35}.grow{flex:1;min-width:0}.row p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.primary,.soft,.plus{background:var(--green);color:white;border-radius:13px;display:flex;justify-content:center;align-items:center;gap:7px;font-weight:700;padding:14px;width:100%}.plus{border-radius:50%;width:38px;padding:0}.soft{color:var(--green);background:#e3f2e9}.line{justify-content:space-between}.tabs{gap:20px;border-bottom:1px solid var(--line);margin:6px 0 9px}.tabs button{padding:12px 0;color:var(--mute);font-size:14px}.tabs .sel{color:var(--green);border-bottom:2px solid;font-weight:bold}
+input{width:100%;background:#f0f1ec;border-radius:12px;padding:13px 15px}
+.cover{display:block;width:100%;height:255px;border-radius:18px;object-fit:cover;margin:15px 0}.hero{position:relative;display:block;width:100%;color:white}.hero .cover{margin:0}.hero{margin:15px 0}.hero div{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:end;padding:18px;background:linear-gradient(transparent 30%,#091f24cc);border-radius:18px}.hero b{font-size:28px;letter-spacing:-1px;margin:4px 0}
+.tag{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;font-weight:bold}.ticket{background:#f7ebd2;padding:17px;border-radius:13px;margin:12px 0 20px;color:#573e21;width:100%}.ticket h2{margin:7px 0}.tear{border-top:1px dashed #bda780;margin-top:14px;padding-top:13px}.bubble{max-width:83%;background:#f0f1ec;padding:12px 15px;border-radius:17px 17px 17px 4px;margin:12px 0;line-height:1.4}.mine{background:#d8f2e6;margin-left:auto;border-radius:17px 17px 4px 17px}.bubble b{font-size:13px;color:var(--green)}.big{font-size:38px;letter-spacing:-1.5px;font-weight:800;margin:6px 0 18px}.veil{position:absolute;inset:0;background:#09262155;display:flex;align-items:end}.sheet{background:#fffefa;border-radius:26px 26px 0 0;width:100%;padding:14px 22px 26px}.sheet h2{margin:8px 0}.sheet .row{padding:17px 0}.sheet svg{color:var(--green)}
+@media(max-width:990px){main{flex-wrap:wrap;justify-content:center}article{flex:none;width:min(100%,365px)}header,footer{flex-wrap:wrap;gap:12px}}
+</style>
+<header><b><img src="../mobile/assets/brand/app_icon.png">Jhamgat <span> / &nbsp; Valley concept</span></b><button onclick="reset()">Reset preview ↺</button></header>
+<main><article></article><article></article><article></article></main>
+<footer>Try the tabs, the + menu in Chats, or the pinned plan. Each preview works independently. Sample data only.</footer>
+<script>
+const paths={
+Explore:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M16 8l-2 6-6 2 2-6z',
+Chats:'M21 11a9 9 0 0 1-13 8l-6 2 2-6A9 9 0 1 1 21 11 M8 10h8M8 14h5',
+Community:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21a8 7 0 0 1 16 0M18 5q6 3 0 7M20 15q3 1 3 5',
+Money:'M20 8V5H5a2 2 0 0 0 0 4h16v12H5q-2 0-2-2V7M21 13h-6v4h6',
+Activity:'M4 17q2-3 2-8a6 6 0 0 1 12 0q0 5 2 8zM10 21h4',
+Add:'M12 4v16M4 12h16',Back:'M20 12H4m7-7-7 7 7 7',More:'M5 12h.2m6.8 0h.2m6.8 0h.2',Next:'M9 5l7 7-7 7',Plan:'M3 5h18v16H3zM7 3v4M17 3v4M3 10h18',Join:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14v3h3v4m4-7v7'}
+const tabs=Object.keys(paths).slice(0,4),icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k=='More'?4:1.9)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>',
+av=k=>'<img alt="" class=ava src="../site/public/avatars/'+k+'.webp">',
+btn=(to,label,cl='')=>'<button class="'+cl+'" data-to="'+to+'">'+label+'</button>',
+row=(to,img,title,desc,end=icon('Next'))=>btn(to,(paths[img]?icon(img):av(img))+'<div class=grow><b>'+title+'</b><p>'+desc+'</p></div>'+end,'row'),
+photo=(k='pokhara')=>'<img class=cover alt="Pokhara" src="../site/public/explore/'+k+'.webp">',
+action=(to,t)=>btn(to,t,'primary'),
+plan=btn('Plan','<span class=tag>Saturday &nbsp; / &nbsp; 7:00 am</span><h2>Phewa Lake walk</h2>Meet at Hallan Chowk<div class="line tear"><b>4 going · 1 undecided</b>View plan →</div>','ticket'),
+people=[['chiya','Chiya gang','Asha: Sunrise at the lake?','9:41'],['teej-didi','Riya Shrestha','Sent my share for dinner','9:26'],['red-panda','Saturday hikes','Milan shared a place','8:50'],['student','Asha Rai','Ma pani aauchhu!','Fri'],['momo','Momo club','Bikash: Same place next week?','Thu'],['dhaka-topi-dai','Milan Thapa','See you there','Wed']],
+filters=(names,active)=>'<div class=tabs>'+names.map(n=>btn(n,n,n==active?'sel':'')).join('')+'</div>',
+money=row('Review','teej-didi','Riya Shrestha','Reported · Dinner','<b>Rs 800</b>'),
+place=btn('Place',photo()+'<div><span class=tag>Pokhara &nbsp; / &nbsp; Lakeside</span><b>Phewa Lake</b>Morning walk · Free entry</div>','hero')
+function show(a,k){
+let top=tabs.includes(k),title=k,body='',extra='',bottom=''
+if(['Chats','Groups','Calls'].includes(k)){
+title='Chats';top=true;extra=btn('+',''+icon('Add'),'plus')
+body='<input placeholder="Search conversations" aria-label="Search conversations">'+filters(['Chats','Groups','Calls'],k)+(k=='Calls'?row('Asha Rai','student','Asha Rai','Incoming · Friday'):people.filter((p,i)=>k=='Chats'||i%2==0).map(([img,n,d,time],i)=>row(n,img,n,d,'<small>'+time+(i==0?'<br><b style="float:right;color:#006951">2 new</b>':'')+'</small>')).join(''))+'<p hidden>No matches</p>'
+}else if(k=='Explore')body='<p>Pokhara, Nepal</p>'+place+'<h2>Ideas for Saturday</h2>'+row('Tea','chiya','Chiya after the walk','Lakeside · 15 min')+row('Hike','trekker','Catch the first light','Sarangkot · Half day')+row('Saved','Explore','Saved places','Your shortlist')
+else if(k=='Community')body=row('Asha Rai','student','Asha Rai','Saturday hikes · 28 min','')+photo('machhapuchhre-1200')+'<h2>Worth the 5 am alarm.</h2><p>Machhapuchhre from Sarangkot. Who’s coming next Saturday?</p><br>'+action('Hike','See hike details')+row('Saturday hikes','red-panda','Saturday hikes','3 replies')
+else if(k=='Money')body='<br><span class=tag>Still owed to you</span><div class=big>Rs 1,300</div><p>Includes Rs 800 awaiting your confirmation.</p><h2>Needs review</h2>'+money+'<h2>Outstanding</h2>'+row('Dinner','dhaka-topi-dai','Milan Thapa','Dinner · Rs 300 received','<b>Rs 500</b>')+'<h2>Personal</h2>'+row('Accounts','Money','Accounts','Balances and transactions')+row('Report','Plan','Spending report','This month')+'<br>'+action('Bill','Add a bill')
+else if(people.some(p=>p[1]==k)){
+let p=people.find(p=>p[1]==k);extra=btn('Options',icon('More'));body=k=='Chiya gang'?plan+'<center><small>Today · 9:38</small></center><div class=bubble><b>Milan</b><br>Where should we meet?</div><div class="bubble mine">Hallan Chowk at seven. I’ll bring chiya.</div><div class=bubble><b>Asha</b><br>Sunrise at the lake?</div>':'<div class=bubble>'+p[2]+'</div>';bottom='<div class=bar>'+btn('Attach',icon('Add'))+'<input placeholder="Message" aria-label="Message"></div>'
+}
+else if(k=='Plan')body=photo()+'<h2>Phewa Lake walk</h2><p>Saturday · 7:00 am · Hallan Chowk</p>'+row('Chiya gang','chiya','Chiya gang','4 going · 1 undecided')+'<br>'+action('Bill','Add a shared bill')+'<br>'+btn('Chiya gang','Open conversation','soft')
+else if(k=='Bill'){title='Add a bill';body='<p>Chiya gang · Phewa Lake walk</p><h2>What was it for?</h2><input value="Breakfast"><h2>Total in rupees</h2><input type=number min=0 value=1200><h2>Split equally</h2>'+['You','Asha','Riya','Milan'].map(n=>'<div class="row line">'+n+'<b class=share>Rs 300</b></div>').join('')+'<br>'+action('Summary','Review split')}
+else if(k=='Review')body='<h2>Riya reported a payment</h2><div class=big>Rs 800</div><p>Dinner · Chiya gang</p><div class=ticket>Check your own account before confirming receipt. Jhamgat only records the payment.</div>'+action('Dinner','View original bill')
+else if(k=='Dinner')body='<h2>Dinner · Rs 3,200</h2><p>Paid by you · 4 equal shares</p>'+money+row('Milan Thapa','dhaka-topi-dai','Milan','Rs 500 left','Rs 300 paid')+row('Asha Rai','student','Asha','Settled','Rs 800 paid')
+else if(k=='Activity')body=money+row('Plan','chiya','Asha joined the walk','Saturday · Phewa Lake')
+else if(k=='Profile')body=row('Settings','student','Bikash Shah','Edit profile')+['Receiving accounts','Notifications','Privacy','Linked devices','Offline changes','Help'].map(n=>row(n,'Next',n,'','')).join('')
+else if(['Place','Hike','Tea','Saved'].includes(k))body=k=='Saved'?place:photo(k=='Hike'?'machhapuchhre-1200':'pokhara')+'<h2>'+({Hike:'Sarangkot sunrise',Tea:'Chiya at Lakeside',Place:'Phewa Lake'})[k]+'</h2><p>Pokhara · Saturday ideas</p><br>'+action('Share','Suggest in a chat')
+else if(k=='Plan an outing'){title='Plan an outing';body='<h2>Where?</h2><input value="Phewa Lake"><h2>When?</h2><input value="Saturday at 7:00 am"><h2>Who?</h2>'+row('Chiya gang','chiya','Chiya gang','5 members')+'<br><p>Draft preview only</p>'}
+else return sheet(a,k)
+a.innerHTML='<div class=bar>'+btn(top?'Profile':'Back',top?av('student'):icon('Back'))+'<h1>'+title+'</h1>'+(top?btn('Activity',icon('Activity')):'')+extra+'</div><section>'+body+'</section>'+bottom+(top?'<nav>'+tabs.map(t=>btn(t,icon(t)+t,t==title?'on':'')).join('')+'</nav>':'')
+}
+function sheet(a,k){
+let choices={'+':[['Chats','New chat'],['Community','New group'],['Join','Join by code'],['Plan','Plan an outing']],Options:[['Plan','Plan'],['Dinner','Bills'],['Community','Members'],['Chats','Games']],Attach:[['Plan','Plan'],['Money','Bill'],['Explore','Place']],Share:[['chiya','Chiya gang'],['red-panda','Saturday hikes']]}
+let content=choices[k]?.map(([i,n])=>row(n,i,n,'')).join('')||'<p>This is where the '+k.toLowerCase()+' flow would open.</p>'
+if(k=='Summary'){content='<p></p>'+Array.from(a.querySelectorAll('.row'),r=>r.outerHTML).join('')+'<br>4 people · Preview only'}
+a.insertAdjacentHTML('beforeend','<div class=veil><div class=sheet><div class=line><h2>'+({'+':'Start something',Summary:'Review split'}[k]||k)+'</h2>'+btn('Close','Close')+'</div>'+content+'</div></div>')
+if(k=='Summary')a.querySelector('.sheet p').textContent=a.querySelector('input').value
+}
+function reset(){document.querySelectorAll('article').forEach((a,i)=>{a.stack=[['Explore','Chats','Chiya gang'][i]];show(a,a.stack[0])})}
+document.onclick=e=>{let b=e.target.closest('[data-to]'),a=e.target.closest('article');if(!a)return
+if(e.target.matches('.veil'))return e.target.remove()
+if(!b)return
+let k=b.dataset.to;a.querySelector('.veil')?.remove();if(k=='Close')return
+if(k=='Back'){a.stack.pop();if(!a.stack.length)a.stack=['Chats'];show(a,a.stack.at(-1));return}
+show(a,k);if(!a.querySelector('.veil')){if(tabs.includes(k))a.stack=[k];else a.stack.push(k)}}
+document.oninput=e=>{let a=e.target.closest('article');if(e.target.type=='number'){let total=Math.max(0,Math.round(e.target.value*100));a.querySelectorAll('.share').forEach((s,i)=>s.textContent='Rs '+((Math.floor(total/4)+(i<total%4))/100).toFixed(2));return}
+if(e.target.placeholder=='Search conversations'){let count=0;a.querySelectorAll('.row').forEach(r=>{let match=r.textContent.toLowerCase().includes(e.target.value.toLowerCase());r.style.display=match?'flex':'none';count+=match});a.querySelector('section>p').hidden=!!count}}
+reset()
+</script></html>

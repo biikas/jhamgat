@@ -14,11 +14,12 @@ mkdir -p public/app
 find public/app -mindepth 1 -maxdepth 1 ! -name "$(cat public/app/VERSION 2>/dev/null || echo none)" -exec rm -rf {} +
 mv "../mobile/build/web-$V" "public/app/$V"
 echo "$V" > public/app/VERSION
-npx next build
+npm run build
 rm -rf .deploy && mkdir -p .deploy/.next
 cp -R .next/standalone/. .deploy/
 cp -R .next/static .deploy/.next/static
-cp -R public .deploy/public
+mkdir -p .deploy/public
+cp -R public/. .deploy/public/
 cp deploy/ecosystem.config.cjs .deploy/
 COPYFILE_DISABLE=1 tar --no-xattrs -C .deploy -czf /tmp/jhamgat-web.tgz .
 scp -q /tmp/jhamgat-web.tgz "$SERVER":/tmp/

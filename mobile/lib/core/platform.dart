@@ -20,6 +20,9 @@ Future<String> writeTemp(Uint8List bytes, String name, {String mime = 'applicati
 Future<void> shareBytes(Uint8List bytes, String name, {String mime = 'application/octet-stream', String? text, String? subject}) =>
     impl.shareBytes(bytes, name, mime, text: text, subject: subject);
 
+/// Phone: into Photos/Gallery (album "Jhamgat"). Web: a download. False if the person refused access.
+Future<bool> saveImageToGallery(Uint8List bytes, String name) => impl.saveImageToGallery(bytes, name);
+
 /// A picked or generated image, shown from its path.
 ImageProvider localImageProvider(String path) => isWeb ? NetworkImage(path) : FileImage(File(path)) as ImageProvider;
 

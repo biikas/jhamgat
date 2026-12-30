@@ -143,7 +143,7 @@ class _InvitePreviewScreenState extends State<InvitePreviewScreen> {
   }
 
   Widget _pending(Map p) => ListView(padding: const EdgeInsets.all(20), children: [
-        const Icon(Icons.hourglass_top, size: 40, color: C.waitInk),
+        Icon(Icons.hourglass_top, size: 40, color: C.waitInk),
         const Gap(12),
         Text('Request sent', style: T.t1),
         const Gap(8),
@@ -160,7 +160,7 @@ class _InvitePreviewScreenState extends State<InvitePreviewScreen> {
       _ => ('We couldn\'t find that invite', 'Check the code, or ask your friend to share the link again.'),
     };
     return ListView(padding: const EdgeInsets.all(20), children: [
-      const Icon(Icons.link_off, size: 40, color: C.text2),
+      Icon(Icons.link_off, size: 40, color: C.text2),
       const Gap(12),
       Text(title, style: T.t1),
       const Gap(8),

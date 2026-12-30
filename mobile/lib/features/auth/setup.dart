@@ -67,7 +67,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           autofocus: name.text.isEmpty,
           textCapitalization: TextCapitalization.words,
           maxLength: 40,
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.text),
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.text),
           decoration: authInput(
             hint: 'Full name',
             error: error,
@@ -92,11 +92,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 height: 22,
                 margin: const EdgeInsets.only(top: 1),
                 decoration: BoxDecoration(
-                  color: terms ? C.text : Colors.white,
+                  color: terms ? C.text : C.surface,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: terms ? C.text : C.text3, width: 1.5),
                 ),
-                child: terms ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+                child: terms ? Icon(Icons.check_rounded, size: 16, color: C.onText) : null,
               ),
               const SizedBox(width: 12),
               Expanded(

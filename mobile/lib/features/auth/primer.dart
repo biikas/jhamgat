@@ -32,7 +32,7 @@ class PrimerLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: C.surface,
         body: SafeArea(
           child: Column(children: [
             Expanded(
@@ -70,7 +70,7 @@ class PrimerLayout extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(12)),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Icon(Icons.lock_outline_rounded, size: 17, color: C.text2),
+                    Icon(Icons.lock_outline_rounded, size: 17, color: C.text2),
                     const SizedBox(width: 10),
                     Expanded(child: Text(promise, style: T.cap.copyWith(fontSize: 12.5, height: 1.4))),
                   ]),
@@ -85,7 +85,7 @@ class PrimerLayout extends StatelessWidget {
                   child: FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: C.text,
-                      foregroundColor: Colors.white,
+                      foregroundColor: C.onText,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                     ),
@@ -155,10 +155,10 @@ class _LocationArtState extends State<LocationArt> with SingleTickerProviderStat
               decoration: BoxDecoration(
                 color: C.text,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 4),
+                border: Border.all(color: C.surface, width: 4),
                 boxShadow: const [BoxShadow(color: Color(0x40101828), blurRadius: 18, offset: Offset(0, 8))],
               ),
-              child: const Icon(Icons.near_me_rounded, color: Colors.white, size: 24),
+              child: Icon(Icons.near_me_rounded, color: C.onText, size: 24),
             ),
           ),
           for (final (i, (a, icon, name, dist)) in _places.indexed)
@@ -172,7 +172,7 @@ class _LocationArtState extends State<LocationArt> with SingleTickerProviderStat
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: C.surface,
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: const [BoxShadow(color: Color(0x1F101828), blurRadius: 14, offset: Offset(0, 6))],
                     ),
@@ -185,8 +185,8 @@ class _LocationArtState extends State<LocationArt> with SingleTickerProviderStat
                       ),
                       const SizedBox(width: 8),
                       Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.text)),
-                        Text(dist, style: const TextStyle(fontSize: 11, color: C.text2)),
+                        Text(name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.text)),
+                        Text(dist, style: TextStyle(fontSize: 11, color: C.text2)),
                       ]),
                     ]),
                   ),
@@ -202,9 +202,9 @@ class _MapPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = const Color(0xFFF2F4F7));
+    canvas.drawRect(Offset.zero & s, Paint()..color = C.lt(0xFFF2F4F7));
     // Blocks
-    final block = Paint()..color = const Color(0xFFE7EAF0);
+    final block = Paint()..color = C.lt(0xFFE7EAF0);
     final rnd = math.Random(7);
     for (var x = -10.0; x < s.width; x += 62) {
       for (var y = -10.0; y < s.height; y += 54) {
@@ -214,12 +214,12 @@ class _MapPainter extends CustomPainter {
     }
     // A park and a river
     canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(s.width * 0.62, s.height * 0.62, 90, 70), const Radius.circular(10)),
-        Paint()..color = const Color(0xFFDDF3E4));
+        Paint()..color = C.lt(0xFFDDF3E4));
     final river = Path()
       ..moveTo(0, s.height * 0.3)
       ..cubicTo(s.width * 0.3, s.height * 0.18, s.width * 0.45, s.height * 0.5, s.width, s.height * 0.38);
     canvas.drawPath(river, Paint()
-      ..color = const Color(0xFFD6E6F7)
+      ..color = C.lt(0xFFD6E6F7)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 14);
     // Main roads
@@ -288,7 +288,7 @@ class _NotifyArtState extends State<NotifyArt> with SingleTickerProviderStateMix
           margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.96),
+            color: C.surface.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(16),
             boxShadow: const [BoxShadow(color: Color(0x1F101828), blurRadius: 16, offset: Offset(0, 6))],
           ),
@@ -302,11 +302,11 @@ class _NotifyArtState extends State<NotifyArt> with SingleTickerProviderStateMix
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.text)),
-                Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.text2)),
+                Text(title, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.text)),
+                Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.text2)),
               ]),
             ),
-            const Text('now', style: TextStyle(fontSize: 11, color: C.text2)),
+            Text('now', style: TextStyle(fontSize: 11, color: C.text2)),
           ]),
         ),
       );
@@ -315,7 +315,7 @@ class _NotifyArtState extends State<NotifyArt> with SingleTickerProviderStateMix
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(colors: [Color(0xFFF2F4F7), Color(0xFFE9EDF3)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+          gradient: LinearGradient(colors: [C.lt(0xFFF2F4F7), C.lt(0xFFE9EDF3)], begin: Alignment.topCenter, end: Alignment.bottomCenter),
         ),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           _card(Icons.payments_rounded, C.owed, 'Riya paid you', 'NPR 800 for Dinner · check and confirm', 0),

@@ -8,6 +8,8 @@ import '../../core/platform.dart' as platform;
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../core/buddies.dart';
+import 'buddy_studio.dart';
 import '../auth/auth_layout.dart';
 import '../expenses/receipt.dart' show pickAndCropImage;
 
@@ -87,15 +89,55 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
     }
   }
 
+  /// "Make your Buddy": a character you build yourself (buddy.dart), saved like a photo.
+  Widget _buddyCard() => Material(
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF6C5CE7), Color(0xFFFF7EB3)], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+          child: InkWell(
+            onTap: busy
+                ? null
+                : () async {
+                    final path = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const BuddyStudioScreen()));
+                    if (path == null || !mounted) return;
+                    setState(() {
+                      photoPath = path;
+                      selected = null;
+                    });
+                  },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Row(children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [Color(0xFFFFE3C2), Color(0xFFFFB38A)])),
+                  child: ClipOval(child: Padding(padding: const EdgeInsets.only(top: 4), child: BuddyImage('momo', 'laugh', size: 58))),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Make your Buddy', style: T.body.copyWith(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                    Text('Momo, yeti, rato panda… in 3D, with nine moods', style: T.cap.copyWith(color: Colors.white.withValues(alpha: 0.9))),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: Colors.white),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   Widget _source(IconData icon, String label, VoidCallback onTap) => OutlinedButton.icon(
         onPressed: busy ? null : onTap,
         icon: Icon(icon, size: 20),
         label: Text(label),
         style: OutlinedButton.styleFrom(
           foregroundColor: C.text,
-          backgroundColor: Colors.white,
+          backgroundColor: C.surface,
           minimumSize: const Size.fromHeight(50),
-          side: const BorderSide(color: C.border),
+          side: BorderSide(color: C.border),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
@@ -118,10 +160,10 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
     return PopScope(
       canPop: !widget.required,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: C.surface,
         appBar: widget.required
             ? null
-            : AppBar(backgroundColor: Colors.white, surfaceTintColor: Colors.white, title: const Text('Change profile picture')),
+            : AppBar(backgroundColor: C.surface, surfaceTintColor: Colors.transparent, title: const Text('Change profile picture')),
         body: CustomScrollView(slivers: [
           if (widget.required)
             const SliverSafeArea(bottom: false, sliver: SliverToBoxAdapter(child: AuthHeader(step: 4, canBack: false))),
@@ -160,6 +202,8 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
                   const SizedBox(width: 10),
                   Expanded(child: _source(Icons.photo_library_outlined, 'From gallery', () => _photo(false))),
                 ]),
+                const Gap(12),
+                _buddyCard(),
                 const Gap(22),
                 Row(children: [
                   Text('Or choose an artwork', style: T.body.copyWith(fontWeight: FontWeight.w700, fontSize: 16)),
@@ -199,10 +243,10 @@ class _AvatarPickerScreenState extends State<AvatarPickerScreen> {
                         child: Stack(children: [
                           Positioned.fill(child: ClipOval(child: Image.asset(AvatarGallery.asset(key), fit: BoxFit.cover, cacheWidth: 220))),
                           if (on)
-                            const Positioned(
+                            Positioned(
                               right: 0,
                               bottom: 0,
-                              child: CircleAvatar(radius: 11, backgroundColor: C.text, child: Icon(Icons.check_rounded, size: 15, color: Colors.white)),
+                              child: CircleAvatar(radius: 11, backgroundColor: C.text, child: Icon(Icons.check_rounded, size: 15, color: C.onText)),
                             ),
                         ]),
                       ),

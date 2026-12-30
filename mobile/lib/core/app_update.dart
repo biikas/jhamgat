@@ -123,7 +123,8 @@ class _OfferCard extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
       decoration: BoxDecoration(
-        color: C.text,
+        // always the dark banner, in both themes (its ink is white)
+        color: const Color(0xFF1B2233),
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [BoxShadow(color: Color(0x33101828), blurRadius: 24, offset: Offset(0, 8))],
       ),
@@ -227,7 +228,7 @@ class _RequiredScreen extends StatelessWidget {
                 const Spacer(),
                 FilledButton.icon(
                   onPressed: onUpdate,
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: C.accentInk),
+                  style: FilledButton.styleFrom(backgroundColor: C.surface, foregroundColor: C.accentInk),
                   icon: const Icon(Icons.shop_rounded),
                   label: const Text('Update on Google Play'),
                 ),

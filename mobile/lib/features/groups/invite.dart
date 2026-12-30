@@ -63,8 +63,8 @@ class _InviteScreenState extends State<InviteScreen> {
                         child: QrImageView(
                           data: inv['appLink'],
                           size: 150,
-                          eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.circle, color: C.accentInk),
-                          dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: C.accentInk),
+                          eyeStyle: QrEyeStyle(eyeShape: QrEyeShape.circle, color: C.accentInk),
+                          dataModuleStyle: QrDataModuleStyle(dataModuleShape: QrDataModuleShape.circle, color: C.accentInk),
                           semanticsLabel: 'Join QR for ${inv['groupName']}',
                         ),
                       ),
@@ -98,14 +98,14 @@ class _InviteScreenState extends State<InviteScreen> {
                           _action('revoke', 'Invite turned off.');
                         }
                       },
-                      child: const Text('Revoke', style: TextStyle(color: C.errInk)),
+                      child: Text('Revoke', style: TextStyle(color: C.errInk)),
                     ),
                   ]),
               ]),
             const Gap(12),
             AppCard(children: [
               Row(children: [
-                const Icon(Icons.how_to_reg_outlined, color: C.text2),
+                Icon(Icons.how_to_reg_outlined, color: C.text2),
                 const SizedBox(width: 10),
                 Expanded(child: Text(inv['requireApproval'] == true ? 'Admins approve each join request' : 'Anyone with the link joins directly', style: T.body)),
               ]),

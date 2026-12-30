@@ -221,7 +221,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.save_outlined), title: const Text('Keep as draft'), subtitle: const Text('Saved on this phone only. Not published.'), onTap: () => Navigator.pop(c, 'keep')),
-          ListTile(leading: const Icon(Icons.delete_outline, color: C.errInk), title: const Text('Discard draft', style: TextStyle(color: C.errInk)), onTap: () => Navigator.pop(c, 'discard')),
+          ListTile(leading: Icon(Icons.delete_outline, color: C.errInk), title: Text('Discard draft', style: TextStyle(color: C.errInk)), onTap: () => Navigator.pop(c, 'discard')),
           ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Keep editing'), onTap: () => Navigator.pop(c)),
         ]),
       ),
@@ -448,41 +448,97 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Widget _bill() {
     final payer = d!.payerId!;
     return ListView(padding: const EdgeInsets.all(16), children: [
+      // The amount first, big, like a receipt: it's what people know when they open this.
+      Container(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('How much in total?', style: T.cap.copyWith(fontWeight: FontWeight.w600)),
+          TextField(
+            controller: total,
+            autofocus: title.text.isEmpty && total.text.isEmpty,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: T.amt.copyWith(fontSize: 34, letterSpacing: -0.5),
+            decoration: InputDecoration(
+              prefixText: 'NPR  ',
+              prefixStyle: T.amt.copyWith(fontSize: 20, color: C.text3, fontWeight: FontWeight.w600),
+              hintText: '0',
+              hintStyle: T.amt.copyWith(fontSize: 34, color: C.border),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+              errorText: total.text.isNotEmpty && totalPaisa == null ? 'Numbers only, up to 2 decimals' : null,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          Divider(height: 1, color: C.border),
+          TextField(
+            controller: title,
+            maxLength: 80,
+            textCapitalization: TextCapitalization.sentences,
+            style: T.body.copyWith(fontWeight: FontWeight.w600),
+            decoration: const InputDecoration(
+              hintText: 'What was it for? Dinner, taxi, tickets…',
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              counterText: '',
+              contentPadding: EdgeInsets.symmetric(vertical: 12),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ]),
+      ),
+      const Gap(10),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final (v, l) in categories)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ChoiceChip(
+                label: Text(l),
+                selected: d!.category == v,
+                showCheckmark: false,
+                selectedColor: C.text,
+                labelStyle: T.cap.copyWith(fontWeight: FontWeight.w700, color: d!.category == v ? Colors.white : C.text2),
+                backgroundColor: C.surface,
+                side: BorderSide(color: d!.category == v ? C.text : C.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                onSelected: (_) => setState(() => d!.category = v),
+              ),
+            ),
+        ]),
+      ),
       // Reading bills uses the phone's on-device text recognition; Jhamgat Web enters bills by hand.
-      if (!platform.isWeb) AppCard(gap: 8, accent: C.accent, children: [
-        Row(children: [
-          const Icon(Icons.document_scanner_outlined, color: C.accent),
-          const SizedBox(width: 10),
-          Expanded(child: Text('Scan the bill', style: T.body.copyWith(fontWeight: FontWeight.w700))),
-          const Tag('New', tone: Tone.ok),
-        ]),
-        Text('Take a photo of the restaurant bill. We read the items, you tap who had what, and VAT and service charge are shared fairly.', style: T.cap),
-        Row(children: [
-          Expanded(child: Btn('Scan', icon: Icons.photo_camera_outlined, onPressed: () => _scan(true))),
-          const SizedBox(width: 8),
-          Expanded(child: Btn('From gallery', icon: Icons.photo_library_outlined, kind: BtnKind.secondary, onPressed: () => _scan(false))),
-        ]),
-      ]),
-      const Gap(14),
-      TextField(
-        controller: title,
-        maxLength: 80,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'What was it for?', hintText: 'Dinner, taxi, tickets…'),
-        onChanged: (_) => setState(() {}),
-      ),
-      TextField(
-        controller: total,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: T.amt.copyWith(fontSize: 22),
-        decoration: InputDecoration(
-          labelText: 'How much in total?',
-          prefixText: 'NPR ',
-          hintText: '3200',
-          errorText: total.text.isNotEmpty && totalPaisa == null ? 'Use numbers only, up to 2 decimals' : null,
+      if (!platform.isWeb) ...[
+        const Gap(10),
+        Material(
+          color: C.accentSoft,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _scan(true),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+              child: Row(children: [
+                Icon(Icons.document_scanner_outlined, color: C.accentInk, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Scan a restaurant bill', style: T.body.copyWith(fontWeight: FontWeight.w700, color: C.accentInk)),
+                    Text('Tap who had what. VAT and service are shared fairly.', style: T.cap.copyWith(fontSize: 12, color: C.accentInk)),
+                  ]),
+                ),
+                IconButton(tooltip: 'From gallery', onPressed: () => _scan(false), icon: Icon(Icons.photo_library_outlined, color: C.accentInk, size: 20)),
+              ]),
+            ),
+          ),
         ),
-        onChanged: (_) => setState(() {}),
-      ),
+      ],
       const Gap(14),
       AppCard(gap: 4, children: [
         RowTile(
@@ -522,8 +578,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           tilePadding: EdgeInsets.zero,
           childrenPadding: EdgeInsets.zero,
           title: Text('More details', style: T.body.copyWith(fontWeight: FontWeight.w600)),
-          subtitle: Text('${DateFormat('d MMM').format(d!.date)} · ${categories.firstWhere((c) => c.$1 == d!.category, orElse: () => categories.last).$2}'
-              '${d!.outingId != null ? ' · ${d!.outingTitle}' : ''}', style: T.cap),
+          subtitle: Text('${DateFormat('d MMM').format(d!.date)}${d!.outingId != null ? ' · ${d!.outingTitle}' : ''} · place, note', style: T.cap),
           children: [
             DropdownButtonFormField<int?>(
               initialValue: d!.outingId,
@@ -551,13 +606,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 if (v != null) setState(() => d!.date = v);
               },
             ),
-            const Gap(8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (v, l) in categories) ChoiceChip(label: Text(l), selected: d!.category == v, onSelected: (_) => setState(() => d!.category = v)),
-              ]),
-            ),
+
             const Gap(12),
             TextField(controller: merchant, decoration: const InputDecoration(labelText: 'Place (optional)', hintText: 'Restaurant or shop')),
             const Gap(12),
@@ -573,14 +622,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final local = d!.receiptLocalPath;
     final hasLocal = local != null && (platform.isWeb || File(local).existsSync());
     if (!hasLocal && d!.receiptFileId == null) {
-      return AppCard(gap: 6, children: [
-        Text('Receipt photo (optional)', style: T.body.copyWith(fontWeight: FontWeight.w600)),
-        Text('Helps everyone check the total. Only people on this bill can see it.', style: T.cap),
-        Row(children: [
-          Expanded(child: Btn('Camera', icon: Icons.photo_camera_outlined, kind: BtnKind.secondary, onPressed: () => _addReceipt(true))),
-          const SizedBox(width: 8),
-          Expanded(child: Btn('Gallery', icon: Icons.photo_library_outlined, kind: BtnKind.secondary, onPressed: () => _addReceipt(false))),
-        ]),
+      return Row(children: [
+        Expanded(
+          child: Text('Receipt photo · optional', style: T.cap.copyWith(fontWeight: FontWeight.w600)),
+        ),
+        TextButton.icon(onPressed: () => _addReceipt(true), icon: const Icon(Icons.photo_camera_outlined, size: 18), label: const Text('Camera')),
+        TextButton.icon(onPressed: () => _addReceipt(false), icon: const Icon(Icons.photo_library_outlined, size: 18), label: const Text('Gallery')),
       ]);
     }
     return AppCard(gap: 6, children: [

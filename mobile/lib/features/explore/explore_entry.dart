@@ -34,7 +34,7 @@ class ExploreBanner extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 10, bottom: 4),
         child: Material(
-          color: Colors.white,
+          color: C.surface,
           borderRadius: BorderRadius.circular(18),
           clipBehavior: Clip.antiAlias,
           child: InkWell(

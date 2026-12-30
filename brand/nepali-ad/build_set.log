@@ -1,0 +1,12 @@
+/Users/mbank/Desktop/group-expenses/brand/nepali-ad/set_blend.py:41: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m = bpy.data.materials.new('wood'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
+/Users/mbank/Desktop/group-expenses/brand/nepali-ad/set_blend.py:94: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  glass = bpy.data.materials.new('glass'); glass.use_nodes = True
+/Users/mbank/Desktop/group-expenses/brand/nepali-ad/set_blend.py:97: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  soda = bpy.data.materials.new('soda'); soda.use_nodes = True
+00:45.507  render           | Saved: 'build/set/bg.png'
+01:55.611  render           | Saved: 'build/set/fg.png'
+SET DONE
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:21)
+
+Blender quit

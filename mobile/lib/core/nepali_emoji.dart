@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'buddies.dart';
 import 'theme.dart';
 
 /// A Nepali sticker: big emoji art with a Devanagari greeting. Sent as its key; the message body keeps a
@@ -12,7 +13,7 @@ class NepaliSticker {
   final String english;
   final List<Color> colors;
 
-  String get fallback => '$art $nepali';
+  String get fallback => isBuddy ? '$art $nepali: $english' : '$art $nepali';
 
   static const all = <NepaliSticker>[
     // Dashain
@@ -45,7 +46,17 @@ class NepaliSticker {
     NepaliSticker('new_year', '🎊🇳🇵', 'नयाँ वर्षको शुभकामना', 'Happy New Year', [Color(0xFFDC143C), Color(0xFF003893)]),
   ];
 
+  /// A Buddy sticker ("b_momo_laugh"): the 3D character's mood instead of emoji art.
+  bool get isBuddy => key.startsWith('b_');
+
+  static NepaliSticker buddy(String char, String mood) {
+    final m = Buddies.mood(mood);
+    return NepaliSticker(Buddies.stickerKey(char, mood), m.$3, Buddies.charName(char), m.$2, const [Color(0x00000000), Color(0x00000000)]);
+  }
+
   static NepaliSticker? byKey(String? key) {
+    final b = Buddies.parseSticker(key);
+    if (b != null) return buddy(b.$1, b.$2);
     for (final s in all) {
       if (s.key == key) return s;
     }
@@ -71,6 +82,14 @@ class StickerArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = sticker;
+    final b = Buddies.parseSticker(s.key);
+    if (b != null) {
+      return Semantics(
+        label: 'Sticker: ${s.nepali} ${s.english}',
+        excludeSemantics: true,
+        child: BuddyImage(b.$1, b.$2, size: size),
+      );
+    }
     final small = size < 110;
     return Semantics(
       label: 'Sticker: ${s.english}',

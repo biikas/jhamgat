@@ -48,7 +48,7 @@ class ProviderLogo extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: p.asset == null ? p.color : Colors.white,
+          color: p.asset == null ? p.color : C.surface,
           borderRadius: radius,
           border: p.asset == null ? null : Border.all(color: C.border),
         ),

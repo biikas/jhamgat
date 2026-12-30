@@ -34,8 +34,8 @@ class AppShell extends StatelessWidget {
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         const OfflineBar(),
         DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: C.surface,
           boxShadow: [BoxShadow(color: Color(0x12101828), blurRadius: 24, offset: Offset(0, -4))],
         ),
         child: NavigationBar(

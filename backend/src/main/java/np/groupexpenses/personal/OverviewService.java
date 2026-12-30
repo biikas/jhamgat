@@ -121,7 +121,13 @@ public class OverviewService {
         List<Map<String, Object>> attention = new ArrayList<>(taskSync.open(owner));
         for (Map<String, Object> a : accs) {
             if ((Boolean) a.get("archived")) continue;
-            if ((Boolean) a.get("negative")) {
+            if ((Boolean) a.get("negative") && a.get("lastCheckedAt") == null) {
+                // Never given a real balance (e.g. the automatic "Cash in hand" that starts at 0): spending only makes it
+                // look negative. Ask once for the real amount instead of raising an alarm.
+                attention.add(Map.of("type", "CHECK_ACCOUNT", "accountId", a.get("id"),
+                        "title", "How much is in " + a.get("name") + "?",
+                        "body", "Enter it once so the balance is real. Your spending is tracked either way."));
+            } else if ((Boolean) a.get("negative")) {
                 attention.add(Map.of("type", "NEGATIVE_BALANCE", "accountId", a.get("id"),
                         "title", a.get("name") + " is below zero",
                         "body", "Recorded balance is negative. Check for a missing income or a payment recorded twice."));

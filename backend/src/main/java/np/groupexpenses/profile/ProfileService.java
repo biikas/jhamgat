@@ -8,6 +8,8 @@ import np.groupexpenses.file.FileService;
 import np.groupexpenses.file.StoredFile;
 import np.groupexpenses.payment.PaymentClaim;
 import np.groupexpenses.payment.PaymentRepos.ClaimRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -22,6 +24,8 @@ public class ProfileService {
     private final FileService files;
     private final ActivityService activity;
     private final ClaimRepository claims;
+    @PersistenceContext
+    private EntityManager em;
 
     public record ProfileInput(String providerLabel, String recipientName, String accountIdentifier, Long qrFileId,
                                boolean makeDefault, boolean confirmNameMismatch) {}
@@ -132,7 +136,24 @@ public class ProfileService {
         alertChange(userId, "Payment details removed", p.snapshot());
     }
 
+    /**
+     * App 0.1.39 drops the decode answer: it force-closes its connections when it comes back from the cropper, just
+     * as the upload finishes, so the QR is stored here but the screen says "Can't reach Jhamgat" and saves with no QR.
+     * Until a fixed app is out, a save with no QR picks up that person's latest QR upload from the last 15 minutes
+     * that no payment details use yet.
+     */
+    private ProfileInput withLostQr(Long userId, ProfileInput in) {
+        if (in.qrFileId() != null) return in;
+        List<Long> ids = em.createQuery("select f.id from StoredFile f where f.ownerId = :u and f.purpose = :p and f.createdAt > :since"
+                        + " and not exists (select 1 from ReceivingProfile r where r.qrFileId = f.id) order by f.id desc", Long.class)
+                .setParameter("u", userId).setParameter("p", StoredFile.Purpose.QR)
+                .setParameter("since", Instant.now().minusSeconds(15 * 60)).setMaxResults(1).getResultList();
+        if (ids.isEmpty()) return in;
+        return new ProfileInput(in.providerLabel(), in.recipientName(), in.accountIdentifier(), ids.get(0), in.makeDefault(), in.confirmNameMismatch());
+    }
+
     private ReceivingProfile build(Long userId, ProfileInput in) {
+        in = withLostQr(userId, in);
         if (in.providerLabel() == null || in.providerLabel().isBlank()) throw ApiException.bad("PROVIDER_REQUIRED", "Name the wallet or bank, like eSewa or Khalti.");
         if (in.recipientName() == null || in.recipientName().isBlank()) throw ApiException.bad("NAME_REQUIRED", "Enter the account holder's name as your bank shows it.");
         if (in.qrFileId() == null && (in.accountIdentifier() == null || in.accountIdentifier().isBlank())) {

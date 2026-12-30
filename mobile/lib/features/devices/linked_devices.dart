@@ -86,7 +86,7 @@ class _LinkedDevicesScreenState extends State<LinkedDevicesScreen> {
                     if ((list[i]['ip'] ?? '').toString().isNotEmpty) 'IP ${list[i]['ip']}',
                   ].join(' · '),
                   onTap: () => _logOut(list[i] as Map, reload),
-                  trailing: const Icon(Icons.logout_rounded, color: C.errInk, size: 20),
+                  trailing: Icon(Icons.logout_rounded, color: C.errInk, size: 20),
                   chevron: false,
                 ),
               ],

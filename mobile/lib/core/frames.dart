@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// Avatar frames and name styles earned with game points. Drawn like jewellery: metal and gem rings with a bevel,
 /// a few with slow light moving round them. They show wherever a person's avatar or name shows.
 class FrameStyle {
@@ -187,8 +189,10 @@ const nameStyles = <String, List<Color>>{
 
 /// Wraps a name [child] in the person's name style, if they have one.
 Widget styledName(String? style, Widget child) {
-  final colors = nameStyles[style];
-  if (colors == null) return child;
+  final base = nameStyles[style];
+  if (base == null) return child;
+  // Dark mode: lift the darker stops so the name still reads on a dark background.
+  final colors = C.dark ? [for (final c in base) Color.lerp(c, Colors.white, 0.35)!] : base;
   return ShaderMask(
     blendMode: BlendMode.srcIn,
     shaderCallback: (b) => LinearGradient(colors: colors).createShader(Rect.fromLTWH(0, 0, b.width, b.height)),

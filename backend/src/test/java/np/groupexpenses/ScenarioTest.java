@@ -596,7 +596,7 @@ class ScenarioTest {
         JsonNode st = call(t, "GET", "/api/assistant", null, 200);
         assertEquals(1, st.get("reminders").size());
         assertEquals(1, st.get("memories").size());
-        assertEquals(10, st.get("limits").get("dailyMessages").asInt());
+        assertEquals(30, st.get("limits").get("dailyMessages").asInt());
 
         // Due now: the job posts it in the person's Jhamgat chat, once.
         var r = reminderRepo.findByUserIdAndStatusOrderByDueAtAsc(me, np.groupexpenses.assistant.AssistantEntities.Reminder.Status.PENDING).get(0);

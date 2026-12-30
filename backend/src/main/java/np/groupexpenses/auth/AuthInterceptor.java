@@ -26,11 +26,16 @@ public class AuthInterceptor implements HandlerInterceptor {
      * managing signed-in devices, changing the phone number and deleting the account need the phone itself
      * (like WhatsApp). Calls need the phone too (ringing, microphone service). Everything else works on the web.
      */
+    static boolean blockedFor(AuthSession s, String method, String path) {
+        return blockedForWeb(method, path);
+    }
+
     static boolean blockedForWeb(String method, String path) {
-        if (path.startsWith("/api/link/")) return !path.equals("/api/link/start") && !path.equals("/api/link/poll");
+        if (path.startsWith("/api/link/")) return !path.equals("/api/link/start") && !path.equals("/api/link/poll")
+                && !path.equals("/api/link/desktop/start") && !path.equals("/api/link/desktop/poll");
         if (path.startsWith("/api/auth/sessions")) return true;
-        if (path.startsWith("/api/me/phone") || path.startsWith("/api/me/push-tokens") || path.startsWith("/api/me/deletion-impact")
-                || path.startsWith("/api/calls")) return true;
+        // Calls (voice, video, screen sharing) work in Jhamgat Web and Jhamgat Desktop too.
+        if (path.startsWith("/api/me/phone") || path.startsWith("/api/me/push-tokens") || path.startsWith("/api/me/deletion-impact")) return true;
         if (path.equals("/api/me") && "DELETE".equals(method)) return true;
         return false;
     }
@@ -53,20 +58,25 @@ public class AuthInterceptor implements HandlerInterceptor {
         Instant now = Instant.now();
         if (s.isWeb()) {
             // A browser token only works through the Jhamgat Web server, never straight against the public API.
-            if (!proxy.trusted(req)) {
+            // (The desktop app talks to the API itself; its token stays in the app, encrypted by the OS.)
+            if (!s.isDesktop() && !proxy.trusted(req)) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "SESSION_EXPIRED", "Please sign in to continue.");
             }
-            if (s.getExpiresAt() == null || !s.getExpiresAt().isAfter(now)) {
+            boolean expired = s.isDesktop()
+                    ? s.getExpiresAt() != null && !s.getExpiresAt().isAfter(now)
+                    : s.getExpiresAt() == null || !s.getExpiresAt().isAfter(now);
+            if (expired) {
                 s.setRevokedAt(now);
                 sessions.save(s);
-                throw new ApiException(HttpStatus.UNAUTHORIZED, "SESSION_EXPIRED",
-                        "This browser was logged out after 7 days. Scan the code with your phone to use Jhamgat Web again.");
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "SESSION_EXPIRED", s.isDesktop()
+                        ? "This computer was logged out. Sign in again to keep using Jhamgat."
+                        : "This browser was logged out after 7 days. Scan the code with your phone to use Jhamgat Web again.");
             }
             // Judge by the route Spring actually matched, not the raw URL (which can be %-encoded or padded).
             Object pattern = req.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
             String path = pattern instanceof String p ? p
                     : new org.springframework.web.util.UrlPathHelper().getPathWithinApplication(req);
-            if (blockedForWeb(req.getMethod(), path)) {
+            if (blockedFor(s, req.getMethod(), path)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "PHONE_ONLY", "You can do this in the Jhamgat app on your phone.");
             }
         }

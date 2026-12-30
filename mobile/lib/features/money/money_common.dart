@@ -43,11 +43,11 @@ class MoneyStatus {
 /// Amount text that respects "hide amounts" (a display preference only).
 String money(num? paisa, {bool hide = false}) => hide ? 'NPR ••••' : npr(paisa);
 
-/// Signed amount: "+ NPR 500" / "− NPR 500".
+/// Signed amount: "+NPR 500" / "−NPR 500" (a true minus sign, close up, like a bank statement).
 String signed(num paisa, {bool hide = false}) {
   if (hide) return 'NPR ••••';
   if (paisa == 0) return npr(0);
-  return paisa > 0 ? '+ ${npr(paisa)}' : '− ${npr(-paisa)}';
+  return paisa > 0 ? '+${npr(paisa)}' : '−${npr(-paisa)}';
 }
 
 // ---------------------------------------------------------------- vocabulary
@@ -247,7 +247,7 @@ class AmountField extends StatelessWidget {
 /// Optional "Record in My Money" choice inside a shared bill or payment screen. Invisible unless the
 /// person has turned My Money on. Their choice affects only their own private records.
 class MoneyAccountField extends StatefulWidget {
-  const MoneyAccountField({super.key, required this.onChanged, required this.direction, this.amount, this.ownShare});
+  const MoneyAccountField({super.key, required this.onChanged, required this.direction, this.amount, this.ownShare, this.method});
 
   /// Selected account id, or null for "don't record".
   final ValueChanged<int?> onChanged;
@@ -259,6 +259,10 @@ class MoneyAccountField extends StatefulWidget {
   /// For a bill you paid: your own part of it (the only part that counts as your spending).
   final int? ownShare;
 
+  /// How the money moved ('CASH', 'QR', 'WALLET', 'BANK_TRANSFER'…), when known: picks a matching account
+  /// (cash for cash, not cash for a QR) until the person picks one themselves.
+  final String? method;
+
   @override
   State<MoneyAccountField> createState() => _MoneyAccountFieldState();
 }
@@ -266,6 +270,35 @@ class MoneyAccountField extends StatefulWidget {
 class _MoneyAccountFieldState extends State<MoneyAccountField> {
   Map<String, dynamic>? status;
   int? selected;
+  bool touched = false; // the person picked an account themselves
+
+  /// The account to suggest for [method]: the default if it fits, else the first that fits, else none
+  /// ("Don't record") rather than recording a QR payment as cash leaving your pocket.
+  int? _suggest(List accounts, int? def) {
+    final m = widget.method;
+    final ids = accounts.map((a) => (a['id'] as num).toInt()).toList();
+    final fallback = ids.contains(def) ? def : ids.first;
+    if (m == null || m == 'OTHER') return fallback;
+    bool fits(Map a) => m == 'CASH' ? a['type'] == 'CASH' : a['type'] != 'CASH';
+    final defAcc = accounts.cast<Map>().where((a) => (a['id'] as num).toInt() == def).firstOrNull;
+    if (defAcc != null && fits(defAcc)) return def;
+    final any = accounts.cast<Map>().where(fits).firstOrNull;
+    return any == null ? null : (any['id'] as num).toInt();
+  }
+
+  @override
+  void didUpdateWidget(MoneyAccountField old) {
+    super.didUpdateWidget(old);
+    final s = status;
+    if (s == null || touched || old.method == widget.method) return;
+    final next = _suggest((s['accounts'] as List), (s['profile']?['defaultAccountId'] as num?)?.toInt());
+    if (next == selected) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => selected = next);
+      widget.onChanged(next);
+    });
+  }
 
   @override
   void initState() {
@@ -280,10 +313,9 @@ class _MoneyAccountFieldState extends State<MoneyAccountField> {
       final accounts = (s['accounts'] as List?) ?? [];
       if (accounts.isEmpty) return;
       final def = (s['profile']?['defaultAccountId'] as num?)?.toInt();
-      final ids = accounts.map((a) => (a['id'] as num).toInt()).toList();
       setState(() {
         status = s;
-        selected = ids.contains(def) ? def : ids.first;
+        selected = _suggest(accounts, def);
       });
       widget.onChanged(selected);
     } catch (_) {
@@ -297,7 +329,7 @@ class _MoneyAccountFieldState extends State<MoneyAccountField> {
     if (s == null) return const SizedBox.shrink();
     final accounts = (s['accounts'] as List).cast<Map>();
     final out = widget.direction == 'OUT';
-    return AppCard(color: const Color(0xFFF0F3FF), children: [
+    return AppCard(color: C.lt(0xFFF0F3FF), children: [
       Row(children: [
         const Icon(Icons.lock_rounded, size: 17, color: MC.brand),
         const SizedBox(width: 8),
@@ -312,7 +344,10 @@ class _MoneyAccountFieldState extends State<MoneyAccountField> {
             label: Text(a['name']),
             selected: selected == (a['id'] as num).toInt(),
             onSelected: (_) {
-              setState(() => selected = (a['id'] as num).toInt());
+              setState(() {
+              touched = true;
+              selected = (a['id'] as num).toInt();
+            });
               widget.onChanged(selected);
             },
           ),
@@ -324,7 +359,10 @@ class _MoneyAccountFieldState extends State<MoneyAccountField> {
             if (a == null || !mounted) return;
             MoneyStatus.invalidate();
             await _load();
-            setState(() => selected = (a['id'] as num).toInt());
+            setState(() {
+              touched = true;
+              selected = (a['id'] as num).toInt();
+            });
             widget.onChanged(selected);
           },
         ),
@@ -332,7 +370,10 @@ class _MoneyAccountFieldState extends State<MoneyAccountField> {
           label: const Text('Don\'t record'),
           selected: selected == null,
           onSelected: (_) {
-            setState(() => selected = null);
+            setState(() {
+              touched = true;
+              selected = null;
+            });
             widget.onChanged(null);
           },
         ),
@@ -410,7 +451,7 @@ class CalcKeys extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
               child: Material(
-                color: k == '=' ? MC.brand : const Color(0xFFEFF2FF),
+                color: k == '=' ? MC.brand : C.lt(0xFFEFF2FF),
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -497,7 +538,7 @@ class _DonutPainter extends CustomPainter {
     final bg = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
-      ..color = const Color(0xFFEEF0F6);
+      ..color = C.lt(0xFFEEF0F6);
     canvas.drawArc(rect, 0, math.pi * 2, false, bg);
     if (total <= 0) return;
     var start = -math.pi / 2;
@@ -704,7 +745,7 @@ class AccountPickerField extends StatelessWidget {
               if (a != null) Text('Balance ${money(a['balance'], hide: hide)}', style: T.cap.copyWith(fontSize: 12)),
             ]),
           ),
-          const Icon(Icons.expand_more_rounded, color: C.text2),
+          Icon(Icons.expand_more_rounded, color: C.text2),
         ]),
       ],
     );
