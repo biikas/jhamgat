@@ -42,3 +42,6 @@ output/*.zip
 
 # IDE files
 .idea/
+
+# Firebase config (kept on disk only)
+mobile/android/app/google-services.json
